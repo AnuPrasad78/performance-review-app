@@ -583,21 +583,21 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     await user.click(screen.getByRole('button', { name: 'Filter by Evaluation status' }))
     await user.click(
       within(screen.getByRole('dialog', { name: 'Filter by Evaluation status' })).getByRole('button', {
-        name: 'In manager review',
+        name: 'Manager evaluation in progress',
       }),
     )
     await chooseTableBusinessUnit(user)
     await waitFor(() => {
       expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({
         page: 1,
-        status: 'in_manager_review',
+        status: 'manager_evaluation_in_progress',
         businessUnit: 'Payer Digital',
       })
     })
 
     await user.click(screen.getByRole('button', { name: 'Clear all' }))
     await waitFor(() => {
-      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'in_manager_review' })
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'manager_evaluation_in_progress' })
     })
   })
 
