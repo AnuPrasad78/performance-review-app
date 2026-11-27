@@ -15,21 +15,17 @@ import {
   isPastSubmission,
   rosterTotal,
   submittedTotal,
-  PIE_STATUS_WORDS,
+  BOARD_STATUS_WORDS,
   type EmployeeReviewStatus,
 } from '../../lib/reviewStatusStore'
 import { formatIsoDate } from '../../lib/dates'
 import type { ReviewStatus } from '../../lib/types'
 
-/** The pie and the tiles speak the board's display list: the lifecycle words
-    minus `in_manager_review` — the flow hasn't reached the manager handoff
-    yet, so the board charts the employee-facing five. */
-const STATUS_ORDER = PIE_STATUS_WORDS
-
 /** Lifecycle-order color ladder on white — each stage one shade deeper than
     the last, the final state wearing `--teal-deep` (validated next to the
-    in-progress blue in the pie). The three manager-phase words currently
-    carry zero rows (no endpoint writes them yet); the ladder is ready. */
+    in-progress blue in the pie). The manager-phase words currently carry the
+    completed shade through the collapse; the ladder is ready for the day the
+    board charts the manager phase again. */
 const STATUS_COLORS: Record<ReviewStatus, string> = {
   not_started: 'var(--ink-3)',
   self_evaluation_in_progress: 'var(--blue)',
@@ -123,12 +119,17 @@ export function ReviewStatusBoard({
   const counts = pieCounts
   const roster = rosterTotal(counts)
   // The completed tile is the employee's own half: everyone who submitted —
-  // self_evaluation_completed plus everything the manager phase did after
-  // it (submittedTotal). In progress and not started stay their own slices,
-  // so the three tiles together still cover the whole roster.
+  // the completed pie slice plus the two manager slices together. In
+  // progress and not started mirror their slices, and the five slices
+  // together cover the roster.
   const notStarted = counts.not_started ?? 0
   const inProgress = counts.self_evaluation_in_progress ?? 0
   const completed = submittedTotal(counts)
+  // The pie's completed slice: the strict word plus in_manager_review —
+  // the bucket the collapsed pills represent — leaving the manager-phase
+  // words as their own slices instead of hiding their rows.
+  const completedSlice =
+    (counts.self_evaluation_completed ?? 0) + (counts.in_manager_review ?? 0)
   const [selected, setSelected] = useState<EmployeeReviewStatus | null>(null)
   const cardReview = useProfileReview(selected?.employee ?? null, review)
 
@@ -229,9 +230,18 @@ export function ReviewStatusBoard({
           </div>
           <div className="pie-card__body" aria-busy={pieBusy === true || undefined}>
             <PieChart
-              data={STATUS_ORDER.map((status) => ({
+              // Five slices: the employee-facing words plus the manager
+              // phase charted separately. The completed slice holds the
+              // strict word plus in_manager_review — the rows the pills
+              // display as completed — so the slices cover the roster and
+              // the completed tile equals the completed slice plus the
+              // two manager slices.
+              data={BOARD_STATUS_WORDS.map((status) => ({
                 label: REVIEW_STATUS_LABELS[status],
-                value: counts[status] ?? 0,
+                value:
+                  status === 'self_evaluation_completed'
+                    ? completedSlice
+                    : (counts[status] ?? 0),
                 color: STATUS_COLORS[status],
               }))}
               ariaLabel="Review completion split by status"

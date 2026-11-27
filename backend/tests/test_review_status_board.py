@@ -155,6 +155,36 @@ def test_board_filter_narrows_to_the_exact_word_counts_untouched() -> None:
     assert in_progress["statusCounts"]["not_started"] == 1
 
 
+def test_the_completed_filter_speaks_for_the_whole_submitted_bucket() -> None:
+    asha = roster_employee("EMP-V001", "Asha Menon")
+    bilal = roster_employee("EMP-V002", "Bilal Khan")
+    cara = roster_employee("EMP-V003", "Cara Fernandes")
+    rows = [
+        evaluation("SELF_EVALUATION_COMPLETED", employee_id="EMP-V001"),
+        evaluation("IN_MANAGER_REVIEW", employee_id="EMP-V002"),
+        evaluation("MANAGER_EVALUATION_IN_PROGRESS", employee_id="EMP-V003"),
+    ]
+    client = make_board_client([asha, bilal, cara], rows, admin_emails=[ASHA_EMAIL])
+
+    completed = (
+        client.get(
+            "/api/evaluations",
+            params={"status": "self_evaluation_completed"},
+            headers={"X-Stub-User": ASHA_EMAIL},
+        )
+    ).json()
+
+    # The board displays every submitted row as Self-evaluation completed —
+    # the funnel matches the same set the pills and the completed tile show,
+    # not just its own stored word (the other words stay exact singletons).
+    assert [entry["status"] for entry in completed["reviews"]] == [
+        "self_evaluation_completed",
+        "in_manager_review",
+        "manager_evaluation_in_progress",
+    ]
+    assert completed["total"] == 3
+
+
 def test_counts_follow_the_composed_filters_but_not_the_status_word() -> None:
     asha = roster_employee("EMP-V001", "Asha Menon")           # org Delivery, no row
     bilal = roster_employee("EMP-V002", "Bilal Khan")          # org Quality

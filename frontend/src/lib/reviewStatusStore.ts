@@ -4,7 +4,9 @@
     parsed verbatim in lib/api — nothing is fabricated or merged here; the
     backend's statusCounts already covers the whole roster. The board's
     employee-facing display reads five of the six words: `in_manager_review`
-    stays legal on the wire but is not offered or charted yet. */
+    stays legal on the wire but is not offered or charted — and the words
+    that survive it collapse onto self_evaluation_completed for display
+    (lib/selfEvaluationStore reviewStatusDisplayWord). */
 
 import type { Employee, ReviewStatus, StatusFilter } from './types'
 
@@ -30,17 +32,26 @@ export const REVIEW_STATUS_WORDS: readonly ReviewStatus[] = [
   'manager_evaluation_completed',
 ]
 
-/** The pie's slice order: the lifecycle words minus `in_manager_review`,
-    which the flow hasn't reached yet — the word stays in the wire vocabulary
-    so nothing behind the scenes changes when the manager phase comes online. */
-export const PIE_STATUS_WORDS: readonly ReviewStatus[] = REVIEW_STATUS_WORDS.filter(
-  (word) => word !== 'in_manager_review',
-)
+/** The board's pie order: five slices — the employee-facing words plus the
+    manager phase charted separately. One slice is not a plain word count:
+    the completed slice also holds in_manager_review (the rows the display
+    collapse renders as completed), so the five slices always cover the
+    roster while the manager phase stays visible. ReviewStatusBoard builds
+    the pie data from it. */
+export const BOARD_STATUS_WORDS: readonly ReviewStatus[] = [
+  'not_started',
+  'self_evaluation_in_progress',
+  'self_evaluation_completed',
+  'manager_evaluation_in_progress',
+  'manager_evaluation_completed',
+]
 
 /** The form-status filter's nouns: `all` plus one lifecycle word per choice —
     the stored word *is* the query — except `in_manager_review`, which the
-    board doesn't offer while the flow stays employee-facing. Naming mirrors
-    the backend's FILTER_STATUS_WORDS (services/self_evaluation). */
+    board doesn't offer while the flow stays employee-facing. The backend
+    resolves `self_evaluation_completed` to the whole submitted bucket, so
+    the funnel matches what the pills show. Naming mirrors the backend's
+    FILTER_STATUS_WORDS (services/self_evaluation). */
 export const COMPLETION_FILTERS: readonly { value: CompletionFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'not_started', label: 'Self-evaluation not started' },

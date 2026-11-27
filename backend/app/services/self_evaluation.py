@@ -425,24 +425,26 @@ _ALL_LIFECYCLE_WORDS: tuple[str, ...] = (
     STATUS_MANAGER_EVALUATION_COMPLETED,
 )
 
-#: The admin form-status filter words resolve per lifecycle word: a filter
-#: option names exactly its own stored word (wire case), `all` means no
-#: narrowing. The old bucket nouns (`pending`, `completed`) are gone — the
-#: six-word column outgrew them, and the frontend
-#: (lib/reviewStatusStore COMPLETION_FILTERS) renders these same words.
-FILTER_STATUS_WORDS: dict[str, frozenset[str]] = {
-    "all": frozenset(),
-    **{word.lower(): frozenset({word.lower()}) for word in _ALL_LIFECYCLE_WORDS},
-}
-
-#: The past-submission side of the flow — NOT a filter noun. The export
-#: engine ("hand me every finished review", services/evaluation_export) and
-#: the profile-card form-status probe read this bucket regardless of the
-#: query's own status word; a filter narrows what the admin sees, this
-#: declares what a finished review means.
+#: The past-submission side of the flow — the export engine ("hand me every
+#: finished review", services/evaluation_export) and the profile-card
+#: form-status probe read this bucket regardless of the query's own status
+#: word; a filter narrows what the admin sees, this declares what a finished
+#: review means.
 PAST_SUBMISSION_WORDS: frozenset[str] = frozenset(
     word.lower() for word in _ALL_LIFECYCLE_WORDS[2:]
 )
+
+#: The admin form-status filter words resolve per lifecycle word: a filter
+#: option names exactly its own stored word (wire case), `all` means no
+#: narrowing. One exception, the board's employee-facing collapse: a row
+#: whose employee submitted displays as Self-evaluation completed, so its
+#: filter option speaks for the whole submitted bucket and the funnel can
+#: never disagree with the pills it filters. The other words stay exact.
+FILTER_STATUS_WORDS: dict[str, frozenset[str]] = {
+    "all": frozenset(),
+    **{word.lower(): frozenset({word.lower()}) for word in _ALL_LIFECYCLE_WORDS},
+    "self_evaluation_completed": PAST_SUBMISSION_WORDS,
+}
 
 
 async def list_review_statuses(

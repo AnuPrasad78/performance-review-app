@@ -148,16 +148,17 @@ describe('ReviewStatusPage', () => {
       screen.getByRole('img', { name: 'Review completion split by status' }),
     ).toBeInTheDocument()
     const titles = [...document.querySelectorAll('.pie-block__chart title')].map((t) => t.textContent)
-    // The pie speaks five lifecycle words — in_manager_review is not
-    // offered on the employee-facing board yet; the rest one slice each,
-    // nothing merged.
+    // The pie speaks five slices — the employee-facing words plus the
+    // manager phase charted separately; the completed slice folds
+    // in_manager_review (the rows the pills display as completed), so the
+    // slices always cover the roster.
     expect(titles).toHaveLength(5)
-    expect(titles.every((title) => title?.includes(' of 7 ('))).toBe(true)
+    expect(titles.every((title) => title?.includes(' of 8 ('))).toBe(true)
     // The completed tile is the employee's own half: everyone who submitted —
     // self_evaluation_completed plus everything the manager phase did after
-    // it (1 + 1 + 1 + 1 = 4 → 50.0%). In progress and not started stay their
-    // own slices (2 → 25.0% each). The pie keeps the manager-phase words as
-    // slices; the completed tile folds them in.
+    // it (1 + 1 + 1 + 1 = 4 → 50.0% completion). The pie splits the same 4
+    // into the completed slice (completed + in manager review = 2) and the
+    // two manager slices (1 + 1), so the five slices cover the roster.
     const tiles = [...document.querySelectorAll('.tile')].map((tile) => tile.textContent ?? '')
     expect(tiles).toHaveLength(4)
     const tileFor = (label: string): string => tiles.find((text) => text.includes(label)) ?? ''
@@ -169,6 +170,9 @@ describe('ReviewStatusPage', () => {
       expect(titles.some((title) => title?.startsWith(`Self-evaluation ${status}: `))).toBe(true)
     }
     expect(titles.some((title) => title?.startsWith('In manager review: '))).toBe(false)
+    for (const status of ['Manager evaluation in progress', 'Manager evaluation completed']) {
+      expect(titles.some((title) => title?.startsWith(`${status}: `))).toBe(true)
+    }
     // Two scopes, two reads of the same endpoint on boot: the pie query and
     // the table query each fetch once.
     expect(fetchReviewBoardMock).toHaveBeenCalledTimes(2)
@@ -349,6 +353,14 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     await user.click(screen.getByRole('button', { name: 'Next' }))
     expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 2, status: 'all' })
     expect(await screen.findByText('Cara Fernandes')).toBeInTheDocument()
+
+    // The Evaluation-status pill collapses: Devika's stored word is
+    // manager_evaluation_in_progress, and her row still reads the
+    // employee-facing word.
+    const rows = within(screen.getByRole('table')).getAllByRole('row')
+    const devikaRow = rows.find((row) => row.textContent?.includes('Devika Nair'))
+    expect(devikaRow instanceof HTMLElement).toBe(true)
+    expect((devikaRow as HTMLElement).textContent).toContain('Self-evaluation completed')
 
     // The status filter hangs off the Evaluation status column's funnel: picking
     // one lifecycle word rides it, and the query change hands the read back
