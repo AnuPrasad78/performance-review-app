@@ -38,6 +38,11 @@ packages = ["app"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+markers = [
+  # test_roster_persistence opts out of the hermetic-Settings fixture on
+  # purpose: its tests run against the developer's real database.
+  "needs_local_dotenv: test module reads the local .env (real database)",
+]
 
 [tool.ruff]
 line-length = 100

@@ -21,6 +21,11 @@ from app.services.roster_import import ParsedRoster
 from app.services.roster_mapping import to_employee
 from tests.test_roster_apply import fixture_rows
 
+# The one test module that reads the developer's local .env on purpose —
+# the real database URL comes from it — so it opts out of the
+# hermetic-Settings fixture in tests/conftest.py.
+pytestmark = pytest.mark.needs_local_dotenv
+
 _TEST_PREFIX = "PRTEST-"
 
 
