@@ -9,11 +9,13 @@ import uuid
 from collections.abc import AsyncIterator
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, event, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import Settings
 from app.models.employee import Employee
+from app.models.evaluation import Evaluation
+from app.models.review_cycle import ReviewCycle
 from app.repositories.employee_repository import EmployeeRepository
 from app.schemas.table_query import TableQuery
 from app.services.roster_diff import diff_roster
@@ -41,10 +43,25 @@ requires_database = pytest.mark.skipif(
 )
 
 
+#: SQL text of every statement the repository fixture's engine sends, so a
+#: test can assert how many round trips one repository read costs.
+StatementLog = list[str]
+
+
 @pytest.fixture()
-async def repository() -> AsyncIterator[EmployeeRepository]:
+async def statements() -> StatementLog:
+    return []
+
+
+@pytest.fixture()
+async def repository(statements: StatementLog) -> AsyncIterator[EmployeeRepository]:
     settings = Settings()
     engine = create_async_engine(settings.database_url)
+
+    def record(_conn: object, _cursor: object, statement: str, *_rest: object) -> None:
+        statements.append(statement)
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     async with session_factory() as session:
         try:
@@ -52,6 +69,9 @@ async def repository() -> AsyncIterator[EmployeeRepository]:
             await session.commit()
         finally:
             await session.rollback()
+            await session.execute(
+                delete(Evaluation).where(Evaluation.employee_id.startswith(_TEST_PREFIX))
+            )
             await session.execute(
                 delete(Employee).where(Employee.employee_id.startswith(_TEST_PREFIX))
             )
@@ -182,3 +202,54 @@ async def test_diff_reports_existing_emails_as_conflicts(
     # reported change; a moved ID is a value change (see changed_wire_fields),
     # and this fixture does move one.
     assert set(report.conflicts[0].changed_fields) == {"employeeId", "name"}
+
+
+@requires_database
+async def test_email_identity_lookup_is_served_by_the_lower_email_index(
+    repository: EmployeeRepository,
+) -> None:
+    # Regression: get_by_email runs on every authenticated request and matched
+    # lower(email) with no index for it — a roster-wide scan per API call.
+    session = repository._session  # the plan, not the repository API, is under test
+    await session.execute(text("SET LOCAL enable_seqscan = off"))
+    plan = await session.scalars(
+        text("EXPLAIN SELECT * FROM employees WHERE lower(email) = :address"),
+        {"address": "asha_menon@emids.com"},
+    )
+    assert "idx_employees_email_lower" in "\n".join(plan)
+
+
+@requires_database
+async def test_roster_year_read_is_one_statement_without_relationship_loads(
+    repository: EmployeeRepository, statements: StatementLog
+) -> None:
+    # Regression: Evaluation.employee / .cycle were lazy="selectin", so every
+    # board read and export re-selected employees and review_cycles for
+    # relationships no caller traverses.
+    session = repository._session  # seeding shares the read's unit of work
+    cycle = await session.scalar(select(ReviewCycle).order_by(ReviewCycle.review_year.desc()))
+    assert cycle is not None, "migrations seed the current cycle"
+    spawned = _test_employee("Single Read")
+    await repository.insert_many([spawned])
+    session.add(
+        Evaluation(
+            employee_id=spawned.employee_id,
+            email=spawned.email.lower(),
+            review_year=cycle.review_year,
+            cycle_id=cycle.cycle_id,
+            status="SELF_EVALUATION_IN_PROGRESS",
+            forward_commitments=[],
+        )
+    )
+    await session.flush()
+    session.expunge_all()
+    statements.clear()
+
+    rows = await repository.roster_year_matching(
+        cycle.review_year, TableQuery(search=spawned.employee_name)
+    )
+
+    assert [(employee.employee_id, evaluation is not None) for employee, evaluation in rows] == [
+        (spawned.employee_id, True)
+    ]
+    assert len(statements) == 1

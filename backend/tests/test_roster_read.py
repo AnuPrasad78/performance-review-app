@@ -5,6 +5,7 @@ admin-gated CSV export that honors the same composed query. Repositories are
 stubbed; the stub mirrors the real paged/matching reads the way
 evaluation_fixtures does."""
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings, get_settings
@@ -13,6 +14,7 @@ from app.models.employee import Employee
 from app.repositories.employee_repository import get_employee_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
 from app.schemas.table_query import TableQuery
+from app.services import roster_read
 from tests.evaluation_fixtures import (
     CYCLE,
     matches_query,
@@ -238,6 +240,27 @@ def test_the_export_honors_the_composed_filters() -> None:
     assert len(rows) == 2  # header + Cara, the manager-phase Delivery row
     assert rows[0] == chr(0xFEFF) + EXPORT_HEADERS
     assert [row.removeprefix(chr(0xFEFF)).split(",")[1] for row in rows[1:]] == ["EMP-V003"]
+
+
+def test_the_export_builds_each_wire_row_once_per_employee(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Regression: the export rebuilt the whole wire row once per CSV column,
+    # 14x the CPU per employee — seconds of event-loop time on a full roster.
+    built: list[str] = []
+    original = roster_read.to_row
+
+    def counting_to_row(employee: Employee) -> object:
+        built.append(employee.employee_id)
+        return original(employee)
+
+    monkeypatch.setattr(roster_read, "to_row", counting_to_row)
+    client = make_client(_employees(), ROWS_STATUS)
+
+    response = client.get("/api/employees/export", headers=ADMIN_IDENTITY)
+
+    assert response.status_code == 200
+    assert built == ["EMP-V001", "EMP-V002", "EMP-V003"]
 
 
 def test_the_export_requires_an_admin_identity() -> None:

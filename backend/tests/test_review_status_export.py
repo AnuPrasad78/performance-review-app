@@ -5,6 +5,10 @@ Repositories are stubbed through the shared board fixtures."""
 
 import datetime
 
+import pytest
+
+from app.models.employee import Employee
+from app.services import roster_read
 from tests.evaluation_fixtures import (
     IDENTITY,
     evaluation,
@@ -75,6 +79,27 @@ def test_the_export_renders_every_matched_row_with_board_columns() -> None:
     assert lines[3].endswith("Submitted,2027-01-10")
     assert lines[4].startswith("Devika Nair,EMP-V004")
     assert lines[4].endswith("Not started,")
+
+
+def test_the_export_builds_each_wire_row_once_per_employee(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Regression: each roster cell rebuilt the whole wire row, so the board
+    # export cost 14 row builds per employee instead of one.
+    built: list[str] = []
+    original = roster_read.to_row
+
+    def counting_to_row(employee: Employee) -> object:
+        built.append(employee.employee_id)
+        return original(employee)
+
+    monkeypatch.setattr(roster_read, "to_row", counting_to_row)
+    client = _board()
+
+    response = export(client)
+
+    assert response.status_code == 200
+    assert built == ["EMP-V001", "EMP-V002", "EMP-V003", "EMP-V004"]
 
 
 def test_the_export_honors_the_board_search_sort_and_status_filter() -> None:

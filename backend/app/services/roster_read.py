@@ -44,7 +44,15 @@ EXPORT_COLUMNS: tuple[tuple[str, str], ...] = (
 )
 
 
-def export_csv(headers: Sequence[str], rows: Iterable[Sequence[str]]) -> str:
+def roster_cells(employee: Employee) -> list[object]:
+    """One employee's EXPORT_COLUMNS cells. The wire row is built once per
+    employee, never once per column: exports render the whole roster, and a
+    per-cell rebuild multiplied the CPU cost by the column count."""
+    row = to_row(employee)
+    return [getattr(row, field) for _header, field in EXPORT_COLUMNS]
+
+
+def export_csv(headers: Sequence[str], rows: Iterable[Sequence[object]]) -> str:
     """RFC 4180 CSV text, Excel-friendly: CRLF rows, a UTF-8 BOM, and empty
     roster cells as empty strings (the parse round-trips them). Both admin
     CSV exports render through this one writer."""
@@ -99,8 +107,5 @@ async def employees_to_export(
     )
     return export_csv(
         [header for header, _field in EXPORT_COLUMNS],
-        [
-            [getattr(to_row(employee), field) for _header, field in EXPORT_COLUMNS]
-            for employee in employees
-        ],
+        [roster_cells(employee) for employee in employees],
     )

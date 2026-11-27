@@ -162,5 +162,9 @@ class Evaluation(Base):
         nullable=False,
     )
 
-    employee: Mapped[Employee] = relationship(lazy="selectin")
-    cycle: Mapped[ReviewCycle] = relationship(lazy="selectin")
+    # lazy="raise": services pair evaluations with the roster and cycle rows
+    # they already fetched, so these are never traversed. Eager "selectin"
+    # here re-read both tables on every evaluation load (an extra query per
+    # 500 rows on the exports); a future reader must opt in with selectinload.
+    employee: Mapped[Employee] = relationship(lazy="raise")
+    cycle: Mapped[ReviewCycle] = relationship(lazy="raise")
