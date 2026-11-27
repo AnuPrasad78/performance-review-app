@@ -116,7 +116,7 @@ beforeEach(() => {
   fetchEmployeeFacetsMock.mockReset()
   fetchEmployeeFacetsMock.mockResolvedValue({
     ok: true,
-    facets: { designations: ['Engineer'], locations: ['India'], orgs: ['Delivery', 'Quality'], businessUnits: ['Payer Digital'], businessPartners: ['John D'], reportingManagers: ['Priya Raghavan'], employmentStatuses: ['Active'] },
+    facets: { designations: ['Engineer'], locations: ['India'], orgs: ['Delivery', 'Quality'], businessUnits: ['Payer Digital'], businessPartners: ['John D'], reportingManagers: ['Priya Raghavan'], employmentStatuses: ['Active'], currentAccountProjects: ['Cigna One'], deliveryHeads: ['Arumugam Thiraviam'], deliveryManagers: ['Priya Raghavan'] },
   })
   fetchCompletedCountMock.mockReset()
   fetchCompletedCountMock.mockResolvedValue({ ok: true, count: 2 })
@@ -570,6 +570,61 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     await waitFor(() => {
       expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'all', businessUnit: 'Payer Digital' })
     })
+  })
+
+  it('the three new dropdowns ride their wire words into the table call', async () => {
+    render(page())
+    const user = userEvent.setup()
+    await screen.findByRole('table')
+
+    const tableCard = screen.getByRole('table').closest('.card') as HTMLElement
+    await user.click(within(tableCard).getByRole('button', { name: /Search, filter and sort/ }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Current account / project' }), 'Cigna One')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Delivery head' }), 'Arumugam Thiraviam')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Delivery manager' }), 'Priya Raghavan')
+
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({
+        page: 1,
+        status: 'all',
+        project: 'Cigna One',
+        deliveryHead: 'Arumugam Thiraviam',
+        deliveryManager: 'Priya Raghavan',
+      })
+    })
+  })
+
+  it('the same three dropdowns live in the pie toolbar and starve the table', async () => {
+    fetchReviewBoardMock.mockImplementation((query: { project?: string }) =>
+      Promise.resolve({
+        ok: true as const,
+        board: query.project !== undefined ? { ...PAGE_ONE, statusCounts: { not_started: 1, self_evaluation_in_progress: 1 } } : PAGE_ONE,
+      }),
+    )
+    render(page())
+    const user = userEvent.setup()
+    await screen.findByRole('table')
+
+    const pieCard = screen
+      .getByRole('img', { name: 'Review completion split by status' })
+      .closest('.card') as HTMLElement
+    await user.click(within(pieCard).getByRole('button', { name: /Search, filter and sort/ }))
+    await user.selectOptions(
+      within(pieCard).getByRole('combobox', { name: 'Filter by Current account / project' }),
+      'Cigna One',
+    )
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'all', project: 'Cigna One' })
+    })
+    expect(screen.getByText('Bilal Khan')).toBeInTheDocument()
+  })
+
+  it('the bulk download button tells hover what it does', async () => {
+    render(page())
+    await screen.findByRole('table')
+
+    const button = await screen.findByRole('button', { name: 'Download submitted reviews (2)' })
+    expect(button).toHaveAttribute('title', 'This will download the submitted review forms')
   })
 
   it('states the failure when the board endpoint cannot be reached', async () => {

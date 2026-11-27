@@ -127,6 +127,9 @@ export interface RosterQuery {
   businessPartner?: string
   reportingManager?: string
   employmentStatus?: string
+  project?: string
+  deliveryHead?: string
+  deliveryManager?: string
   status?: StatusFilter
   sortBy?: RosterSortField
   sortOrder?: SortOrder
@@ -146,6 +149,9 @@ export interface RosterFacets {
   businessPartners: string[]
   reportingManagers: string[]
   employmentStatuses: string[]
+  currentAccountProjects: string[]
+  deliveryHeads: string[]
+  deliveryManagers: string[]
 }
 
 export type RosterFacetsResult =

@@ -635,6 +635,9 @@ function facetsFrom(parsed: Record<string, unknown>): RosterFacets | null {
   const businessPartners = wordList('businessPartners')
   const reportingManagers = wordList('reportingManagers')
   const employmentStatuses = wordList('employmentStatuses')
+  const currentAccountProjects = wordList('currentAccountProjects')
+  const deliveryHeads = wordList('deliveryHeads')
+  const deliveryManagers = wordList('deliveryManagers')
   if (
     designations === null ||
     locations === null ||
@@ -642,7 +645,10 @@ function facetsFrom(parsed: Record<string, unknown>): RosterFacets | null {
     businessUnits === null ||
     businessPartners === null ||
     reportingManagers === null ||
-    employmentStatuses === null
+    employmentStatuses === null ||
+    currentAccountProjects === null ||
+    deliveryHeads === null ||
+    deliveryManagers === null
   ) {
     return null
   }
@@ -654,6 +660,9 @@ function facetsFrom(parsed: Record<string, unknown>): RosterFacets | null {
     businessPartners,
     reportingManagers,
     employmentStatuses,
+    currentAccountProjects,
+    deliveryHeads,
+    deliveryManagers,
   }
 }
 

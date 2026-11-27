@@ -98,6 +98,9 @@ class RosterFacets(ApiModel):
     business_partners: list[str]
     reporting_managers: list[str]
     employment_statuses: list[str]
+    current_account_projects: list[str]
+    delivery_heads: list[str]
+    delivery_managers: list[str]
 
 
 #: The employment words the roster CSV's Status column stores — the profile

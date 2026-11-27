@@ -18,6 +18,9 @@ STUB_FACETS = RosterFacetColumns(
     business_partners=["John D", "Meena S"],
     reporting_managers=["Priya Raghavan"],
     employment_statuses=["Active"],
+    current_account_projects=["Claims Platform"],
+    delivery_heads=["Ravi T"],
+    delivery_managers=["Sunil K"],
 )
 
 
@@ -68,6 +71,9 @@ def test_facets_carry_the_whole_roster_options() -> None:
         "businessPartners": ["John D", "Meena S"],
         "reportingManagers": ["Priya Raghavan"],
         "employmentStatuses": ["Active"],
+        "currentAccountProjects": ["Claims Platform"],
+        "deliveryHeads": ["Ravi T"],
+        "deliveryManagers": ["Sunil K"],
     }
 
 

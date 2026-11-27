@@ -104,9 +104,12 @@ async def test_composed_search_filter_sort(repository: EmployeeRepository) -> No
     engineer = _test_employee("Zoe Alpha")
     engineer.designation = "PRVessel Specialist"
     engineer.org = "PRDelivery"
+    engineer.current_account_project = "PRClaims"
     manager = _test_employee("Yan Bravo")
     manager.designation = "PRPursuit Manager"
     manager.org = "PRQuality"
+    manager.delivery_head = "PRHead One"
+    manager.delivery_manager = "PRManager One"
     await repository.insert_many([engineer, manager])
 
     # Search reaches the name and the designation independently.
@@ -125,6 +128,18 @@ async def test_composed_search_filter_sort(repository: EmployeeRepository) -> No
     )
     assert [one.employee_id for one in composed] == [manager.employee_id]
 
+    # The delivery-team and account/project columns narrow the paged read.
+    filtered, _ = await repository.paged(
+        TableQuery(current_account_project="PRClaims"), 1, 10
+    )
+    assert [one.employee_id for one in filtered] == [engineer.employee_id]
+    filtered, _ = await repository.paged(TableQuery(delivery_head="PRHead One"), 1, 10)
+    assert [one.employee_id for one in filtered] == [manager.employee_id]
+    filtered, _ = await repository.paged(
+        TableQuery(delivery_manager="PRManager One"), 1, 10
+    )
+    assert [one.employee_id for one in filtered] == [manager.employee_id]
+
     # Sort overrides the default name order (the shared table holds real rows
     # too, so the assertion is on the test rows' relative order): descending
     # designation puts "PRVessel Specialist" before "PRPursuit Manager".
@@ -138,6 +153,9 @@ async def test_composed_search_filter_sort(repository: EmployeeRepository) -> No
     facets = await repository.facet_values()
     assert "PRPursuit Manager" in facets.designations
     assert "PRQuality" in facets.orgs
+    assert "PRClaims" in facets.current_account_projects
+    assert "PRHead One" in facets.delivery_heads
+    assert "PRManager One" in facets.delivery_managers
 
 
 @requires_database

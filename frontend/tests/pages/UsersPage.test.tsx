@@ -72,6 +72,9 @@ const FACETS: RosterFacets = {
   businessPartners: ['John D'],
   reportingManagers: ['Priya Raghavan'],
   employmentStatuses: ['Active'],
+  currentAccountProjects: ['Cigna One'],
+  deliveryHeads: ['Arumugam Thiraviam'],
+  deliveryManagers: ['Priya Raghavan'],
 }
 
 /** One server page result: rows on the page, `total` the whole roster. */
