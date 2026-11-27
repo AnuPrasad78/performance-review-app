@@ -132,7 +132,7 @@ beforeEach(() => {
   fetchEmployeesMock.mockResolvedValue({ ok: true, employees: [], total: 0, page: 1, pageSize: 10 })
   fetchEmployeeFacetsMock.mockResolvedValue({
     ok: true,
-    facets: { designations: [], locations: [], orgs: [], businessUnits: [], reportingManagers: [], employmentStatuses: [] },
+    facets: { designations: [], locations: [], orgs: [], businessUnits: [], reportingManagers: [], employmentStatuses: [], currentAccountProjects: [], deliveryHeads: [], deliveryManagers: [] },
   })
   fetchReviewBoardMock.mockResolvedValue({
     ok: true,

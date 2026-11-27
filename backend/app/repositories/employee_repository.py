@@ -13,6 +13,7 @@ from typing import Annotated, NamedTuple
 
 from fastapi import Depends
 from sqlalchemy import ColumnElement, and_, asc, case, desc, distinct, func, or_, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
@@ -44,6 +45,9 @@ class RosterFacetColumns(NamedTuple):
     business_partners: list[str]
     reporting_managers: list[str]
     employment_statuses: list[str]
+    current_account_projects: list[str]
+    delivery_heads: list[str]
+    delivery_managers: list[str]
 
 
 def _board_status() -> ColumnElement[str]:
@@ -70,6 +74,9 @@ _FILTER_COLUMNS = (
     ("business_partner", Employee.business_partner),
     ("reporting_manager", Employee.reporting_manager),
     ("employment_status", Employee.employment_status),
+    ("current_account_project", Employee.current_account_project),
+    ("delivery_head", Employee.delivery_head),
+    ("delivery_manager", Employee.delivery_manager),
 )
 
 _ROSTER_SORTS: dict[RosterSortKey, ColumnElement] = {
@@ -351,19 +358,6 @@ class EmployeeRepository:
         status_word = _board_status()
         conditions = _roster_conditions(query)
         join_on = _year_join(review_year)
-        filtered = (
-            select(func.count())
-            .select_from(Employee)
-            .outerjoin(Evaluation, join_on)
-            .where(*conditions, status_word.in_(statuses))
-        ) if statuses is not None else (
-            select(func.count())
-            .select_from(Employee)
-            .outerjoin(Evaluation, join_on)
-            .where(*conditions)
-        )
-        total = await self._session.scalar(filtered) or 0
-
         grouped = (
             # The counts' narrowing: the search and dropdown verbs only —
             # never the status word, by design (see the docstring above).
@@ -376,6 +370,9 @@ class EmployeeRepository:
         status_counts = {
             row[0]: row[1] for row in await self._session.execute(grouped)
         }
+        # One query less per board read: the grouped statuses cover the same
+        # scope as the count it replaces, so their sum *is* the total.
+        total = sum(status_counts.values())
 
         rows_statement = (
             select(Employee, Evaluation)
@@ -399,24 +396,34 @@ class EmployeeRepository:
     async def facet_values(self) -> RosterFacetColumns:
         """Distinct non-blank values per filterable column, sorted — the
         filter dropdowns' option lists. Whole-roster, independent of any
-        current filter."""
-        async def values(column) -> list[str]:
-            rows = await self._session.scalars(
-                select(distinct(column))
-                .where(column.is_not(None), func.trim(column) != "")
-                .order_by(column)
-            )
-            return list(rows)
-
-        return RosterFacetColumns(
-            designations=await values(Employee.designation),
-            locations=await values(Employee.location),
-            orgs=await values(Employee.org),
-            business_units=await values(Employee.business_unit),
-            business_partners=await values(Employee.business_partner),
-            reporting_managers=await values(Employee.reporting_manager),
-            employment_statuses=await values(Employee.employment_status),
+        current filter. All columns ride one statement (parallel sessions are
+        unsafe, and each list is otherwise its own round trip to the hosted
+        database, which hosts the tables continents away)."""
+        columns = (
+            Employee.designation,
+            Employee.location,
+            Employee.org,
+            Employee.business_unit,
+            Employee.business_partner,
+            Employee.reporting_manager,
+            Employee.employment_status,
+            Employee.current_account_project,
+            Employee.delivery_head,
+            Employee.delivery_manager,
         )
+
+        def facet_list(column) -> ColumnElement:
+            values_sub = (
+                select(distinct(column).label("v"))
+                .where(column.is_not(None), func.trim(column) != "")
+            ).subquery()
+            return select(
+                func.array_agg(aggregate_order_by(values_sub.c.v, values_sub.c.v))
+            ).scalar_subquery()
+
+        statement = select(*(facet_list(column) for column in columns))
+        row = (await self._session.execute(statement)).one()
+        return RosterFacetColumns(*(row[i] or [] for i in range(len(columns))))
 
     async def insert_many(self, employees: list[Employee]) -> None:
         # Flush so key/e-mail collisions surface inside the request instead of

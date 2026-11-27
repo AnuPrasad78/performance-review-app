@@ -13,7 +13,14 @@ export interface ReviewDownloadsButtonProps {
 export function ReviewDownloadsButton({ count, busy, onDownload }: ReviewDownloadsButtonProps) {
   const eligible = count !== null && count > 0
   return (
-    <Button variant="ghost" size="sm" busy={busy} disabled={!eligible || busy} onClick={onDownload}>
+    <Button
+      variant="ghost"
+      size="sm"
+      busy={busy}
+      disabled={!eligible || busy}
+      onClick={onDownload}
+      title="This will download the submitted review forms"
+    >
       {eligible ? `Download submitted reviews (${count})` : 'Download submitted reviews'}
     </Button>
   )

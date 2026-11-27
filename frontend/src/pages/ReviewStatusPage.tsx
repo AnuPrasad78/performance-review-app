@@ -37,6 +37,9 @@ interface PieQuery {
   designation?: string
   businessUnit?: string
   businessPartner?: string
+  project?: string
+  deliveryManager?: string
+  deliveryHead?: string
 }
 
 interface TableQuery extends RosterQuery {
@@ -60,13 +63,16 @@ const EMPTY_TABLE_QUERY: TableQuery = { status: 'all', page: 1 }
     their own scopes); the values are served whole-roster by the facets
     endpoint once per mount. */
 const FILTER_KEYS: readonly {
-  key: 'designation' | 'businessUnit' | 'businessPartner'
-  facet: 'designations' | 'businessUnits' | 'businessPartners'
+  key: 'designation' | 'businessUnit' | 'businessPartner' | 'project' | 'deliveryManager' | 'deliveryHead'
+  facet: 'designations' | 'businessUnits' | 'businessPartners' | 'currentAccountProjects' | 'deliveryManagers' | 'deliveryHeads'
   label: string
 }[] = [
   { key: 'designation', facet: 'designations', label: 'Designation' },
   { key: 'businessUnit', facet: 'businessUnits', label: 'Business unit' },
   { key: 'businessPartner', facet: 'businessPartners', label: 'Business partner' },
+  { key: 'project', facet: 'currentAccountProjects', label: 'Current account / project' },
+  { key: 'deliveryManager', facet: 'deliveryManagers', label: 'Delivery manager' },
+  { key: 'deliveryHead', facet: 'deliveryHeads', label: 'Delivery head' },
 ]
 
 const withAny = (label: string, values: string[] | null) => [

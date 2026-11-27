@@ -132,4 +132,7 @@ async def list_employee_facets(
         business_partners=facets.business_partners,
         reporting_managers=facets.reporting_managers,
         employment_statuses=facets.employment_statuses,
+        current_account_projects=facets.current_account_projects,
+        delivery_heads=facets.delivery_heads,
+        delivery_managers=facets.delivery_managers,
     )
