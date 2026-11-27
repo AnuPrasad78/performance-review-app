@@ -17,8 +17,7 @@ from app.models.evaluation import (
 from app.repositories.employee_repository import EmployeeRepository
 from app.repositories.review_cycle_repository import ReviewCycleRepository
 from app.schemas.table_query import TableQuery
-from app.services.roster_mapping import to_row
-from app.services.roster_read import EXPORT_COLUMNS, export_csv
+from app.services.roster_read import EXPORT_COLUMNS, export_csv, roster_cells
 from app.services.self_evaluation import FILTER_STATUS_WORDS, current_cycle
 
 
@@ -55,11 +54,7 @@ async def review_status_csv(
     return export_csv(
         headers,
         [
-            [
-                *(getattr(to_row(employee), field) for _header, field in EXPORT_COLUMNS),
-                _form_status(evaluation),
-                _submitted_date(evaluation),
-            ]
+            [*roster_cells(employee), _form_status(evaluation), _submitted_date(evaluation)]
             for employee, evaluation in rows
         ],
     )
