@@ -145,6 +145,8 @@
 .page-head h1 { font-size: 27px; font-weight: 800; letter-spacing: -0.015em; color: var(--black); }
 .page-head p { color: var(--ink-2); margin-top: 5px; font-size: 13.5px; max-width: 720px; }
 .page-head p .page-head__due { color: var(--teal-deep); font-weight: 700; }
+.page-head__lead-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.page-head__actions { flex: none; display: flex; justify-content: flex-end; }
 
 .content { flex: 1; min-width: 0; }
 
