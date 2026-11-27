@@ -7,7 +7,7 @@ they sign in. Columns mirror the roster CSV the admin uploads.
 
 import datetime
 
-from sqlalchemy import Date, DateTime, String, func
+from sqlalchemy import Date, DateTime, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
@@ -40,3 +40,9 @@ class Employee(Base):
     updated_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(), server_default=func.now(), onupdate=func.now()
     )
+
+
+# Every authenticated request resolves its identity through
+# EmployeeRepository.get_by_email, which matches lower(email); the
+# case-sensitive unique constraint cannot serve that predicate.
+Index("idx_employees_email_lower", func.lower(Employee.email))
