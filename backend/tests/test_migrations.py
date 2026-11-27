@@ -84,9 +84,11 @@ def _downgrade_one_revision(alembic_config: Config) -> None:
     """One revision down, merge-aware: '-1' cannot walk a head-joining merge
     node — its parents branch apart, so the walk is ambiguous. Leaving such a
     node is spelled by naming one parent: that downgrade removes exactly the
-    merge node and lands back on its (now two) heads."""
+    merge node and lands back on its (now two) heads. The head it inspects is
+    the database's stamped one — the script's own head is always the merge."""
     script = ScriptDirectory.from_config(alembic_config)
-    down = script.get_revision(script.get_heads()[0]).down_revision
+    stamped = [str(row[0]) for row in _execute("SELECT version_num FROM alembic_version")]
+    down = script.get_revision(stamped[0]).down_revision
     target = down[0] if isinstance(down, (list, tuple)) else "-1"
     command.downgrade(alembic_config, target)
 
