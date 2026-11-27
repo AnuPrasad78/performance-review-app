@@ -117,7 +117,7 @@ describe('EmployeeDashboardPage — shell', () => {
     render(page())
 
     expect(await screen.findByRole('heading', { name: 'Annual Performance Review 2026' })).toBeInTheDocument()
-    expect(await screen.findByText('Performance period: 1-Jan-2026 to 31-Dec-2026')).toBeInTheDocument()
+    expect(await screen.findByText('Performance Review Period: 1-Jan-2026 to 31-Dec-2026')).toBeInTheDocument()
     const steps = await screen.findAllByText('Self Evaluation')
     expect(steps.length).toBeGreaterThan(0)
     expect(document.querySelector('.steps-nav__step.is-active')).not.toBeNull()
@@ -129,6 +129,41 @@ describe('EmployeeDashboardPage — shell', () => {
     const popover = await screen.findByRole('dialog', { name: 'Session details' })
     expect(within(popover).getByText('Software Engineer')).toBeInTheDocument()
     expect(within(popover).getAllByText('Priya Raghavan')).toHaveLength(2)
+  })
+
+  it('the profile shows BP (business partner) in place of DH/DP', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', apiReturning(openWire()))
+    render(page())
+    await screen.findByRole('heading', { name: 'Annual Performance Review 2026' })
+
+    await user.click(screen.getByRole('button', { name: 'Session details' }))
+    const popover = await screen.findByRole('dialog', { name: 'Session details' })
+    const bp = within(popover).getByText('BP')
+    expect(bp.nextElementSibling).toHaveTextContent('John D')
+    expect(within(popover).queryByText('DH/DP')).not.toBeInTheDocument()
+    expect(within(popover).queryByText('Arumugam Thiraviam')).not.toBeInTheDocument()
+  })
+
+  it('the profile closes on a click anywhere outside it, and on Escape', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', apiReturning(openWire()))
+    render(page())
+    const heading = await screen.findByRole('heading', { name: 'Annual Performance Review 2026' })
+
+    await user.click(screen.getByRole('button', { name: 'Session details' }))
+    const popover = await screen.findByRole('dialog', { name: 'Session details' })
+    // Clicks inside the profile keep it open.
+    await user.click(within(popover).getByText('BP'))
+    expect(screen.getByRole('dialog', { name: 'Session details' })).toBeInTheDocument()
+
+    await user.click(heading)
+    expect(screen.queryByRole('dialog', { name: 'Session details' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Session details' }))
+    expect(await screen.findByRole('dialog', { name: 'Session details' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Session details' })).not.toBeInTheDocument()
   })
 
   it('renders the first assessment question inside the floating card', async () => {
@@ -567,6 +602,12 @@ describe('EmployeeDashboardPage — submission deadline', () => {
     await screen.findByText(/Your self-evaluation is read-only now\./)
 
     expect(screen.queryByText(/Days Left/)).not.toBeInTheDocument()
+    // The announcement card stays, confirming the submission in its place,
+    // beside the Sections / Sign-off card.
+    const announcement = screen.getByText('Your Self-Evaluation form').closest('.hero__card') as HTMLElement
+    expect(announcement).toHaveTextContent('Your Self-Evaluation formis Successfully Submitted')
+    expect(screen.queryByText('Your Growth. Our Success! 🚀')).not.toBeInTheDocument()
+    expect(document.querySelector('.hero__cards .hero__status-list')).not.toBeNull()
   })
 
   it('replaces the whole wizard with the closed state once the deadline passes', async () => {

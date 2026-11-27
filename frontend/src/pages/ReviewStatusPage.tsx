@@ -28,19 +28,13 @@ import type {
   ReviewBoardPage,
 } from '../lib/types'
 
-/** The board reads twice, once per scope, against the same endpoint
-    (GET /api/evaluations): the pie card's query — search and dropdown verbs
-    only, no status word, not paged — feeds the tiles and the pie, while the
-    table's composed query feeds its rows, funnels, and pager. A filter
-    narrows exactly the card it lives in; each toolbar owns its words. */
-interface PieQuery {
-  designation?: string
-  businessUnit?: string
-  businessPartner?: string
-  project?: string
-  deliveryManager?: string
-  deliveryHead?: string
-}
+/** One Search & Filter, top-right in the page head, narrows everything on
+    the page. The board still reads twice against the same endpoint (GET
+    /api/evaluations): the tiles and pie read the page's search and dropdown
+    words alone — never the table's status word, since the pie *is* the
+    status breakdown — while the table adds its status funnel, sort and page. */
+type PageFilterKey = (typeof FILTER_KEYS)[number]['key']
+type PieQuery = Pick<RosterQuery, 'search' | PageFilterKey>
 
 interface TableQuery extends RosterQuery {
   status: CompletionFilter
@@ -53,15 +47,12 @@ interface BoardState {
   error: string | null
 }
 
-const EMPTY_PIE_QUERY: PieQuery = {}
-
 /** The table opens on All: no filter word merges the lifecycle stages, so
     the unfiltered read is the honest first view. */
 const EMPTY_TABLE_QUERY: TableQuery = { status: 'all', page: 1 }
 
-/** The dropdown spec both toolbars render (the same list shape for each of
-    their own scopes); the values are served whole-roster by the facets
-    endpoint once per mount. */
+/** The page toolbar's dropdowns; the values are served whole-roster by the
+    facets endpoint once per mount. */
 const FILTER_KEYS: readonly {
   key: 'designation' | 'businessUnit' | 'businessPartner' | 'project' | 'deliveryManager' | 'deliveryHead'
   facet: 'designations' | 'businessUnits' | 'businessPartners' | 'currentAccountProjects' | 'deliveryManagers' | 'deliveryHeads'
@@ -90,8 +81,9 @@ export function ReviewStatusPage() {
   // the pie and the grid can veil the stale numbers while the new ones travel.
   const [pieBusy, setPieBusy] = useState(true)
   const [tableBusy, setTableBusy] = useState(true)
-  const [pieQuery, setPieQuery] = useState<PieQuery>(EMPTY_PIE_QUERY)
   const [tableQuery, setTableQuery] = useState<TableQuery>(EMPTY_TABLE_QUERY)
+  const pieQuery: PieQuery = { search: tableQuery.search }
+  for (const { key } of FILTER_KEYS) pieQuery[key] = tableQuery[key]
   /** Placeholder bands wait 180ms before showing — fast answers never flash. */
   const boardSkeletonVisible = useDelaySkeleton(
     (state.pieBoard === null || state.tableBoard === null) && state.error === null,
@@ -216,18 +208,19 @@ export function ReviewStatusPage() {
 
   /** Filter keys are this page's own spec authorship (TableFilterSpec.key);
       a blank choice means "any" and drops the word from the query. */
-  function chooseTableFilter(key: string, value: string): void {
+  function choosePageFilter(key: string, value: string): void {
     updateTableQuery({ [key]: value || undefined } as Omit<Partial<TableQuery>, 'page'>)
   }
 
-  /** The pie card's toolbar owns only its own words; the table's query never
-      hears them. */
-  function updatePieQuery(patch: Partial<PieQuery>): void {
-    setPieQuery((current) => ({ ...current, ...patch }))
-  }
-
-  function choosePieFilter(key: string, value: string): void {
-    updatePieQuery({ [key]: value || undefined })
+  /** Clear empties the toolbar's own words — search and dropdowns — and
+      leaves the table's status funnel and sort where the admin put them. */
+  function clearPageFilters(): void {
+    setTableQuery((current) => ({
+      status: current.status,
+      sortBy: current.sortBy,
+      sortOrder: current.sortOrder,
+      page: 1,
+    }))
   }
 
   /** The column headers carry sorting: a first click sorts ascending, a
@@ -243,19 +236,27 @@ export function ReviewStatusPage() {
     }))
   }
 
-  const buildFilters = (query: Partial<RosterQuery>): readonly TableFilterSpec[] =>
-    FILTER_KEYS.map((spec) => ({
-      key: spec.key,
-      label: spec.label,
-      options: withAny('Any', facets !== null ? facets[spec.facet] : null),
-      value: query[spec.key] ?? '',
-    }))
+  const pageFilters: readonly TableFilterSpec[] = FILTER_KEYS.map((spec) => ({
+    key: spec.key,
+    label: spec.label,
+    options: withAny('Any', facets !== null ? facets[spec.facet] : null),
+    value: tableQuery[spec.key] ?? '',
+  }))
 
   return (
     <AdminTemplate
       eyebrow="Admin · Reviews"
       title="Performance Review Progress"
       lead="Track every employee's review progress for this cycle. Search, filter, and sort employees using Search & Filter."
+      actions={
+        <TableQueryControls
+          search={tableQuery.search ?? ''}
+          onSearchChange={(search) => updateTableQuery({ search: search || undefined })}
+          filters={pageFilters}
+          onFilterChange={choosePageFilter}
+          onClear={clearPageFilters}
+        />
+      }
     >
       {error !== null ? (
         <p style={{ color: 'var(--red-deep)' }}>{error}</p>
@@ -315,25 +316,6 @@ export function ReviewStatusPage() {
             sortOrder: tableQuery.sortOrder ?? 'asc',
             onChange: chooseSort,
           }}
-          // The pie card speaks: its toolbar's words tailor the tiles and
-          // pie, and the status word stays out by construction — the pie's
-          // query has no status.
-          pieControls={
-            <TableQueryControls
-              filters={buildFilters(pieQuery)}
-              onFilterChange={choosePieFilter}
-              onClear={() => setPieQuery(EMPTY_PIE_QUERY)}
-            />
-          }
-          tableControls={
-            <TableQueryControls
-              search={tableQuery.search ?? ''}
-              onSearchChange={(search) => updateTableQuery({ search: search || undefined })}
-              filters={buildFilters(tableQuery)}
-              onFilterChange={chooseTableFilter}
-              onClear={() => setTableQuery(EMPTY_TABLE_QUERY)}
-            />
-          }
           statusFilter={{
             value: tableQuery.status,
             options: COMPLETION_FILTERS,

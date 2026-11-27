@@ -56,11 +56,8 @@ export interface ReviewStatusBoardProps {
   page: number
   pageCount: number
   onPageChange: (page: number) => void
-  /** The pie card's Search & Filter — it drives the tiles and pie only. */
-  pieControls?: ReactNode
-  /** The table's Search & Filter and its bulk download trigger; both live
-      in the table card's toolbar. */
-  tableControls?: ReactNode
+  /** The table card's bulk download trigger, beside the export menu. The
+      page's Search & Filter lives in the page head, not inside the board. */
   tableActions?: ReactNode
   /** The page's export in the chosen format: every employee row the
       composed query matches, never just the page slice. */
@@ -108,8 +105,6 @@ export function ReviewStatusBoard({
   page,
   pageCount,
   onPageChange,
-  pieControls,
-  tableControls,
   tableActions,
   onExport,
   review,
@@ -224,9 +219,6 @@ export function ReviewStatusBoard({
         <Card>
           <div className="pie-card__head">
             <h2 className="card__caption card__caption--accent">Review status</h2>
-            {pieControls !== null && pieControls !== undefined ? (
-              <div className="table-toolbar">{pieControls}</div>
-            ) : null}
           </div>
           <div className="pie-card__body" aria-busy={pieBusy === true || undefined}>
             <PieChart
@@ -264,7 +256,6 @@ export function ReviewStatusBoard({
           note="Downloads include only the employees matching the search and filters currently applied."
           onExport={onExport}
         />
-          {tableControls}
           {tableActions}
         </div>
         <div className="table-region" aria-busy={tableBusy === true || undefined}>

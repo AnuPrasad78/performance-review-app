@@ -16,18 +16,21 @@ export interface HeroHeaderProps {
   sectionProgress: readonly HeroSectionProgress[]
   /** Submission countdown for the open form; absent once submitted or closed. */
   deadline?: HeroDeadline | null
+  /** The self-evaluation is submitted: the announcement card confirms it in
+      the countdown's place, so the two-card row keeps its shape. */
+  submitted?: boolean
 }
 
-export function HeroHeader({ greeting, sectionProgress, deadline }: HeroHeaderProps) {
+export function HeroHeader({ greeting, sectionProgress, deadline, submitted = false }: HeroHeaderProps) {
   return (
     <header className="hero">
       <div className="hero__lead">
         {greeting ? <p className="hero__greeting">{greeting}</p> : null}
         <h1 className="hero__title">Annual Performance Review 2026</h1>
         <p className="hero__subtitle">Employee Self-Evaluation &amp; Manager Assessment</p>
-        <p className="hero__meta">Performance period: 1-Jan-2026 to 31-Dec-2026</p>
+        <p className="hero__meta">Performance Review Period: 1-Jan-2026 to 31-Dec-2026</p>
       </div>
-      {deadline || sectionProgress.length > 0 ? (
+      {deadline || submitted || sectionProgress.length > 0 ? (
         <div className="hero__cards">
           {deadline ? (
             <p className="hero__card hero__deadline" role="status">
@@ -36,6 +39,11 @@ export function HeroHeader({ greeting, sectionProgress, deadline }: HeroHeaderPr
                 {deadline.daysRemaining} {deadline.daysRemaining === 1 ? 'Day' : 'Days'} Left
               </span>
               <span className="hero__deadline-action">Complete your self-evaluation.</span>
+            </p>
+          ) : submitted ? (
+            <p className="hero__card hero__deadline" role="status">
+              <span className="hero__deadline-tagline">Your Self-Evaluation form</span>
+              <span className="hero__deadline-count">is Successfully Submitted</span>
             </p>
           ) : null}
           {sectionProgress.length > 0 ? (

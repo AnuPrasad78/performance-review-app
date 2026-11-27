@@ -130,12 +130,21 @@ beforeEach(() => {
   saveCsvBlobMock.mockReset()
 })
 
-/** Narrows the table through its toolbar pop-up — the table's remaining
-    roster filters live there now that only Evaluation status has a funnel. */
+/** Opens the page's one Search & Filter, at the top of the page. */
+async function openPageFilters(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(screen.getByRole('button', { name: /Search, filter and sort/ }))
+}
+
 async function chooseTableBusinessUnit(user: ReturnType<typeof userEvent.setup>): Promise<void> {
-  const tableCard = screen.getByRole('table').closest('.card') as HTMLElement
-  await user.click(within(tableCard).getByRole('button', { name: /Search, filter and sort/ }))
+  await openPageFilters(user)
   await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Business unit' }), 'Payer Digital')
+}
+
+/** The board reads that carried every word given: the tiles/pie read and the table read. */
+function boardCallsWith(words: Record<string, string>): unknown[] {
+  return fetchReviewBoardMock.mock.calls
+    .map((call) => call[0] as Record<string, unknown>)
+    .filter((query) => Object.entries(words).every(([key, value]) => query[key] === value))
 }
 
 describe('ReviewStatusPage', () => {
@@ -178,19 +187,17 @@ describe('ReviewStatusPage', () => {
     expect(fetchReviewBoardMock).toHaveBeenCalledTimes(2)
   })
 
-  it('each card owns its own Search & Filter trigger', async () => {
+  it('one Search & Filter sits top-right in the page head, outside every card', async () => {
     render(page())
     await screen.findByRole('table')
 
-    // The pie card keeps one trigger; the table card keeps its own — two
-    // scopes, two toolbars, one endpoint.
-    const pie = screen.getByRole('img', { name: 'Review completion split by status' })
-    const pieCard = pie.closest('.card') as HTMLElement
-    expect(within(pieCard).getByRole('button', { name: /Search, filter and sort/ })).toBeInTheDocument()
-    expect(within(pieCard).queryByRole('button', { name: /Download submitted reviews/ })).not.toBeInTheDocument()
+    const triggers = screen.getAllByRole('button', { name: /Search, filter and sort/ })
+    expect(triggers).toHaveLength(1)
+    const trigger = triggers[0] as HTMLElement
+    expect(trigger.closest('.page-head__actions')).not.toBeNull()
+    expect(trigger.closest('.card')).toBeNull()
 
     const tableCard = screen.getByRole('table').closest('.card') as HTMLElement
-    expect(within(tableCard).getByRole('button', { name: /Search, filter and sort/ })).toBeInTheDocument()
     expect(within(tableCard).getByRole('button', { name: /Download submitted reviews/ })).toBeInTheDocument()
   })
 
@@ -217,7 +224,7 @@ describe('ReviewStatusPage', () => {
     expect(screen.getAllByText('Self-evaluation not started')).toHaveLength(3)
   })
 
-it('the pie toolbar has no Search and its filters drive the pie, never the table', async () => {
+it('a page filter narrows the tiles, the pie and the table together', async () => {
   fetchReviewBoardMock.mockImplementation((query: { businessPartner?: string }) =>
     Promise.resolve({
       ok: true as const,
@@ -228,69 +235,28 @@ it('the pie toolbar has no Search and its filters drive the pie, never the table
   render(page())
   const user = userEvent.setup()
   await screen.findByRole('table')
+  const callsBefore = fetchReviewBoardMock.mock.calls.length
 
-  const pieCard = (
-    screen.getByRole('img', { name: 'Review completion split by status' }).closest('.card') ?? null
-  ) as HTMLElement
+  await openPageFilters(user)
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Business partner' }), 'John D')
 
-  await user.click(within(pieCard).getByRole('button', { name: /Search, filter and sort/ }))
-
-  const pieDialog = within(pieCard).getByRole('dialog', { name: 'Search, filter and sort' })
-
-  expect(
-    within(pieDialog).queryByRole('searchbox', {
-      name: 'Search by employee name or designation',
-    }),
-  ).not.toBeInTheDocument()
-
-  await user.selectOptions(
-    within(pieDialog).getByRole('combobox', { name: 'Filter by Business partner' }),
-    'John D',
-  )
-
+  // Two reads carry the word: the tiles/pie read and the table read.
   await waitFor(() => {
-    expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({
-      page: 1,
-      status: 'all',
-      businessPartner: 'John D',
-    })
+    expect(fetchReviewBoardMock.mock.calls.length).toBe(callsBefore + 2)
+    expect(boardCallsWith({ businessPartner: 'John D' })).toHaveLength(2)
   })
 
-  // The tiles reflect the pie query's filtered distribution: two matching
-  // members split evenly (50.0% in progress, 50.0% not started), and the
-  // submitted tile drops to 0.0%.
-  const tiles = [...document.querySelectorAll('.tile')].map((tile) => tile.textContent)
-  expect(tiles.some((text) => text?.includes('25.0% of employees'))).toBe(false)
-  expect(tiles.filter((text) => text?.includes('50.0% of employees')).length).toBeGreaterThanOrEqual(2)
-  expect(tiles.some((text) => text?.includes('0.0% completion'))).toBe(true)
-
-  // The table remains untouched.
-  expect(screen.getByText('Bilal Khan')).toBeInTheDocument()
-  expect(screen.getByText('Employees · 8 of 8')).toBeInTheDocument()
+  // The tiles and the table both reflect the filtered answer — one page
+  // filter drives both reads now, so the old two-scope assertions are
+  // gone. The completed tile keeps its submitted semantics: neither
+  // match has submitted, so its folded count drops to 0.0%.
+  await waitFor(() => {
+    const tiles = [...document.querySelectorAll('.tile')].map((tile) => tile.textContent)
+    expect(tiles.filter((text) => text?.includes('50.0% of employees')).length).toBeGreaterThanOrEqual(2)
+    expect(tiles.some((text) => text?.includes('0.0% completion'))).toBe(true)
+    expect(screen.getByText('Employees · 8 of 2')).toBeInTheDocument()
+  })
 })
-
-  it('the pie toolbar filters by business partner, the table never hears it', async () => {
-    render(page())
-    const user = userEvent.setup()
-    await screen.findByRole('table')
-
-    const pieCard = screen
-      .getByRole('img', { name: 'Review completion split by status' })
-      .closest('.card') as HTMLElement
-    await user.click(within(pieCard).getByRole('button', { name: /Search, filter and sort/ }))
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Business partner' }), 'John D')
-
-    // The pie scope's own word rides out; the table read is untouched
-    // (its call stays the default composed query).
-    await waitFor(() => {
-      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({
-        page: 1,
-        status: 'all',
-        businessPartner: 'John D',
-      })
-    })
-    expect(screen.getByText('Bilal Khan')).toBeInTheDocument()
-  })
 
 it('the pie card veils its stale numbers while a filtered read is in flight', async () => {
   fetchReviewBoardMock.mockImplementation((query: { businessPartner?: string }) =>
@@ -307,12 +273,8 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     .getByRole('img', { name: 'Review completion split by status' })
     .closest('.card') as HTMLElement
 
-  await user.click(within(pieCard).getByRole('button', { name: /Search, filter and sort/ }))
-
-  await user.selectOptions(
-    within(pieCard).getByRole('combobox', { name: 'Filter by Business partner' }),
-    'John D',
-  )
+  await openPageFilters(user)
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Business partner' }), 'John D')
 
   expect(
     await within(pieCard).findByRole('status', { name: 'Loading the status split' }),
@@ -552,7 +514,7 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     })
   })
 
-  it('the table toolbar search and the Evaluation status funnel compose into the table call', async () => {
+  it('the page search and the Evaluation status funnel compose into the table call', async () => {
     render(page())
     const user = userEvent.setup()
     await screen.findByRole('table')
@@ -569,26 +531,26 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
       expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'not_started' })
     })
 
-    // Search lives in the table card's toolbar pop-up; the status word came
-    // from the column funnel — the one table call composes both.
-    await user.click(within(tableCard).getByRole('button', { name: /Search, filter and sort/ }))
+    // Search lives in the page toolbar; the status word came from the column
+    // funnel — the table call composes both, while the tiles/pie read takes
+    // the search alone (the pie is the status breakdown).
+    await openPageFilters(user)
     await user.type(screen.getByRole('searchbox', { name: 'Search by employee name or designation' }), 'ash')
     await waitFor(() => {
-      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'not_started', search: 'ash' })
+      expect(boardCallsWith({ status: 'not_started', search: 'ash' })).not.toHaveLength(0)
+      expect(boardCallsWith({ status: 'all', search: 'ash' })).not.toHaveLength(0)
     })
   })
 
-  it('narrows the table by business unit', async () => {
+  it('narrows the whole page by business unit', async () => {
     render(page())
     const user = userEvent.setup()
     await screen.findByRole('table')
 
-    const tableCard = screen.getByRole('table').closest('.card') as HTMLElement
-    await user.click(within(tableCard).getByRole('button', { name: /Search, filter and sort/ }))
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Business unit' }), 'Payer Digital')
+    await chooseTableBusinessUnit(user)
 
     await waitFor(() => {
-      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'all', businessUnit: 'Payer Digital' })
+      expect(boardCallsWith({ businessUnit: 'Payer Digital', status: 'all' })).toHaveLength(2)
     })
   })
 
@@ -597,8 +559,7 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     const user = userEvent.setup()
     await screen.findByRole('table')
 
-    const tableCard = screen.getByRole('table').closest('.card') as HTMLElement
-    await user.click(within(tableCard).getByRole('button', { name: /Search, filter and sort/ }))
+    await openPageFilters(user)
     await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Current account / project' }), 'Cigna One')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Delivery head' }), 'Arumugam Thiraviam')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Delivery manager' }), 'Priya Raghavan')
@@ -614,29 +575,30 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     })
   })
 
-  it('the same three dropdowns live in the pie toolbar and starve the table', async () => {
-    fetchReviewBoardMock.mockImplementation((query: { project?: string }) =>
-      Promise.resolve({
-        ok: true as const,
-        board: query.project !== undefined ? { ...PAGE_ONE, statusCounts: { not_started: 1, self_evaluation_in_progress: 1 } } : PAGE_ONE,
-      }),
-    )
+  it('Clear all empties the page filters but keeps the status funnel', async () => {
     render(page())
     const user = userEvent.setup()
     await screen.findByRole('table')
 
-    const pieCard = screen
-      .getByRole('img', { name: 'Review completion split by status' })
-      .closest('.card') as HTMLElement
-    await user.click(within(pieCard).getByRole('button', { name: /Search, filter and sort/ }))
-    await user.selectOptions(
-      within(pieCard).getByRole('combobox', { name: 'Filter by Current account / project' }),
-      'Cigna One',
+    await user.click(screen.getByRole('button', { name: 'Filter by Evaluation status' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Filter by Evaluation status' })).getByRole('button', {
+        name: 'In manager review',
+      }),
     )
+    await chooseTableBusinessUnit(user)
     await waitFor(() => {
-      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'all', project: 'Cigna One' })
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({
+        page: 1,
+        status: 'in_manager_review',
+        businessUnit: 'Payer Digital',
+      })
     })
-    expect(screen.getByText('Bilal Khan')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Clear all' }))
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'in_manager_review' })
+    })
   })
 
   it('the bulk download button tells hover what it does', async () => {

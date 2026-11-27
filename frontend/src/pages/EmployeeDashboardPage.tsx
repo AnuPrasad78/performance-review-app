@@ -426,7 +426,12 @@ export function EmployeeDashboardPage() {
   return (
     <div className="hero-page">
       <div className="hero-card brand-frame">
-        <HeroHeader greeting={greeting} sectionProgress={sectionProgress} deadline={deadline} />
+        <HeroHeader
+          greeting={greeting}
+          sectionProgress={sectionProgress}
+          deadline={deadline}
+          submitted={record.submittedAt !== null}
+        />
         <div className="hero-card__body">
           <div className="page-stack">
             {previewing ? (
