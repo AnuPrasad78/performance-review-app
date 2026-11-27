@@ -24,6 +24,7 @@ class RosterEmployeeOut(ApiModel):
     location: str
     org: str
     business_unit: str
+    current_account: str
     project: str
     delivery_head: str
     delivery_manager: str
@@ -98,7 +99,8 @@ class RosterFacets(ApiModel):
     business_partners: list[str]
     reporting_managers: list[str]
     employment_statuses: list[str]
-    current_account_projects: list[str]
+    current_accounts: list[str]
+    projects: list[str]
     delivery_heads: list[str]
     delivery_managers: list[str]
 
@@ -122,6 +124,7 @@ class EmployeePatch(ApiModel):
     location: str | None = None
     org: str | None = None
     business_unit: str | None = None
+    current_account: str | None = None
     project: str | None = None
     delivery_head: str | None = None
     delivery_manager: str | None = None
@@ -146,7 +149,8 @@ ROSTER_ATTRIBUTES: tuple[tuple[str, str], ...] = (
     ("location", "location"),
     ("org", "org"),
     ("business_unit", "business_unit"),
-    ("project", "current_account_project"),
+    ("current_account", "current_account"),
+    ("project", "project"),
     ("delivery_head", "delivery_head"),
     ("delivery_manager", "delivery_manager"),
     ("business_partner", "business_partner"),

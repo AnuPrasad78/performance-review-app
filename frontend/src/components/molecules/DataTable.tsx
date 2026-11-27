@@ -44,6 +44,9 @@ export interface DataTableProps<Row> {
   /** One node per column key rendered beside the header text — a column
       filter menu lives here when a table needs one. */
   headerAdornments?: Readonly<Record<string, ReactNode>>
+  /** Centers every header and cell — for tables whose columns read as
+      uniform entries (the roster), not ledgers that scan on the left. */
+  centered?: boolean
 }
 
 export function DataTable<Row>({
@@ -55,6 +58,7 @@ export function DataTable<Row>({
   activeRowKey = null,
   sort,
   headerAdornments,
+  centered = false,
 }: DataTableProps<Row>) {
   const selectable = onRowClick !== undefined
 
@@ -67,7 +71,7 @@ export function DataTable<Row>({
 
   return (
     <div className="table-scroll">
-      <table className="table">
+      <table className={centered ? 'table table--center' : 'table'}>
         <thead>
           <tr>
             {columns.map((column) => {

@@ -88,9 +88,11 @@ function ratingOf(value: number | null): RatingValue | null {
 
 function commitmentsFromApi(values: readonly { commitment: string; support: string }[]): readonly ForwardCommitment[] {
   // Positional ids only: the wire list is authoritative and the ids exist so
-  // the form's React keys and change handlers can address a row.
-  if (values.length === 0) return EMPTY_COMMITMENTS.map((commitment) => ({ ...commitment }))
-  return values.map((entry, index) => ({ ...entry, id: index + 1 }))
+  // the form's React keys and change handlers can address a row. Rows are
+  // padded up to the baseline so the form never shows fewer than the form's
+  // three slots; blank padding is filtered out of any rendered preview.
+  const rows = values.map((entry, index) => ({ ...entry, id: index + 1 }))
+  return rows.concat(EMPTY_COMMITMENTS.slice(Math.min(rows.length, EMPTY_COMMITMENTS.length)))
 }
 
 function managerCommentOf(value: string): string | null {
@@ -156,19 +158,21 @@ export function payloadFromDraft(draft: SelfEvaluationDraft): SelfEvaluationPart
     // backend — the regression test pins the body's key name.
     selfRating: draft.overallRating,
     overallSummary: draft.overallSummary,
-    forwardCommitments: draft.commitments.map(({ commitment, support }) => ({
-      commitment,
-      support,
-    })),
+    forwardCommitments: filledCommitmentsOf(draft),
   }
+}
+
+/** Blank scratch rows stay out of the wire: the persisted list counts
+    against the backend's commitment cap and rows past it are refused. */
+function filledCommitmentsOf(draft: SelfEvaluationDraft): { commitment: string; support: string }[] {
+  return draft.commitments
+    .filter((commitment) => commitment.commitment.trim() !== '' || commitment.support.trim() !== '')
+    .map(({ commitment, support }) => ({ commitment, support }))
 }
 
 export function commitmentsPayloadFromDraft(draft: SelfEvaluationDraft): SelfEvaluationPartial {
   return {
-    forwardCommitments: draft.commitments.map(({ commitment, support }) => ({
-      commitment,
-      support,
-    })),
+    forwardCommitments: filledCommitmentsOf(draft),
   }
 }
 
@@ -184,9 +188,11 @@ export function deriveReviewStatus(record: SelfEvaluationRecord): ReviewStatus {
   return answered ? 'self_evaluation_in_progress' : 'not_started'
 }
 
-/** The six lifecycle words as the admin board renders them (pills, pie
-    legend); keyed by the wire word, verbatim — lib/reviewStatusStore owns
-    the same vocabulary's workflow order and filter nouns. */
+/** The stored lifecycle words as the board's vocabulary mirrors them; keyed
+    by the wire word, verbatim — lib/reviewStatusStore owns the same
+    vocabulary's workflow order and filter nouns. The manager-phase entries
+    below stay for the vocabulary's completeness; the board's own display
+    folds them through reviewStatusDisplayWord before it reads this map. */
 export const REVIEW_STATUS_LABELS: Record<ReviewStatus, string> = {
   not_started: 'Self-evaluation not started',
   self_evaluation_in_progress: 'Self-evaluation in progress',
@@ -196,16 +202,35 @@ export const REVIEW_STATUS_LABELS: Record<ReviewStatus, string> = {
   manager_evaluation_completed: 'Manager evaluation completed',
 }
 
+/** The employee-facing display collapse: a row whose employee submitted —
+    self_evaluation_completed on — reads the completed word on the board no
+    matter what the manager phase is doing afterwards, matching the
+    completed tile's submitted-counting rule. The wire word itself never
+    collapses: rows, exports, and the lib layer parse and ship the stored
+    word; only what a pill renders folds. */
+export const REVIEW_STATUS_DISPLAY_WORD: Record<ReviewStatus, ReviewStatus> = {
+  not_started: 'not_started',
+  self_evaluation_in_progress: 'self_evaluation_in_progress',
+  self_evaluation_completed: 'self_evaluation_completed',
+  in_manager_review: 'self_evaluation_completed',
+  manager_evaluation_in_progress: 'self_evaluation_completed',
+  manager_evaluation_completed: 'self_evaluation_completed',
+}
+
+export function reviewStatusDisplayWord(status: ReviewStatus): ReviewStatus {
+  return REVIEW_STATUS_DISPLAY_WORD[status]
+}
+
 /** Fixed pill vocabulary only (ui.md §4.1): approved / pending / cancelled wash+text pairs.
-    In-flight stages wear the pending wash; a stage whose own review is done
-    (the two *_completed words) wears approved; the never-opened word wears
-    cancelled. */
+    The tone follows the display word, not the stored one: the never-opened
+    word wears cancelled; everything submitted wears approved (the manager
+    phase never un-submits the employee's half); the still-open words wear
+    pending. */
 export type ReviewStatusTone = 'approved' | 'pending' | 'cancelled'
 
 export function reviewStatusTone(status: ReviewStatus): ReviewStatusTone {
-  if (status === 'not_started') return 'cancelled'
-  if (status === 'self_evaluation_completed' || status === 'manager_evaluation_completed') {
-    return 'approved'
-  }
+  const word = reviewStatusDisplayWord(status)
+  if (word === 'not_started') return 'cancelled'
+  if (word === 'self_evaluation_completed') return 'approved'
   return 'pending'
 }

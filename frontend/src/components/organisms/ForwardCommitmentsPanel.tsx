@@ -1,8 +1,12 @@
 import { Card } from '../atoms/Card'
-import { FormField } from '../molecules/FormField'
 import { Icon } from '../atoms/Icon'
 import { Textarea } from '../atoms/Textarea'
 import type { ForwardCommitment } from '../../lib/types'
+
+/** Three empty slots are the baseline every employee gets; the + button keeps
+    appending more, and only rows past the baseline can be removed. The first
+    three are permanent, matching the backend's baseline list. */
+const BASELINE_ROWS = 3
 
 export interface ForwardCommitmentsPanelProps {
   commitments: readonly ForwardCommitment[]
@@ -26,9 +30,13 @@ export function ForwardCommitmentsPanel({
   return (
     <Card>
       <div className="commitments">
+        <div className="commitments__row commitments__header">
+          <span className="field__label">Commitment</span>
+          <span className="field__label">Agreed support / conditions</span>
+        </div>
         {commitments.map((commitment, index) => (
           <div key={commitment.id} className="commitments__item">
-            {index > 0 && !readOnly ? (
+            {index + 1 > BASELINE_ROWS && !readOnly ? (
               <div className="commitments__head">
                 <button
                   type="button"
@@ -41,11 +49,7 @@ export function ForwardCommitmentsPanel({
               </div>
             ) : null}
             <div className="commitments__row">
-              <FormField
-                id={`commitment-${commitment.id}`}
-                label="Commitment"
-                error={index === 0 ? (error ?? null) : null}
-              >
+              <div className="commitments__cell">
                 <Textarea
                   id={`commitment-${commitment.id}`}
                   aria-label={`Commitment ${index + 1}`}
@@ -55,18 +59,21 @@ export function ForwardCommitmentsPanel({
                     onCommitmentChange?.(commitment.id, 'commitment', event.target.value)
                   }
                 />
-              </FormField>
-              <FormField id={`commitment-support-${commitment.id}`} label="Agreed support / conditions">
-                <Textarea
-                  id={`commitment-support-${commitment.id}`}
-                  aria-label="Agreed support / conditions"
-                  value={commitment.support}
-                  disabled={readOnly}
-                  onChange={(event) =>
-                    onCommitmentChange?.(commitment.id, 'support', event.target.value)
-                  }
-                />
-              </FormField>
+                {index === 0 && error ? (
+                  <p className="field__error" role="alert">
+                    {error}
+                  </p>
+                ) : null}
+              </div>
+              <Textarea
+                id={`commitment-support-${commitment.id}`}
+                aria-label="Agreed support / conditions"
+                value={commitment.support}
+                disabled={readOnly}
+                onChange={(event) =>
+                  onCommitmentChange?.(commitment.id, 'support', event.target.value)
+                }
+              />
             </div>
           </div>
         ))}

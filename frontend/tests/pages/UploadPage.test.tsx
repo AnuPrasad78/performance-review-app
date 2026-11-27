@@ -29,6 +29,7 @@ function employee(employeeId: string, name: string, email: string): Employee {
     location: 'India',
     org: 'Delivery',
     businessUnit: 'Payer Digital',
+    currentAccount: 'Cigna One',
     project: 'Cigna One',
     deliveryHead: 'Arumugam Thiraviam',
     deliveryManager: 'Priya Raghavan',

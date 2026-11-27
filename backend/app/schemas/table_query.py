@@ -29,6 +29,7 @@ RosterSortKey = Literal[
     "location",
     "org",
     "businessUnit",
+    "currentAccount",
     "reportingManager",
     "employmentStatus",
     "project",
@@ -56,6 +57,7 @@ BoardSortKey = Literal[
     "email",
     "org",
     "businessUnit",
+    "currentAccount",
     "reportingManager",
     "designation",
     "location",
@@ -85,7 +87,8 @@ class TableQuery:
     business_partner: str = ""
     reporting_manager: str = ""
     employment_status: str = ""
-    current_account_project: str = ""
+    current_account: str = ""
+    project: str = ""
     delivery_head: str = ""
     delivery_manager: str = ""
     status: BoardStatusFilter = "all"
@@ -106,7 +109,8 @@ def _build_table_query(
     business_partner: str,
     reporting_manager: str,
     employment_status: str,
-    current_account_project: str,
+    current_account: str,
+    project: str,
     delivery_head: str,
     delivery_manager: str,
     sort_by: BoardSortKey,
@@ -122,7 +126,8 @@ def _build_table_query(
         business_partner=_term(business_partner),
         reporting_manager=_term(reporting_manager),
         employment_status=_term(employment_status),
-        current_account_project=_term(current_account_project),
+        current_account=_term(current_account),
+        project=_term(project),
         delivery_head=_term(delivery_head),
         delivery_manager=_term(delivery_manager),
         status=status,
@@ -140,7 +145,8 @@ def roster_query(
     business_partner: str = Query("", alias="businessPartner"),
     reporting_manager: str = Query("", alias="reportingManager"),
     employment_status: str = Query("", alias="employmentStatus"),
-    current_account_project: str = Query("", alias="project"),
+    current_account: str = Query("", alias="currentAccount"),
+    project: str = Query("", alias="project"),
     delivery_head: str = Query("", alias="deliveryHead"),
     delivery_manager: str = Query("", alias="deliveryManager"),
     status: BoardStatusFilter = Query("all", alias="status"),
@@ -149,7 +155,7 @@ def roster_query(
 ) -> TableQuery:
     return _build_table_query(
         search, designation, location, org, business_unit, business_partner,
-        reporting_manager, employment_status, current_account_project,
+        reporting_manager, employment_status, current_account, project,
         delivery_head, delivery_manager, sort_by, sort_order, status,
     )
 
@@ -163,7 +169,8 @@ def board_query(
     business_partner: str = Query("", alias="businessPartner"),
     reporting_manager: str = Query("", alias="reportingManager"),
     employment_status: str = Query("", alias="employmentStatus"),
-    current_account_project: str = Query("", alias="project"),
+    current_account: str = Query("", alias="currentAccount"),
+    project: str = Query("", alias="project"),
     delivery_head: str = Query("", alias="deliveryHead"),
     delivery_manager: str = Query("", alias="deliveryManager"),
     status: BoardStatusFilter = Query("all", alias="status"),
@@ -172,6 +179,6 @@ def board_query(
 ) -> TableQuery:
     return _build_table_query(
         search, designation, location, org, business_unit, business_partner,
-        reporting_manager, employment_status, current_account_project,
+        reporting_manager, employment_status, current_account, project,
         delivery_head, delivery_manager, sort_by, sort_order, status,
     )

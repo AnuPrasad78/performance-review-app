@@ -14,18 +14,18 @@ import { REVIEW_STATUS_LABELS } from '../../lib/selfEvaluationStore'
 import {
   isPastSubmission,
   rosterTotal,
-  REVIEW_STATUS_WORDS,
+  submittedTotal,
+  BOARD_STATUS_WORDS,
   type EmployeeReviewStatus,
 } from '../../lib/reviewStatusStore'
 import { formatIsoDate } from '../../lib/dates'
 import type { ReviewStatus } from '../../lib/types'
 
-const STATUS_ORDER = REVIEW_STATUS_WORDS
-
 /** Lifecycle-order color ladder on white — each stage one shade deeper than
     the last, the final state wearing `--teal-deep` (validated next to the
-    in-progress blue in the pie). The three manager-phase words currently
-    carry zero rows (no endpoint writes them yet); the ladder is ready. */
+    in-progress blue in the pie). The manager-phase words currently carry the
+    completed shade through the collapse; the ladder is ready for the day the
+    board charts the manager phase again. */
 const STATUS_COLORS: Record<ReviewStatus, string> = {
   not_started: 'var(--ink-3)',
   self_evaluation_in_progress: 'var(--blue)',
@@ -81,7 +81,8 @@ const ROSTER_TAIL_COLUMNS: readonly DataTableColumn<EmployeeReviewStatus>[] = [
   { key: 'employeeId', header: 'Employee ID', sortKey: 'employeeId', hideOnMobile: true, cell: (entry) => entry.employee.employeeId },
   { key: 'designation', header: 'Designation', sortKey: 'designation', hideOnMobile: true, cell: (entry) => blankOr(entry.employee.designation) },
   { key: 'businessUnit', header: 'Business unit', sortKey: 'businessUnit', hideOnMobile: true, cell: (entry) => blankOr(entry.employee.businessUnit) },
-  { key: 'project', header: 'Current account / project', sortKey: 'project', hideOnMobile: true, cell: (entry) => blankOr(entry.employee.project) },
+  { key: 'currentAccount', header: 'Current account', sortKey: 'currentAccount', hideOnMobile: true, cell: (entry) => blankOr(entry.employee.currentAccount) },
+  { key: 'project', header: 'Project', sortKey: 'project', hideOnMobile: true, cell: (entry) => blankOr(entry.employee.project) },
   { key: 'deliveryHead', header: 'Delivery head', sortKey: 'deliveryHead', hideOnMobile: true, cell: (entry) => blankOr(entry.employee.deliveryHead) },
   { key: 'deliveryManager', header: 'Delivery manager', sortKey: 'deliveryManager', hideOnMobile: true, cell: (entry) => blankOr(entry.employee.deliveryManager) },
   { key: 'businessPartner', header: 'Business partner', sortKey: 'businessPartner', hideOnMobile: true, cell: (entry) => blankOr(entry.employee.businessPartner) },
@@ -113,12 +114,18 @@ export function ReviewStatusBoard({
 }: ReviewStatusBoardProps) {
   const counts = pieCounts
   const roster = rosterTotal(counts)
-  // Each self-evaluation tile is exactly the pie slice of the same name, so
-  // a tile and its slice can never disagree; manager-phase words show in
-  // the pie alone.
+  // The completed tile is the employee's own half: everyone who submitted —
+  // the completed pie slice plus the two manager slices together. In
+  // progress and not started mirror their slices, and the five slices
+  // together cover the roster.
   const notStarted = counts.not_started ?? 0
   const inProgress = counts.self_evaluation_in_progress ?? 0
-  const completed = counts.self_evaluation_completed ?? 0
+  const completed = submittedTotal(counts)
+  // The pie's completed slice: the strict word plus in_manager_review —
+  // the bucket the collapsed pills represent — leaving the manager-phase
+  // words as their own slices instead of hiding their rows.
+  const completedSlice =
+    (counts.self_evaluation_completed ?? 0) + (counts.in_manager_review ?? 0)
   const [selected, setSelected] = useState<EmployeeReviewStatus | null>(null)
   const cardReview = useProfileReview(selected?.employee ?? null, review)
 
@@ -216,9 +223,18 @@ export function ReviewStatusBoard({
           </div>
           <div className="pie-card__body" aria-busy={pieBusy === true || undefined}>
             <PieChart
-              data={STATUS_ORDER.map((status) => ({
+              // Five slices: the employee-facing words plus the manager
+              // phase charted separately. The completed slice holds the
+              // strict word plus in_manager_review — the rows the pills
+              // display as completed — so the slices cover the roster and
+              // the completed tile equals the completed slice plus the
+              // two manager slices.
+              data={BOARD_STATUS_WORDS.map((status) => ({
                 label: REVIEW_STATUS_LABELS[status],
-                value: counts[status] ?? 0,
+                value:
+                  status === 'self_evaluation_completed'
+                    ? completedSlice
+                    : (counts[status] ?? 0),
                 color: STATUS_COLORS[status],
               }))}
               ariaLabel="Review completion split by status"

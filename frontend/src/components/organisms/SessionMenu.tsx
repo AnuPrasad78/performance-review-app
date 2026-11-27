@@ -4,6 +4,7 @@ import { Icon } from '../atoms/Icon'
 import { useAuth } from '../../state/AuthContext'
 import { initialsOf, sessionProfileFor, ROLE_LABELS } from '../../lib/authUsers'
 import type { Employee } from '../../lib/types'
+import { formatIsoDate } from '../../lib/dates'
 
 export interface SessionMenuProps {
   /** The signed-in employee's roster row, when the enclosing page has one
@@ -48,12 +49,14 @@ export function SessionMenu({ profile: profileProp }: SessionMenuProps) {
       : [
           { key: 'name', label: 'Name', value: profile.name },
           { key: 'id', label: 'Employee ID', value: profile.employeeId },
-          { key: 'role', label: 'Position', value: profile.designation },
-          { key: 'dept', label: 'Department', value: profile.org },
-          { key: 'loc', label: 'Location', value: profile.location },
+          { key: 'role', label: 'Designation', value: profile.designation },
+          { key: 'org', label: 'Org', value: profile.org },
+          { key: 'dh', label: 'Delivery head', value: profile.deliveryHead },
           { key: 'mgr', label: 'Reporting manager', value: profile.reportingManager },
           { key: 'dm', label: 'DM', value: profile.deliveryManager },
           { key: 'bp', label: 'BP', value: profile.businessPartner },
+          { key: 'bu', label: 'BU', value: profile.businessUnit },
+          { key: 'doj', label: 'Date of joining', value: profile.joiningDate ? formatIsoDate(profile.joiningDate) : '—' },
         ]
 
   function handleSignOut(): void {

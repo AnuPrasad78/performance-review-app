@@ -45,7 +45,8 @@ class RosterFacetColumns(NamedTuple):
     business_partners: list[str]
     reporting_managers: list[str]
     employment_statuses: list[str]
-    current_account_projects: list[str]
+    current_accounts: list[str]
+    projects: list[str]
     delivery_heads: list[str]
     delivery_managers: list[str]
 
@@ -74,7 +75,8 @@ _FILTER_COLUMNS = (
     ("business_partner", Employee.business_partner),
     ("reporting_manager", Employee.reporting_manager),
     ("employment_status", Employee.employment_status),
-    ("current_account_project", Employee.current_account_project),
+    ("current_account", Employee.current_account),
+    ("project", Employee.project),
     ("delivery_head", Employee.delivery_head),
     ("delivery_manager", Employee.delivery_manager),
 )
@@ -89,7 +91,8 @@ _ROSTER_SORTS: dict[RosterSortKey, ColumnElement] = {
     "businessUnit": Employee.business_unit,
     "reportingManager": Employee.reporting_manager,
     "employmentStatus": Employee.employment_status,
-    "project": Employee.current_account_project,
+    "currentAccount": Employee.current_account,
+    "project": Employee.project,
     "deliveryHead": Employee.delivery_head,
     "deliveryManager": Employee.delivery_manager,
     "businessPartner": Employee.business_partner,
@@ -407,7 +410,8 @@ class EmployeeRepository:
             Employee.business_partner,
             Employee.reporting_manager,
             Employee.employment_status,
-            Employee.current_account_project,
+            Employee.current_account,
+            Employee.project,
             Employee.delivery_head,
             Employee.delivery_manager,
         )

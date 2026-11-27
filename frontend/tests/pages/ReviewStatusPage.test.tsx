@@ -47,6 +47,7 @@ function wireReview(email: string, name: string, status: ReviewStatusWire['statu
       location: 'India',
       org: 'Delivery',
       businessUnit: 'Payer Digital',
+      currentAccount: 'Cigna One',
       project: 'Cigna One',
       deliveryHead: 'Arumugam Thiraviam',
       deliveryManager: 'Priya Raghavan',
@@ -116,7 +117,7 @@ beforeEach(() => {
   fetchEmployeeFacetsMock.mockReset()
   fetchEmployeeFacetsMock.mockResolvedValue({
     ok: true,
-    facets: { designations: ['Engineer'], locations: ['India'], orgs: ['Delivery', 'Quality'], businessUnits: ['Payer Digital'], businessPartners: ['John D'], reportingManagers: ['Priya Raghavan'], employmentStatuses: ['Active'], currentAccountProjects: ['Cigna One'], deliveryHeads: ['Arumugam Thiraviam'], deliveryManagers: ['Priya Raghavan'] },
+    facets: { designations: ['Engineer'], locations: ['India'], orgs: ['Delivery', 'Quality'], businessUnits: ['Payer Digital'], businessPartners: ['John D'], reportingManagers: ['Priya Raghavan'], employmentStatuses: ['Active'], currentAccounts: ['Cigna One', 'Molina Member Portal'], projects: ['Patient Portal'], deliveryHeads: ['Arumugam Thiraviam'], deliveryManagers: ['Priya Raghavan'] },
   })
   fetchCompletedCountMock.mockReset()
   fetchCompletedCountMock.mockResolvedValue({ ok: true, count: 2 })
@@ -157,21 +158,30 @@ describe('ReviewStatusPage', () => {
       screen.getByRole('img', { name: 'Review completion split by status' }),
     ).toBeInTheDocument()
     const titles = [...document.querySelectorAll('.pie-block__chart title')].map((t) => t.textContent)
-    // The pie speaks all six lifecycle words — one slice each, nothing merged.
-    expect(titles).toHaveLength(6)
+    // The pie speaks five slices — the employee-facing words plus the
+    // manager phase charted separately; the completed slice folds
+    // in_manager_review (the rows the pills display as completed), so the
+    // slices always cover the roster.
+    expect(titles).toHaveLength(5)
     expect(titles.every((title) => title?.includes(' of 8 ('))).toBe(true)
-    // Tiles mirror their same-named pie slices exactly: Total 8;
-    // Self-evaluation completed 1 → 12.5%; in progress 2 → 25.0%;
-    // not started 2 → 25.0%. Manager-phase words stay in the pie alone.
+    // The completed tile is the employee's own half: everyone who submitted —
+    // self_evaluation_completed plus everything the manager phase did after
+    // it (1 + 1 + 1 + 1 = 4 → 50.0% completion). The pie splits the same 4
+    // into the completed slice (completed + in manager review = 2) and the
+    // two manager slices (1 + 1), so the five slices cover the roster.
     const tiles = [...document.querySelectorAll('.tile')].map((tile) => tile.textContent ?? '')
     expect(tiles).toHaveLength(4)
     const tileFor = (label: string): string => tiles.find((text) => text.includes(label)) ?? ''
     expect(tileFor('Total employees')).toContain('8')
-    expect(tileFor('Self-evaluation completed')).toContain('12.5% completion')
+    expect(tileFor('Self-evaluation completed')).toContain('50.0% completion')
     expect(tileFor('Self-evaluation in progress')).toContain('25.0% of employees')
     expect(tileFor('Self-evaluation not started')).toContain('25.0% of employees')
     for (const status of ['completed', 'in progress', 'not started']) {
       expect(titles.some((title) => title?.startsWith(`Self-evaluation ${status}: `))).toBe(true)
+    }
+    expect(titles.some((title) => title?.startsWith('In manager review: '))).toBe(false)
+    for (const status of ['Manager evaluation in progress', 'Manager evaluation completed']) {
+      expect(titles.some((title) => title?.startsWith(`${status}: `))).toBe(true)
     }
     // Two scopes, two reads of the same endpoint on boot: the pie query and
     // the table query each fetch once.
@@ -237,10 +247,14 @@ it('a page filter narrows the tiles, the pie and the table together', async () =
     expect(boardCallsWith({ businessPartner: 'John D' })).toHaveLength(2)
   })
 
-  // The tiles and the table both reflect the filtered answer.
+  // The tiles and the table both reflect the filtered answer — one page
+  // filter drives both reads now, so the old two-scope assertions are
+  // gone. The completed tile keeps its submitted semantics: neither
+  // match has submitted, so its folded count drops to 0.0%.
   await waitFor(() => {
     const tiles = [...document.querySelectorAll('.tile')].map((tile) => tile.textContent)
     expect(tiles.filter((text) => text?.includes('50.0% of employees')).length).toBeGreaterThanOrEqual(2)
+    expect(tiles.some((text) => text?.includes('0.0% completion'))).toBe(true)
     expect(screen.getByText('Employees · 8 of 2')).toBeInTheDocument()
   })
 })
@@ -284,7 +298,7 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     await user.click(screen.getByRole('button', { name: 'Filter by Evaluation status' }))
     await user.click(
       within(screen.getByRole('dialog', { name: 'Filter by Evaluation status' })).getByRole('button', {
-        name: 'In manager review',
+        name: 'Manager evaluation in progress',
       }),
     )
 
@@ -302,6 +316,14 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     await user.click(screen.getByRole('button', { name: 'Next' }))
     expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 2, status: 'all' })
     expect(await screen.findByText('Cara Fernandes')).toBeInTheDocument()
+
+    // The Evaluation-status pill collapses: Devika's stored word is
+    // manager_evaluation_in_progress, and her row still reads the
+    // employee-facing word.
+    const rows = within(screen.getByRole('table')).getAllByRole('row')
+    const devikaRow = rows.find((row) => row.textContent?.includes('Devika Nair'))
+    expect(devikaRow instanceof HTMLElement).toBe(true)
+    expect((devikaRow as HTMLElement).textContent).toContain('Self-evaluation completed')
 
     // The status filter hangs off the Evaluation status column's funnel: picking
     // one lifecycle word rides it, and the query change hands the read back
@@ -397,12 +419,12 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     await user.click(screen.getByRole('button', { name: 'Filter by Evaluation status' }))
     await user.click(
       within(screen.getByRole('dialog', { name: 'Filter by Evaluation status' })).getByRole('button', {
-        name: 'In manager review',
+        name: 'Manager evaluation in progress',
       }),
     )
 
     await waitFor(() => {
-      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'in_manager_review' })
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'manager_evaluation_in_progress' })
     })
   })
 
@@ -428,7 +450,8 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
       'Employee ID',
       'Designation',
       'Business unit',
-      'Current account / project',
+      'Current account',
+      'Project',
       'Delivery head',
       'Delivery manager',
       'Business partner',
@@ -458,7 +481,8 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
       'Employee ID',
       'Designation',
       'Business unit',
-      'Current account / project',
+      'Current account',
+      'Project',
       'Delivery head',
       'Delivery manager',
       'Business partner',
@@ -539,7 +563,7 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     await screen.findByRole('table')
 
     await openPageFilters(user)
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Current account / project' }), 'Cigna One')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Current account' }), 'Cigna One')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Delivery head' }), 'Arumugam Thiraviam')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Delivery manager' }), 'Priya Raghavan')
 
@@ -547,7 +571,7 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
       expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({
         page: 1,
         status: 'all',
-        project: 'Cigna One',
+        currentAccount: 'Cigna One',
         deliveryHead: 'Arumugam Thiraviam',
         deliveryManager: 'Priya Raghavan',
       })
@@ -562,21 +586,21 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     await user.click(screen.getByRole('button', { name: 'Filter by Evaluation status' }))
     await user.click(
       within(screen.getByRole('dialog', { name: 'Filter by Evaluation status' })).getByRole('button', {
-        name: 'In manager review',
+        name: 'Manager evaluation in progress',
       }),
     )
     await chooseTableBusinessUnit(user)
     await waitFor(() => {
       expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({
         page: 1,
-        status: 'in_manager_review',
+        status: 'manager_evaluation_in_progress',
         businessUnit: 'Payer Digital',
       })
     })
 
     await user.click(screen.getByRole('button', { name: 'Clear all' }))
     await waitFor(() => {
-      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'in_manager_review' })
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'manager_evaluation_in_progress' })
     })
   })
 

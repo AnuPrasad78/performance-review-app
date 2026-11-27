@@ -23,6 +23,11 @@ from app.services.roster_import import ParsedRoster
 from app.services.roster_mapping import to_employee
 from tests.test_roster_apply import fixture_rows
 
+# The one test module that reads the developer's local .env on purpose —
+# the real database URL comes from it — so it opts out of the
+# hermetic-Settings fixture in tests/conftest.py.
+pytestmark = pytest.mark.needs_local_dotenv
+
 _TEST_PREFIX = "PRTEST-"
 
 
@@ -124,7 +129,7 @@ async def test_composed_search_filter_sort(repository: EmployeeRepository) -> No
     engineer = _test_employee("Zoe Alpha")
     engineer.designation = "PRVessel Specialist"
     engineer.org = "PRDelivery"
-    engineer.current_account_project = "PRClaims"
+    engineer.current_account = "PRClaims"
     manager = _test_employee("Yan Bravo")
     manager.designation = "PRPursuit Manager"
     manager.org = "PRQuality"
@@ -150,7 +155,7 @@ async def test_composed_search_filter_sort(repository: EmployeeRepository) -> No
 
     # The delivery-team and account/project columns narrow the paged read.
     filtered, _ = await repository.paged(
-        TableQuery(current_account_project="PRClaims"), 1, 10
+        TableQuery(current_account="PRClaims"), 1, 10
     )
     assert [one.employee_id for one in filtered] == [engineer.employee_id]
     filtered, _ = await repository.paged(TableQuery(delivery_head="PRHead One"), 1, 10)
@@ -173,7 +178,7 @@ async def test_composed_search_filter_sort(repository: EmployeeRepository) -> No
     facets = await repository.facet_values()
     assert "PRPursuit Manager" in facets.designations
     assert "PRQuality" in facets.orgs
-    assert "PRClaims" in facets.current_account_projects
+    assert "PRClaims" in facets.current_accounts
     assert "PRHead One" in facets.delivery_heads
     assert "PRManager One" in facets.delivery_managers
 

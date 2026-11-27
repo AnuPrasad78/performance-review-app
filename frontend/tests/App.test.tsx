@@ -65,6 +65,7 @@ const OPEN_EVALUATION: SelfEvaluationWire = {
     location: 'India',
     org: 'Delivery',
     businessUnit: 'Payer Digital',
+    currentAccount: 'Cigna One',
     project: 'Cigna One',
     deliveryHead: 'Arumugam Thiraviam',
     deliveryManager: 'Priya Raghavan',
@@ -132,7 +133,7 @@ beforeEach(() => {
   fetchEmployeesMock.mockResolvedValue({ ok: true, employees: [], total: 0, page: 1, pageSize: 10 })
   fetchEmployeeFacetsMock.mockResolvedValue({
     ok: true,
-    facets: { designations: [], locations: [], orgs: [], businessUnits: [], reportingManagers: [], employmentStatuses: [], currentAccountProjects: [], deliveryHeads: [], deliveryManagers: [] },
+    facets: { designations: [], locations: [], orgs: [], businessUnits: [], reportingManagers: [], employmentStatuses: [], currentAccounts: [], projects: [], deliveryHeads: [], deliveryManagers: [] },
   })
   fetchReviewBoardMock.mockResolvedValue({
     ok: true,
@@ -199,7 +200,8 @@ describe('App — routed pages', () => {
       location: 'India',
       org: 'Delivery',
       businessUnit: 'Payer Digital',
-      project: 'Cigna One',
+      currentAccount: 'Cigna One',
+    project: 'Cigna One',
       deliveryHead: 'Arumugam Thiraviam',
       deliveryManager: 'Priya Raghavan',
       businessPartner: 'John D',

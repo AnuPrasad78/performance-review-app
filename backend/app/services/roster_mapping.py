@@ -6,9 +6,9 @@ layer can share them without reaching into models; this module adds the
 object-level operations (build a model from a row, copy a row over a model,
 rebuild a row from a model, diff a row against a model).
 
-The `project` CSV column is stored as `current_account_project` because that
-is the name the human roster owner uses; the schema field stays `project` so
-the upstream CSV header can be matched verbatim.
+Since the roster split its merged "Current Account / Project" column (A8),
+the Current Account and Project schema fields map to their own employees
+columns one-to-one — the CSV header and the column names agree verbatim.
 """
 
 from pydantic.alias_generators import to_camel

@@ -93,6 +93,7 @@ function employeeFrom(value: unknown): Employee | null {
     location: stringField('location'),
     org: stringField('org'),
     businessUnit: stringField('businessUnit'),
+    currentAccount: stringField('currentAccount'),
     project: stringField('project'),
     deliveryHead: stringField('deliveryHead'),
     deliveryManager: stringField('deliveryManager'),
@@ -204,6 +205,7 @@ function employeeToWire(employee: Employee): Record<string, string | null> {
     location: employee.location,
     org: employee.org,
     businessUnit: employee.businessUnit,
+    currentAccount: employee.currentAccount,
     project: employee.project,
     deliveryHead: employee.deliveryHead,
     deliveryManager: employee.deliveryManager,
@@ -635,7 +637,8 @@ function facetsFrom(parsed: Record<string, unknown>): RosterFacets | null {
   const businessPartners = wordList('businessPartners')
   const reportingManagers = wordList('reportingManagers')
   const employmentStatuses = wordList('employmentStatuses')
-  const currentAccountProjects = wordList('currentAccountProjects')
+  const currentAccounts = wordList('currentAccounts')
+  const projects = wordList('projects')
   const deliveryHeads = wordList('deliveryHeads')
   const deliveryManagers = wordList('deliveryManagers')
   if (
@@ -646,7 +649,8 @@ function facetsFrom(parsed: Record<string, unknown>): RosterFacets | null {
     businessPartners === null ||
     reportingManagers === null ||
     employmentStatuses === null ||
-    currentAccountProjects === null ||
+    currentAccounts === null ||
+    projects === null ||
     deliveryHeads === null ||
     deliveryManagers === null
   ) {
@@ -660,7 +664,8 @@ function facetsFrom(parsed: Record<string, unknown>): RosterFacets | null {
     businessPartners,
     reportingManagers,
     employmentStatuses,
-    currentAccountProjects,
+    currentAccounts,
+    projects,
     deliveryHeads,
     deliveryManagers,
   }
