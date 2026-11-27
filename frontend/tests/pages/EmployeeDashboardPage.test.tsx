@@ -602,6 +602,12 @@ describe('EmployeeDashboardPage — submission deadline', () => {
     await screen.findByText(/Your self-evaluation is read-only now\./)
 
     expect(screen.queryByText(/Days Left/)).not.toBeInTheDocument()
+    // The announcement card stays, confirming the submission in its place,
+    // beside the Sections / Sign-off card.
+    const announcement = screen.getByText('Your Self-Evaluation form').closest('.hero__card') as HTMLElement
+    expect(announcement).toHaveTextContent('Your Self-Evaluation formis Successfully Submitted')
+    expect(screen.queryByText('Your Growth. Our Success! 🚀')).not.toBeInTheDocument()
+    expect(document.querySelector('.hero__cards .hero__status-list')).not.toBeNull()
   })
 
   it('replaces the whole wizard with the closed state once the deadline passes', async () => {
