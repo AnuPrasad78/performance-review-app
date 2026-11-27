@@ -80,6 +80,17 @@ def _revisions_oldest_first(config: Config) -> list[str]:
     return [revision.revision for revision in reversed(list(script.walk_revisions()))]
 
 
+def _downgrade_one_revision(alembic_config: Config) -> None:
+    """One revision down, merge-aware: '-1' cannot walk a head-joining merge
+    node — its parents branch apart, so the walk is ambiguous. Leaving such a
+    node is spelled by naming one parent: that downgrade removes exactly the
+    merge node and lands back on its (now two) heads."""
+    script = ScriptDirectory.from_config(alembic_config)
+    down = script.get_revision(script.get_heads()[0]).down_revision
+    target = down[0] if isinstance(down, (list, tuple)) else "-1"
+    command.downgrade(alembic_config, target)
+
+
 def _tables() -> set[str]:
     rows = _execute(
         "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
@@ -104,7 +115,7 @@ def test_empty_database_upgrades_to_head_without_drift(alembic_config: Config) -
 def test_every_revision_upgrades_downgrades_and_reupgrades(alembic_config: Config) -> None:
     for revision in _revisions_oldest_first(alembic_config):
         command.upgrade(alembic_config, revision)
-        command.downgrade(alembic_config, "-1")
+        _downgrade_one_revision(alembic_config)
         command.upgrade(alembic_config, revision)
 
 
@@ -130,7 +141,7 @@ def test_rollback_of_latest_revision_keeps_review_data(alembic_config: Config) -
         "FROM review_cycles WHERE review_year = 2026",
     )
 
-    command.downgrade(alembic_config, "-1")
+    _downgrade_one_revision(alembic_config)
     command.upgrade(alembic_config, "head")
 
     rows = _execute(
@@ -158,5 +169,5 @@ def test_readiness_follows_the_real_schema_revision(alembic_config: Config) -> N
     command.upgrade(alembic_config, "head")
     assert probe()[0] == 200
 
-    command.downgrade(alembic_config, "-1")
+    _downgrade_one_revision(alembic_config)
     assert probe() == (503, "schema_behind")
