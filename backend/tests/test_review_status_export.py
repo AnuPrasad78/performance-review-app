@@ -16,7 +16,7 @@ ASHA_EMAIL = "asha_menon@emids.com"
 
 EXPECTED_HEADER = (
     "﻿Employee Name,Employee ID,Email,Designation,Location,Org,Business Unit,"
-    "Current Account / Project,Delivery Head,Delivery Manager,Business Partner,"
+    "Current Account,Project,Delivery Head,Delivery Manager,Business Partner,"
     "Reporting Manager,Status,Date of Joining,Form Status,Submitted Date"
 )
 

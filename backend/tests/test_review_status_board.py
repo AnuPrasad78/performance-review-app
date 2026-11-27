@@ -430,6 +430,7 @@ def test_board_accepts_every_upload_field_as_a_sort_word() -> None:
         "employeeId",
         "designation",
         "businessUnit",
+        "currentAccount",
         "project",
         "deliveryHead",
         "deliveryManager",

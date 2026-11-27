@@ -137,6 +137,19 @@ def test_header_rejection_keeps_envelope_and_code() -> None:
     assert body["code"] == "roster_header_invalid"
 
 
+def test_legacy_merged_account_project_header_is_rejected() -> None:
+    # The split (migration A8) retired the merged "Current Account / Project"
+    # column: a CSV still carrying it fails the header contract (the header
+    # set no longer contains it), so a stale export re-uploads with a clear
+    # message instead of silently mapping the merged value somewhere.
+    text = valid_roster_text().replace(
+        "Current Account,Project", "Current Account / Project", 1
+    )
+    response = upload(make_client(), text)
+    assert response.status_code == 400
+    assert response.json()["code"] == "roster_header_invalid"
+
+
 def test_row_rejection_payload_lists_every_bad_line() -> None:
     text = valid_roster_text()
     lines = text.splitlines()
@@ -173,7 +186,8 @@ def test_parsed_rows_mirror_csv_fields() -> None:
     assert first.email == "asha_menon@emids.com"
     assert first.designation == "Software Engineer"
     assert first.location == "India"
-    assert first.project == "Cigna One"
+    assert first.current_account == "Cigna One"
+    assert first.project == "Patient Portal"
     assert first.delivery_head == "Arumugam Thiraviam"
     assert first.delivery_manager == "Priya Raghavan"
     assert first.reporting_manager == "Priya Raghavan"
@@ -214,7 +228,7 @@ def test_quoted_field_with_embedded_comma_parses() -> None:
     lines[1] = lines[1].replace("Cigna One", '"Cigna, Account One"')
     quoted = "\n".join(lines) + "\n"
     rows = parse_roster_csv(quoted.encode("utf-8-sig")).rows
-    assert rows[0].project == "Cigna, Account One"
+    assert rows[0].current_account == "Cigna, Account One"
 
 
 def test_bad_status_is_rejected() -> None:

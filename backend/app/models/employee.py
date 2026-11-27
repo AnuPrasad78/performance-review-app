@@ -23,7 +23,12 @@ class Employee(Base):
     location: Mapped[str | None] = mapped_column(String(150))
     org: Mapped[str | None] = mapped_column(String(150))
     business_unit: Mapped[str | None] = mapped_column(String(150))
-    current_account_project: Mapped[str | None] = mapped_column(String(150))
+    # The roster CSV's split pair (A8): what was once one merged
+    # "Current Account / Project" cell is two columns; the migration copied
+    # every stored merged value into current_account, so project starts
+    # empty wherever the team has not re-uploaded yet.
+    current_account: Mapped[str | None] = mapped_column(String(150))
+    project: Mapped[str | None] = mapped_column(String(150))
     # Manager links are plain name columns in the current schema (not employee
     # references) — an accepted simplification, flagged for redesign later.
     delivery_head: Mapped[str | None] = mapped_column(String(150))
