@@ -673,7 +673,7 @@ function addCommitment(draft: SelfEvaluationDraft): SelfEvaluationDraft {
   return { ...draft, commitments: [...draft.commitments, { id: nextId, commitment: '', support: '' }] }
 }
 
-/** The first commitment is compulsory; deletion never empties the list. */
+/** Rows past the baseline can go; the remaining guard never empties the list. */
 function removeCommitment(draft: SelfEvaluationDraft, id: number): SelfEvaluationDraft {
   const remaining = draft.commitments.filter((commitment) => commitment.id !== id)
   return remaining.length > 0 ? { ...draft, commitments: remaining } : draft

@@ -45,7 +45,11 @@ export const REVIEW_QUESTIONS: readonly AssessmentQuestion[] = [
   },
 ]
 
-export const EMPTY_COMMITMENTS: readonly ForwardCommitment[] = [{ id: 1, commitment: '', support: '' }]
+export const EMPTY_COMMITMENTS: readonly ForwardCommitment[] = [
+  { id: 1, commitment: '', support: '' },
+  { id: 2, commitment: '', support: '' },
+  { id: 3, commitment: '', support: '' },
+]
 
 /** The 2026 form's contractual due date, used until the admin publishes cycle settings. */
 export const DEFAULT_SUBMISSION_DEADLINE = '2027-01-15'

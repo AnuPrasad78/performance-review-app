@@ -499,7 +499,6 @@ a { color: var(--teal-deep); }
 .hero-card .card { border: 1px solid var(--hairline); border-radius: 8px; }
 .hero-card .question-panel__title { font-size: 16px; }
 .hero-card .question-panel .textarea { min-height: 150px; }
-.hero-card .commitments .textarea { min-height: 120px; }
 .hero-card .signoff,
 .hero-card .rating-panel,
 .hero-card .commitments { border: 0; }
@@ -828,8 +827,10 @@ a { color: var(--teal-deep); }
 .commitments__action:hover { background: #096b61; border-color: #096b61; }
 .commitments__action:active { transform: translateY(1px); }
 .commitments__add { align-self: flex-end; }
-.commitments__row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
-.commitments__row .textarea { min-height: 120px; }
+.commitments__header .field__label { margin: 0 0 6px; }
+.commitments__cell { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.commitments__row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; max-width: 94%; }
+.commitments__row .textarea { min-height: 68px; field-sizing: content; }
 
 /* sign-off — confirm checkbox over the document's signature row */
 .signoff { display: flex; flex-direction: column; gap: 16px; }
