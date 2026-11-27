@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '../atoms/Button'
 import { Icon } from '../atoms/Icon'
 import { useAuth } from '../../state/AuthContext'
@@ -14,7 +14,30 @@ export interface SessionMenuProps {
 
 export function SessionMenu({ profile: profileProp }: SessionMenuProps) {
   const [open, setOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
   const { session, signOut } = useAuth()
+
+  // Outside clicks are caught at the document, not by a full-screen backdrop:
+  // the sticky brand bar's backdrop-filter turns a fixed backdrop into a
+  // bar-sized one, so clicks on the page below would never reach it.
+  useEffect(() => {
+    if (!open) return
+    const closeOnOutside = (event: PointerEvent): void => {
+      if (event.target instanceof Node && menuRef.current?.contains(event.target) !== true) {
+        setOpen(false)
+      }
+    }
+    const closeOnEscape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [open])
+
   if (session === null) return null
 
   const profile = profileProp ?? sessionProfileFor(session.email)
@@ -30,7 +53,7 @@ export function SessionMenu({ profile: profileProp }: SessionMenuProps) {
           { key: 'loc', label: 'Location', value: profile.location },
           { key: 'mgr', label: 'Reporting manager', value: profile.reportingManager },
           { key: 'dm', label: 'DM', value: profile.deliveryManager },
-          { key: 'dh', label: 'DH/DP', value: profile.deliveryHead },
+          { key: 'bp', label: 'BP', value: profile.businessPartner },
         ]
 
   function handleSignOut(): void {
@@ -39,7 +62,7 @@ export function SessionMenu({ profile: profileProp }: SessionMenuProps) {
   }
 
   return (
-    <>
+    <div ref={menuRef} className="session-menu">
       <button
         type="button"
         className="header__session session-chip"
@@ -57,42 +80,34 @@ export function SessionMenu({ profile: profileProp }: SessionMenuProps) {
         <Icon name="chevron-down" size={14} />
       </button>
       {open ? (
-        <>
-          <div
-            className="popover-backdrop"
-            role="presentation"
-            aria-hidden="true"
-            onClick={() => setOpen(false)}
-          />
-          <div className="session-popover" role="dialog" aria-label="Session details">
-            <div className="session-popover__identity">
-              <span className="avatar avatar--lg" aria-hidden="true">
-                {initialsOf(session.name)}
-              </span>
-              <div>
-                <div className="session-popover__name">{session.name}</div>
-                <div className="session-popover__role">{ROLE_LABELS[session.role]}</div>
-                <div className="session-popover__email muted">{session.email}</div>
-              </div>
-            </div>
-            {popoverFields.length > 0 ? (
-              <dl className="session-popover__grid">
-                {popoverFields.map((field) => (
-                  <div key={field.key} className="session-popover__cell">
-                    <dt className="session-popover__label mono">{field.label}</dt>
-                    <dd className="session-popover__value">{field.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-            <div className="session-popover__actions">
-              <Button variant="ghost" size="sm" className="btn--logout" onClick={handleSignOut}>
-                Sign out
-              </Button>
+        <div className="session-popover" role="dialog" aria-label="Session details">
+          <div className="session-popover__identity">
+            <span className="avatar avatar--lg" aria-hidden="true">
+              {initialsOf(session.name)}
+            </span>
+            <div>
+              <div className="session-popover__name">{session.name}</div>
+              <div className="session-popover__role">{ROLE_LABELS[session.role]}</div>
+              <div className="session-popover__email muted">{session.email}</div>
             </div>
           </div>
-        </>
+          {popoverFields.length > 0 ? (
+            <dl className="session-popover__grid">
+              {popoverFields.map((field) => (
+                <div key={field.key} className="session-popover__cell">
+                  <dt className="session-popover__label mono">{field.label}</dt>
+                  <dd className="session-popover__value">{field.value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+          <div className="session-popover__actions">
+            <Button variant="ghost" size="sm" className="btn--logout" onClick={handleSignOut}>
+              Sign out
+            </Button>
+          </div>
+        </div>
       ) : null}
-    </>
+    </div>
   )
 }

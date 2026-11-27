@@ -25,7 +25,7 @@ export function HeroHeader({ greeting, sectionProgress, deadline }: HeroHeaderPr
         {greeting ? <p className="hero__greeting">{greeting}</p> : null}
         <h1 className="hero__title">Annual Performance Review 2026</h1>
         <p className="hero__subtitle">Employee Self-Evaluation &amp; Manager Assessment</p>
-        <p className="hero__meta">Performance period: 1-Jan-2026 to 31-Dec-2026</p>
+        <p className="hero__meta">Performance Review Period: 1-Jan-2026 to 31-Dec-2026</p>
       </div>
       {deadline || sectionProgress.length > 0 ? (
         <div className="hero__cards">
