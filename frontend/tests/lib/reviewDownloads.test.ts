@@ -29,6 +29,7 @@ function wire(name: string, employeeId: string): SelfEvaluationWire {
       location: 'India',
       org: 'Delivery',
       businessUnit: 'Payer Digital',
+      currentAccount: 'Cigna One',
       project: 'Cigna One',
       deliveryHead: 'Arumugam Thiraviam',
       deliveryManager: 'Priya Raghavan',

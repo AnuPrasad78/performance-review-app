@@ -113,10 +113,10 @@ describe('appliedFilters', () => {
       { label: 'Evaluation status', value: 'Self-evaluation not started' },
       { label: 'Search', value: 'ash' },
       { label: 'Business unit', value: 'Payer Digital' },
-      { label: 'Current account / project', value: 'Cigna One' },
+      { label: 'Project', value: 'Cigna One' },
     ])
     expect(filterSummary(filters)).toBe(
-      'Filters: Evaluation status: Self-evaluation not started · Search: ash · Business unit: Payer Digital · Current account / project: Cigna One',
+      'Filters: Evaluation status: Self-evaluation not started · Search: ash · Business unit: Payer Digital · Project: Cigna One',
     )
   })
 

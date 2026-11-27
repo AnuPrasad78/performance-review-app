@@ -54,14 +54,15 @@ const EMPTY_TABLE_QUERY: TableQuery = { status: 'all', page: 1 }
 /** The page toolbar's dropdowns; the values are served whole-roster by the
     facets endpoint once per mount. */
 const FILTER_KEYS: readonly {
-  key: 'designation' | 'businessUnit' | 'businessPartner' | 'project' | 'deliveryManager' | 'deliveryHead'
-  facet: 'designations' | 'businessUnits' | 'businessPartners' | 'currentAccountProjects' | 'deliveryManagers' | 'deliveryHeads'
+  key: 'designation' | 'businessUnit' | 'businessPartner' | 'currentAccount' | 'project' | 'deliveryManager' | 'deliveryHead'
+  facet: 'designations' | 'businessUnits' | 'businessPartners' | 'currentAccounts' | 'projects' | 'deliveryManagers' | 'deliveryHeads'
   label: string
 }[] = [
   { key: 'designation', facet: 'designations', label: 'Designation' },
   { key: 'businessUnit', facet: 'businessUnits', label: 'Business unit' },
   { key: 'businessPartner', facet: 'businessPartners', label: 'Business partner' },
-  { key: 'project', facet: 'currentAccountProjects', label: 'Current account / project' },
+  { key: 'currentAccount', facet: 'currentAccounts', label: 'Current account' },
+  { key: 'project', facet: 'projects', label: 'Project' },
   { key: 'deliveryManager', facet: 'deliveryManagers', label: 'Delivery manager' },
   { key: 'deliveryHead', facet: 'deliveryHeads', label: 'Delivery head' },
 ]

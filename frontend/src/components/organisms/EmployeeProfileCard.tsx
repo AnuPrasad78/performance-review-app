@@ -28,6 +28,7 @@ export function EmployeeProfileCard({ employee, readOnly, onChange }: EmployeePr
     { key: 'designation', label: 'Designation', value: employee.designation },
     { key: 'location', label: 'Location', value: employee.location },
     { key: 'org', label: 'Org', value: employee.org },
+    { key: 'currentAccount', label: 'Current account', value: employee.currentAccount },
     { key: 'project', label: 'Project', value: employee.project },
     { key: 'reportingManager', label: 'Reporting manager', value: employee.reportingManager },
     { key: 'deliveryManager', label: 'Delivery manager', value: employee.deliveryManager },

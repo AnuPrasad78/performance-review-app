@@ -47,6 +47,7 @@ function wireReview(email: string, name: string, status: ReviewStatusWire['statu
       location: 'India',
       org: 'Delivery',
       businessUnit: 'Payer Digital',
+      currentAccount: 'Cigna One',
       project: 'Cigna One',
       deliveryHead: 'Arumugam Thiraviam',
       deliveryManager: 'Priya Raghavan',
@@ -116,7 +117,7 @@ beforeEach(() => {
   fetchEmployeeFacetsMock.mockReset()
   fetchEmployeeFacetsMock.mockResolvedValue({
     ok: true,
-    facets: { designations: ['Engineer'], locations: ['India'], orgs: ['Delivery', 'Quality'], businessUnits: ['Payer Digital'], businessPartners: ['John D'], reportingManagers: ['Priya Raghavan'], employmentStatuses: ['Active'], currentAccountProjects: ['Cigna One'], deliveryHeads: ['Arumugam Thiraviam'], deliveryManagers: ['Priya Raghavan'] },
+    facets: { designations: ['Engineer'], locations: ['India'], orgs: ['Delivery', 'Quality'], businessUnits: ['Payer Digital'], businessPartners: ['John D'], reportingManagers: ['Priya Raghavan'], employmentStatuses: ['Active'], currentAccounts: ['Cigna One', 'Molina Member Portal'], projects: ['Patient Portal'], deliveryHeads: ['Arumugam Thiraviam'], deliveryManagers: ['Priya Raghavan'] },
   })
   fetchCompletedCountMock.mockReset()
   fetchCompletedCountMock.mockResolvedValue({ ok: true, count: 2 })
@@ -449,7 +450,8 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
       'Employee ID',
       'Designation',
       'Business unit',
-      'Current account / project',
+      'Current account',
+      'Project',
       'Delivery head',
       'Delivery manager',
       'Business partner',
@@ -479,7 +481,8 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
       'Employee ID',
       'Designation',
       'Business unit',
-      'Current account / project',
+      'Current account',
+      'Project',
       'Delivery head',
       'Delivery manager',
       'Business partner',
@@ -560,7 +563,7 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     await screen.findByRole('table')
 
     await openPageFilters(user)
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Current account / project' }), 'Cigna One')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Current account' }), 'Cigna One')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Delivery head' }), 'Arumugam Thiraviam')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Delivery manager' }), 'Priya Raghavan')
 
@@ -568,7 +571,7 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
       expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({
         page: 1,
         status: 'all',
-        project: 'Cigna One',
+        currentAccount: 'Cigna One',
         deliveryHead: 'Arumugam Thiraviam',
         deliveryManager: 'Priya Raghavan',
       })

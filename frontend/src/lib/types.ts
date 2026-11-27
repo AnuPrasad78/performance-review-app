@@ -1,6 +1,6 @@
 /** Mirrors the roster CSV the backend validates (see POST /api/employees/import):
     Employee Name, Employee ID, Email, Designation, Location, Org,
-    Business Unit, Current Account / Project, Delivery Head, Delivery Manager,
+    Business Unit, Current Account, Project, Delivery Head, Delivery Manager,
     Business Partner, Reporting Manager, Status, Date of Joining. */
 export type EmployeeStatus = 'Active' | 'Inactive'
 
@@ -12,6 +12,7 @@ export interface Employee {
   location: string
   org: string
   businessUnit: string
+  currentAccount: string
   project: string
   deliveryHead: string
   deliveryManager: string
@@ -104,6 +105,7 @@ export type RosterSortField =
   | 'location'
   | 'org'
   | 'businessUnit'
+  | 'currentAccount'
   | 'reportingManager'
   | 'employmentStatus'
   | 'project'
@@ -114,7 +116,7 @@ export type RosterSortField =
 
 export type SortOrder = 'asc' | 'desc'
 
-/** The admin Users table's composed read: every word is optional and blank
+/** The Users table's composed read: every word is optional and blank
     means "any" — search (name or designation), the dropdown filters, the
     form-status word (all | one lifecycle word), and the sort; the page rides
     along as `{ page }`. */
@@ -124,10 +126,11 @@ export interface RosterQuery {
   location?: string
   org?: string
   businessUnit?: string
+  currentAccount?: string
+  project?: string
   businessPartner?: string
   reportingManager?: string
   employmentStatus?: string
-  project?: string
   deliveryHead?: string
   deliveryManager?: string
   status?: StatusFilter
@@ -149,7 +152,8 @@ export interface RosterFacets {
   businessPartners: string[]
   reportingManagers: string[]
   employmentStatuses: string[]
-  currentAccountProjects: string[]
+  currentAccounts: string[]
+  projects: string[]
   deliveryHeads: string[]
   deliveryManagers: string[]
 }
@@ -373,6 +377,7 @@ export interface EmployeePatch {
   location?: string
   org?: string
   businessUnit?: string
+  currentAccount?: string
   project?: string
   deliveryHead?: string
   deliveryManager?: string

@@ -25,7 +25,7 @@ export function ReviewPreviewPanel({ draft, signedAt }: ReviewPreviewPanelProps)
             ['Employee ID', draft.employee.employeeId],
             ['Designation', draft.employee.designation],
             ['Location', draft.employee.location],
-            ['Org / Project', `${draft.employee.org} / ${draft.employee.project}`],
+            ['Org / Current account / Project', `${draft.employee.org} / ${draft.employee.currentAccount} / ${draft.employee.project}`],
             ['Reporting manager', draft.employee.reportingManager],
             ['Delivery Head', draft.employee.deliveryHead],
             ['Business Partner', draft.employee.businessPartner],

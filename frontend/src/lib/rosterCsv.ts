@@ -3,7 +3,7 @@ import type { Employee } from './types'
 /** The exact roster CSV contract (see POST /api/employees/import): header
     order, wire field per column, and the empty cells an export must keep so
     a download round-trips through the upload. Internal table columns only —
-    nothing from the employees row beyond the roster's 14 fields. */
+    nothing from the employees row beyond the roster's 15 fields. */
 export const ROSTER_CSV: ReadonlyArray<{ header: string; field: keyof Employee }> = [
   { header: 'Employee Name', field: 'name' },
   { header: 'Employee ID', field: 'employeeId' },
@@ -12,7 +12,8 @@ export const ROSTER_CSV: ReadonlyArray<{ header: string; field: keyof Employee }
   { header: 'Location', field: 'location' },
   { header: 'Org', field: 'org' },
   { header: 'Business Unit', field: 'businessUnit' },
-  { header: 'Current Account / Project', field: 'project' },
+  { header: 'Current Account', field: 'currentAccount' },
+  { header: 'Project', field: 'project' },
   { header: 'Delivery Head', field: 'deliveryHead' },
   { header: 'Delivery Manager', field: 'deliveryManager' },
   { header: 'Business Partner', field: 'businessPartner' },
