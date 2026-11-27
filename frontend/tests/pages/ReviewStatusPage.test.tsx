@@ -148,22 +148,27 @@ describe('ReviewStatusPage', () => {
       screen.getByRole('img', { name: 'Review completion split by status' }),
     ).toBeInTheDocument()
     const titles = [...document.querySelectorAll('.pie-block__chart title')].map((t) => t.textContent)
-    // The pie speaks all six lifecycle words — one slice each, nothing merged.
-    expect(titles).toHaveLength(6)
-    expect(titles.every((title) => title?.includes(' of 8 ('))).toBe(true)
-    // Tiles mirror their same-named pie slices exactly: Total 8;
-    // Self-evaluation completed 1 → 12.5%; in progress 2 → 25.0%;
-    // not started 2 → 25.0%. Manager-phase words stay in the pie alone.
+    // The pie speaks five lifecycle words — in_manager_review is not
+    // offered on the employee-facing board yet; the rest one slice each,
+    // nothing merged.
+    expect(titles).toHaveLength(5)
+    expect(titles.every((title) => title?.includes(' of 7 ('))).toBe(true)
+    // The completed tile is the employee's own half: everyone who submitted —
+    // self_evaluation_completed plus everything the manager phase did after
+    // it (1 + 1 + 1 + 1 = 4 → 50.0%). In progress and not started stay their
+    // own slices (2 → 25.0% each). The pie keeps the manager-phase words as
+    // slices; the completed tile folds them in.
     const tiles = [...document.querySelectorAll('.tile')].map((tile) => tile.textContent ?? '')
     expect(tiles).toHaveLength(4)
     const tileFor = (label: string): string => tiles.find((text) => text.includes(label)) ?? ''
     expect(tileFor('Total employees')).toContain('8')
-    expect(tileFor('Self-evaluation completed')).toContain('12.5% completion')
+    expect(tileFor('Self-evaluation completed')).toContain('50.0% completion')
     expect(tileFor('Self-evaluation in progress')).toContain('25.0% of employees')
     expect(tileFor('Self-evaluation not started')).toContain('25.0% of employees')
     for (const status of ['completed', 'in progress', 'not started']) {
       expect(titles.some((title) => title?.startsWith(`Self-evaluation ${status}: `))).toBe(true)
     }
+    expect(titles.some((title) => title?.startsWith('In manager review: '))).toBe(false)
     // Two scopes, two reads of the same endpoint on boot: the pie query and
     // the table query each fetch once.
     expect(fetchReviewBoardMock).toHaveBeenCalledTimes(2)
@@ -247,10 +252,13 @@ it('the pie toolbar has no Search and its filters drive the pie, never the table
     })
   })
 
-  // The tiles reflect the pie query's filtered distribution.
+  // The tiles reflect the pie query's filtered distribution: two matching
+  // members split evenly (50.0% in progress, 50.0% not started), and the
+  // submitted tile drops to 0.0%.
   const tiles = [...document.querySelectorAll('.tile')].map((tile) => tile.textContent)
   expect(tiles.some((text) => text?.includes('25.0% of employees'))).toBe(false)
   expect(tiles.filter((text) => text?.includes('50.0% of employees')).length).toBeGreaterThanOrEqual(2)
+  expect(tiles.some((text) => text?.includes('0.0% completion'))).toBe(true)
 
   // The table remains untouched.
   expect(screen.getByText('Bilal Khan')).toBeInTheDocument()
@@ -323,7 +331,7 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     await user.click(screen.getByRole('button', { name: 'Filter by Evaluation status' }))
     await user.click(
       within(screen.getByRole('dialog', { name: 'Filter by Evaluation status' })).getByRole('button', {
-        name: 'In manager review',
+        name: 'Manager evaluation in progress',
       }),
     )
 
@@ -436,12 +444,12 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     await user.click(screen.getByRole('button', { name: 'Filter by Evaluation status' }))
     await user.click(
       within(screen.getByRole('dialog', { name: 'Filter by Evaluation status' })).getByRole('button', {
-        name: 'In manager review',
+        name: 'Manager evaluation in progress',
       }),
     )
 
     await waitFor(() => {
-      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'in_manager_review' })
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'manager_evaluation_in_progress' })
     })
   })
 

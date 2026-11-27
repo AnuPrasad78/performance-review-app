@@ -14,13 +14,17 @@ import { REVIEW_STATUS_LABELS } from '../../lib/selfEvaluationStore'
 import {
   isPastSubmission,
   rosterTotal,
-  REVIEW_STATUS_WORDS,
+  submittedTotal,
+  PIE_STATUS_WORDS,
   type EmployeeReviewStatus,
 } from '../../lib/reviewStatusStore'
 import { formatIsoDate } from '../../lib/dates'
 import type { ReviewStatus } from '../../lib/types'
 
-const STATUS_ORDER = REVIEW_STATUS_WORDS
+/** The pie and the tiles speak the board's display list: the lifecycle words
+    minus `in_manager_review` — the flow hasn't reached the manager handoff
+    yet, so the board charts the employee-facing five. */
+const STATUS_ORDER = PIE_STATUS_WORDS
 
 /** Lifecycle-order color ladder on white — each stage one shade deeper than
     the last, the final state wearing `--teal-deep` (validated next to the
@@ -118,12 +122,13 @@ export function ReviewStatusBoard({
 }: ReviewStatusBoardProps) {
   const counts = pieCounts
   const roster = rosterTotal(counts)
-  // Each self-evaluation tile is exactly the pie slice of the same name, so
-  // a tile and its slice can never disagree; manager-phase words show in
-  // the pie alone.
+  // The completed tile is the employee's own half: everyone who submitted —
+  // self_evaluation_completed plus everything the manager phase did after
+  // it (submittedTotal). In progress and not started stay their own slices,
+  // so the three tiles together still cover the whole roster.
   const notStarted = counts.not_started ?? 0
   const inProgress = counts.self_evaluation_in_progress ?? 0
-  const completed = counts.self_evaluation_completed ?? 0
+  const completed = submittedTotal(counts)
   const [selected, setSelected] = useState<EmployeeReviewStatus | null>(null)
   const cardReview = useProfileReview(selected?.employee ?? null, review)
 
