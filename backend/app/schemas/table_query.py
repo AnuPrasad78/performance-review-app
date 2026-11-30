@@ -39,11 +39,14 @@ RosterSortKey = Literal[
     "joiningDate",
 ]
 
-#: `all` means no narrowing; every other word is one of the six stored
-#: lifecycle words in wire case (mirrors BoardStatus in self_evaluation.py —
-#: the filter names the stored word itself, no bucket nouns remain).
+#: `all` means no narrowing; the six lifecycle words name themselves (wire
+#: case, mirrors BoardStatus in self_evaluation.py), and one bucket noun
+#: exists beside them — `self_evaluation_open`, the employee-owned pair the
+#: admin's Not-submitted tab speaks (the pairing lives in
+#: FILTER_STATUS_WORDS, the same place the completed bucket resolves).
 BoardStatusFilter = Literal[
     "all",
+    "self_evaluation_open",
     "not_started",
     "self_evaluation_in_progress",
     "self_evaluation_completed",

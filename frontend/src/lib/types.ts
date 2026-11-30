@@ -427,4 +427,4 @@ export type EmployeePatchResult =
 /** The board's form-status filter words: `all` plus one option per lifecycle
     word — the filter names the stored word itself (backend BoardStatusFilter
     mirrors it verbatim; the old bucket nouns pending/completed are gone). */
-export type StatusFilter = 'all' | ReviewStatus
+export type StatusFilter = 'all' | 'self_evaluation_open' | ReviewStatus

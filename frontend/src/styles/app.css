@@ -200,6 +200,10 @@ a { color: var(--teal-deep); }
 }
 .table-head .card__caption { margin-bottom: 0; }
 .table-head .table-toolbar { margin-bottom: 0; }
+/* the count and its two bucket tabs share one lead line; the caption keeps
+   its accent while the tabs sit at its side, wrapping over the panel */
+.table-head__lead { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.table-head__lead .card__caption { margin-bottom: 0; }
 @media (max-width: 600px) {
   /* stretch, not flex-start: the toolbar must span the card so its
      right-anchored Search & Filter panel hangs inside the viewport */

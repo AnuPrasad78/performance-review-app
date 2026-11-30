@@ -129,6 +129,35 @@ beforeEach(() => {
 })
 
 describe('NotifyPage', () => {
+  it('narrows the read between the two bucket tabs and clears on a second click', async () => {
+    const user = userEvent.setup()
+    render(page())
+    await screen.findByText('Asha Menon')
+
+    await user.click(screen.getByRole('button', { name: 'Not submitted · 1' }))
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'self_evaluation_open' }),
+      )
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Submitted · 1' }))
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'self_evaluation_completed' }),
+      )
+    })
+    // The Submitted view lays the checkboxes off — nothing there to claim.
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Submitted · 1' }))
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'all' }),
+      )
+    })
+  })
+
   it('renders the board rows with each employee progress meter', async () => {
     render(page())
 

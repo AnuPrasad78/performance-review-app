@@ -155,6 +155,39 @@ def test_board_filter_narrows_to_the_exact_word_counts_untouched() -> None:
     assert in_progress["statusCounts"]["not_started"] == 1
 
 
+def test_the_open_filter_speaks_for_the_employee_owned_pair() -> None:
+    """The Notify "Not submitted" tab's word: exactly the rows the employee
+    still owns — a fresh row and a saved draft in, every past-submission
+    stage out — same rule as the completed bucket, the other half."""
+    asha = roster_employee("EMP-V001", "Asha Menon")
+    bilal = roster_employee("EMP-V002", "Bilal Khan")
+    cara = roster_employee("EMP-V003", "Cara Fernandes")
+    devika = roster_employee("EMP-V004", "Devika Nair")
+    rows = [
+        evaluation("SELF_EVALUATION_IN_PROGRESS", employee_id="EMP-V001"),
+        evaluation("IN_MANAGER_REVIEW", employee_id="EMP-V003"),
+        evaluation("NOT_STARTED", employee_id="EMP-V004"),
+    ]
+    client = make_board_client([asha, bilal, cara, devika], rows, admin_emails=[ASHA_EMAIL])
+
+    opened = (
+        client.get(
+            "/api/evaluations",
+            params={"status": "self_evaluation_open"},
+            headers={"X-Stub-User": ASHA_EMAIL},
+        )
+    ).json()
+
+    # Bilal has no evaluation row at all — "not started" by definition, so
+    # the pair's bucket keeps a roster row the cycle has not reached yet.
+    assert [entry["employee"]["employeeId"] for entry in opened["reviews"]] == [
+        "EMP-V001",
+        "EMP-V002",
+        "EMP-V004",
+    ]
+    assert opened["total"] == 3
+
+
 def test_the_completed_filter_speaks_for_the_whole_submitted_bucket() -> None:
     asha = roster_employee("EMP-V001", "Asha Menon")
     bilal = roster_employee("EMP-V002", "Bilal Khan")

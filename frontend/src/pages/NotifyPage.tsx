@@ -8,6 +8,7 @@ import { ReviewStatusPill } from '../components/molecules/ReviewStatusPill'
 import { TableSkeleton } from '../components/molecules/TableSkeleton'
 import { DataTable, type DataTableColumn } from '../components/molecules/DataTable'
 import { TableQueryControls, type TableFilterSpec } from '../components/molecules/TableQueryControls'
+import { SegmentedFilter } from '../components/molecules/SegmentedFilter'
 import { AdminTemplate } from '../components/templates/AdminTemplate'
 import { useDelaySkeleton } from '../hooks/useDelaySkeleton'
 import {
@@ -16,7 +17,7 @@ import {
   fetchReviewBoard,
   sendSelfEvalReminders,
 } from '../lib/api'
-import { COMPLETION_FILTERS, type CompletionFilter } from '../lib/reviewStatusStore'
+import { rosterTotal, submittedTotal } from '../lib/reviewStatusStore'
 import { useAdminStore } from '../state/AdminContext'
 import type {
   CycleSettings,
@@ -61,6 +62,16 @@ const withAny = (label: string, values: string[] | null) => [
   { value: '', label },
   ...(values ?? []).map((value) => ({ value, label: value })),
 ]
+
+/** The two buckets the tab switcher reads — server bucket words both: the
+    open pair resolves server-side to the rows the employee still owns, the
+    completed word to the whole submitted bucket. */
+type NotifyTab = 'open' | 'submitted'
+
+const TAB_WORDS: Record<NotifyTab, 'self_evaluation_open' | 'self_evaluation_completed'> = {
+  open: 'self_evaluation_open',
+  submitted: 'self_evaluation_completed',
+}
 
 /** The deadline's date in UTC — the server's deadline math (days left)
     counts UTC days, so any local timezone must not shift the shown day. */
@@ -237,6 +248,26 @@ export function NotifyPage() {
 
   const pageCount = board === null ? 1 : Math.max(1, Math.ceil(board.total / board.pageSize))
 
+  /** The tab the read stands on; nothing chosen shows the whole roster. A
+      second click on the lit tab clears it. */
+  const activeTab =
+    query.status === TAB_WORDS.open
+      ? ('open' satisfies NotifyTab)
+      : query.status === TAB_WORDS.submitted
+        ? ('submitted' satisfies NotifyTab)
+        : null
+  const openCount =
+    board === null ? null : rosterTotal(board.statusCounts) - submittedTotal(board.statusCounts)
+  const submittedCount = board === null ? null : submittedTotal(board.statusCounts)
+
+  function chooseTab(tab: NotifyTab): void {
+    if (activeTab === tab) {
+      setQuery((current) => ({ ...current, status: 'all', page: 1 }))
+      return
+    }
+    setQuery((current) => ({ ...current, status: TAB_WORDS[tab], page: 1 }))
+  }
+
   return (
     <AdminTemplate
       eyebrow="Admin · Users"
@@ -267,27 +298,33 @@ export function NotifyPage() {
       ) : (
         <Card>
           <div className="table-head">
-            <h2 className="card__caption card__caption--accent">
-              Employees · {board === null ? 'loading' : board.total}
-            </h2>
+            <div className="table-head__lead">
+              <h2 className="card__caption card__caption--accent">
+                Employees · {board === null ? 'loading' : board.total}
+              </h2>
+              <SegmentedFilter<NotifyTab>
+                ariaLabel="Narrow the employees by submission"
+                options={[
+                  {
+                    value: 'open',
+                    label: openCount === null ? 'Not submitted' : `Not submitted · ${openCount}`,
+                  },
+                  {
+                    value: 'submitted',
+                    label:
+                      submittedCount === null ? 'Submitted' : `Submitted · ${submittedCount}`,
+                  },
+                ]}
+                value={activeTab}
+                onChange={chooseTab}
+              />
+            </div>
             <TableQueryControls
               search={query.search ?? ''}
               onSearchChange={(search) => updateQuery({ search: search || undefined })}
-              filters={[
-                ...pageFilters,
-                {
-                  key: 'status',
-                  label: 'Form status',
-                  options: COMPLETION_FILTERS,
-                  value: query.status,
-                },
-              ]}
+              filters={pageFilters}
               onFilterChange={(key, value) =>
-                updateQuery(
-                  key === 'status'
-                    ? { status: value as CompletionFilter }
-                    : { [key]: value || undefined },
-                )
+                updateQuery({ [key]: value || undefined })
               }
               onClear={() => setQuery({ status: query.status, page: 1 })}
             />
@@ -317,14 +354,21 @@ export function NotifyPage() {
                   sortOrder: query.sortOrder ?? 'asc',
                   onChange: chooseSort,
                 }}
-                selection={{
-                  selectedKeys,
-                  toggleRow,
-                  toggleAll,
-                  isSelectable: (row) => !PAST_SUBMISSION.includes(row.status),
-                  ariaLabel: (row) => `Select ${row.employee.name}`,
-                  allLabel: 'Select all listed employees',
-                }}
+                /* The Submitted tab lays the checkboxes off: every row it
+                   shows is already past the send, so the check column would
+                   be a field of nothing. */
+                selection={
+                  activeTab === 'submitted'
+                    ? undefined
+                    : {
+                        selectedKeys,
+                        toggleRow,
+                        toggleAll,
+                        isSelectable: (row) => !PAST_SUBMISSION.includes(row.status),
+                        ariaLabel: (row) => `Select ${row.employee.name}`,
+                        allLabel: 'Select all listed employees',
+                      }
+                }
                 emptyMessage="No employees match this search or filter. Empty the Search & Filter panel to see the whole roster."
               />
               <Pager

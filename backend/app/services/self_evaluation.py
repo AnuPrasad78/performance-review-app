@@ -490,6 +490,12 @@ FILTER_STATUS_WORDS: dict[str, frozenset[str]] = {
     "all": frozenset(),
     **{word.lower(): frozenset({word.lower()}) for word in _ALL_LIFECYCLE_WORDS},
     "self_evaluation_completed": PAST_SUBMISSION_WORDS,
+    # The one bucket noun that is not a lifecycle word: the admin Notify tab's
+    # "not submitted" — the rows the employee still owns, the same pair every
+    # employee-side guard reads (_SELF_EVAL_ACTIVE above).
+    "self_evaluation_open": frozenset(
+        word.lower() for word in _SELF_EVAL_ACTIVE
+    ),
 }
 
 
