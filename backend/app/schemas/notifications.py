@@ -34,3 +34,28 @@ class SelfEvalReminderSummary(ApiModel):
     sent_count: int
     failed_count: int
     skipped: list[ReminderSkipOut]
+
+
+class SelfEvalReminderScheduleRequest(ApiModel):
+    """The scheduled-shape reminder: the same selection, delivered at a
+    moment the admin chose — one shot, not a repetition."""
+
+    employee_ids: list[str]
+    scheduled_at: datetime.datetime
+
+
+class ScheduledReminderOut(ApiModel):
+    id: int
+    scheduled_at: datetime.datetime
+    admin_email: str
+    employee_count: int
+    status: str
+    sent_summary: dict | None = None
+
+
+class ScheduledReminderList(ApiModel):
+    """The page's strip: pending promises only — a sent row reads into the
+    summary of its dispatch, not into what is still coming."""
+
+    reminders: list[ScheduledReminderOut]
+

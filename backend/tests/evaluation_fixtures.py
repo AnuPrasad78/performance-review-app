@@ -15,6 +15,9 @@ from app.models.review_cycle import ReviewCycle
 from app.repositories.evaluation_repository import get_evaluation_repository
 from app.repositories.employee_repository import RosterYearPage, get_employee_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
+from app.repositories.scheduled_reminder_repository import (
+    get_scheduled_reminder_repository,
+)
 from app.schemas.employee import ROSTER_ATTRIBUTES
 from app.schemas.table_query import TableQuery
 
@@ -359,6 +362,48 @@ class _StubCycleRepository:
         return self._cycle
 
 
+class ScheduledReminderRepositoryStub:
+    """In-memory scheduled reminders: every surface the schedule routes and
+    the cron's dispatch call can, collecting the rows like a real table
+    would so tests read the batch back."""
+
+    def __init__(self) -> None:
+        self.rows: list = []
+
+    async def add(self, reminder):
+        reminder.id = len(self.rows) + 1
+        self.rows.append(reminder)
+        return reminder
+
+    async def list_pending(self) -> list:
+        return [row for row in self.rows if row.status == "PENDING"]
+
+    async def get(self, reminder_id: int):
+        return next((row for row in self.rows if row.id == reminder_id), None)
+
+    async def due(self, *, now, limit: int) -> list:
+        eligible = [
+            row
+            for row in self.rows
+            if row.status == "PENDING" and row.scheduled_at <= now
+        ]
+        eligible.sort(key=lambda row: row.scheduled_at)
+        return eligible[:limit]
+
+    async def mark_status(self, reminder_id: int, status: str, *, sent_summary=None) -> None:
+        row = await self.get(reminder_id)
+        if row is not None:
+            row.status = status
+            row.sent_summary = sent_summary
+
+    async def cancel(self, reminder_id: int):
+        row = await self.get(reminder_id)
+        if row is None or row.status != "PENDING":
+            return None
+        row.status = "CANCELLED"
+        return row
+
+
 def make_client(
     employee: Employee | None = None,
     cycle: ReviewCycle | None = CYCLE,
@@ -409,15 +454,18 @@ def make_notify_client(
     cycle: ReviewCycle | None = CYCLE,
     admin_emails: list[str] | None = None,
     sender_address: str = "no-reply@emids.com",
+    dispatch_token: str = "",
 ) -> TestClient:
     """The reminder route's client — the board stubs plus get_many on the
     roster read, since the reminder resolves its selection in one query.
     Mail transport is stubbed per test (mail._send_sync), never here; the
-    sender stays on unless a test asks for the disabled shape explicitly."""
+    sender stays on unless a test asks for the disabled shape explicitly,
+    and the scheduled-reminder repository is a stub the caller may read."""
     settings = Settings(
         database_url="postgresql+asyncpg://ignored:ignored@localhost:5432/ignored",
         stub_admin_emails=admin_emails or [],
         mail_sender_address=sender_address,
+        dispatch_token=dispatch_token,
     )
     app = create_app(settings)
     app.dependency_overrides[get_settings] = lambda: settings
@@ -426,6 +474,7 @@ def make_notify_client(
     )
     app.dependency_overrides[get_evaluation_repository] = lambda: BoardEvaluationRepository(rows)
     app.dependency_overrides[get_review_cycle_repository] = lambda: _StubCycleRepository(cycle)
+    app.dependency_overrides[get_scheduled_reminder_repository] = lambda: SCHEDULE_REMINDER_STUB
     return TestClient(app)
 
 
@@ -435,6 +484,44 @@ def notify_reminders(client: TestClient, employee_ids: list[str], admin_email: s
         json={"employeeIds": employee_ids},
         headers={"X-Stub-User": admin_email},
     )
+
+
+def schedule_reminder(client: TestClient, employee_ids: list[str], scheduled_at: str, admin_email: str) -> object:
+    return client.post(
+        "/api/notifications/self-eval-reminders/schedule",
+        json={"employeeIds": employee_ids, "scheduledAt": scheduled_at},
+        headers={"X-Stub-User": admin_email},
+    )
+
+
+def scheduled_list(client: TestClient, admin_email: str) -> object:
+    return client.get(
+        "/api/notifications/self-eval-reminders/scheduled",
+        headers={"X-Stub-User": admin_email},
+    )
+
+
+def cancel_scheduled(client: TestClient, reminder_id: int, admin_email: str) -> object:
+    return client.delete(
+        f"/api/notifications/self-eval-reminders/scheduled/{reminder_id}",
+        headers={"X-Stub-User": admin_email},
+    )
+
+
+def dispatch_reminders(client: TestClient, token: str | None) -> object:
+    headers = {} if token is None else {"Authorization": f"Bearer {token}"}
+    return client.post("/api/notifications/self-eval-reminders/dispatch", headers=headers)
+
+
+#: The one scheduled-reminder stub the client binds; a test that wants a
+#: clean table makes a fresh client after SCHEDULE_REMINDER_STUB.rows.clear().
+SCHEDULE_REMINDER_STUB = ScheduledReminderRepositoryStub()
+
+
+#: A moment comfortably ahead of both cycle facts — schedule tests never
+#: compute their own "future" from the clock.
+FUTURE_MOMENT = "2027-01-10T09:00:00+00:00"
+PAST_MOMENT = "2026-01-10T09:00:00+00:00"
 
 
 IDENTITY = {"X-Stub-User": "asha_menon@emids.com"}

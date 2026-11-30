@@ -15,7 +15,38 @@ throttling; the token cache absorbs the rest of the cost.
 """
 
 import asyncio
+import datetime
 from collections.abc import Sequence
+
+from app.core.auth import is_inactive
+from app.core.config import Settings
+from app.core.errors import AppError
+from app.models.employee import Employee
+from app.models.evaluation import Evaluation
+from app.models.scheduled_reminder import (
+    STATUS_FAILED,
+    STATUS_PENDING,
+    STATUS_SENT,
+    ScheduledReminder,
+)
+from app.repositories.evaluation_repository import EvaluationRepository
+from app.repositories.employee_repository import EmployeeRepository
+from app.repositories.review_cycle_repository import ReviewCycleRepository
+from app.repositories.scheduled_reminder_repository import ScheduledReminderRepository
+from app.schemas.notifications import (
+    ReminderSkipOut,
+    ScheduledReminderList,
+    ScheduledReminderOut,
+    SelfEvalReminderScheduleRequest,
+    SelfEvalReminderSummary,
+)
+from app.services.mail import send_self_eval_reminder
+from app.services.self_evaluation import (
+    PAST_SUBMISSION_WORDS,
+    current_cycle,
+    self_eval_progress,
+    submission_deadline_facts,
+)
 
 from app.core.auth import is_inactive
 from app.core.config import Settings
@@ -140,3 +171,139 @@ async def send_self_eval_reminders(
         failed_count=failed,
         skipped=skipped,
     )
+
+
+def _summary_wire(summary: SelfEvalReminderSummary) -> dict:
+    return {
+        "review_year": summary.review_year,
+        "deadline": summary.deadline.isoformat(),
+        "sent_count": summary.sent_count,
+        "failed_count": summary.failed_count,
+        "skipped": [
+            skip.model_dump()
+            for skip in summary.skipped
+        ],
+    }
+
+
+def _schedule_out(reminder: ScheduledReminder) -> ScheduledReminderOut:
+    return ScheduledReminderOut(
+        id=reminder.id,
+        scheduled_at=reminder.scheduled_at,
+        admin_email=reminder.admin_email,
+        employee_count=len(reminder.employee_ids or []),
+        status=reminder.status.lower(),
+        sent_summary=reminder.sent_summary,
+    )
+
+
+async def schedule_self_eval_reminders(
+    request: SelfEvalReminderScheduleRequest,
+    admin_email: str,
+    *,
+    cycle_repository: ReviewCycleRepository,
+    scheduled_reminder_repository: ScheduledReminderRepository,
+) -> ScheduledReminderOut:
+    """Promise one send: a moment in the future, the selection as given. The
+    skip rule plays at the send's own turn — a scheduled promise names who
+    to try, not who will get mail; validating recipients now would lie about
+    a roster that still changes before the moment arrives."""
+    ids = _normalized_selection(request.employee_ids)
+    moment = request.scheduled_at
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    if moment <= now:
+        raise AppError(
+            "Pick a moment in the future.", code="schedule_in_past", status_code=400
+        )
+    # The cycle read stays the same 404 every reminder surface answers: a
+    # schedule without an open cycle has nothing to remind about anyway.
+    cycle = await current_cycle(cycle_repository)
+    reminder = await scheduled_reminder_repository.add(
+        ScheduledReminder(
+            employee_ids=ids,
+            admin_email=admin_email,
+            scheduled_at=moment,
+            # Written explicitly: the column's server default covers SQL
+            # inserts, but an in-memory stub (and any same-flush read) sees
+            # the creation's own value, not the database's.
+            status=STATUS_PENDING,
+        )
+    )
+    return ScheduledReminderOut(
+        id=reminder.id,
+        scheduled_at=reminder.scheduled_at,
+        admin_email=reminder.admin_email,
+        employee_count=len(reminder.employee_ids),
+        status=reminder.status.lower(),
+        sent_summary=None,
+    )
+
+
+async def pending_scheduled_reminders(
+    scheduled_reminder_repository: ScheduledReminderRepository,
+) -> ScheduledReminderList:
+    pending = await scheduled_reminder_repository.list_pending()
+    return ScheduledReminderList(
+        reminders=[_schedule_out(reminder) for reminder in pending]
+    )
+
+
+async def cancel_scheduled_reminder(
+    reminder_id: int,
+    *,
+    scheduled_reminder_repository: ScheduledReminderRepository,
+) -> ScheduledReminderOut:
+    reminder = await scheduled_reminder_repository.cancel(reminder_id)
+    if reminder is None:
+        raise AppError(
+            "This scheduled reminder is no longer pending.",
+            code="schedule_not_pending",
+            status_code=409,
+        )
+    return _schedule_out(reminder)
+
+
+#: The dispatch wave: one cron pass emits at most this many batches, each
+#: bounded by the regular send's own 500 cap and its wave-of-10 transport.
+_DISPATCH_BATCH_LIMIT = 20
+
+
+async def dispatch_due_reminders(
+    *,
+    scheduled_reminder_repository: ScheduledReminderRepository,
+    employee_repository: EmployeeRepository,
+    evaluation_repository: EvaluationRepository,
+    cycle_repository: ReviewCycleRepository,
+    settings: Settings,
+) -> int:
+    """The cron's turn: every pending promise whose moment has come sends
+    through the same one code path the immediate button uses — one schedule
+    shape, one skip rule. Rows read as their own turns (the repository's
+    wave limit keeps a backlog bounded); the summary is stamped onto the row
+    whether the mail layer swallowed failures or not."""
+    cycle = await current_cycle(cycle_repository)
+    due = await scheduled_reminder_repository.due(
+        now=datetime.datetime.now(datetime.timezone.utc), limit=_DISPATCH_BATCH_LIMIT
+    )
+    for reminder in due:
+        try:
+            summary = await send_self_eval_reminders(
+                reminder.employee_ids,
+                employee_repository=employee_repository,
+                evaluation_repository=evaluation_repository,
+                cycle_repository=cycle_repository,
+                settings=settings,
+            )
+            await scheduled_reminder_repository.mark_status(
+                reminder.id, STATUS_SENT, sent_summary=_summary_wire(summary)
+            )
+        except Exception:
+            # The send's own failures swallow inside; a raise here means the
+            # batch read itself broke (missing cycle mid-flight and the like)
+            # — record the turn failed and let the next cron pass retry.
+            await scheduled_reminder_repository.mark_status(
+                reminder.id, STATUS_FAILED
+            )
+    return len(due)

@@ -1,15 +1,19 @@
-"""Admin reminder endpoints — the Notify surface.
+"""Admin reminder endpoints — the Notify surface, immediate and scheduled.
 
-Every route stacks get_admin_user, as the board routes do; the use case —
-recipient selection, skip rules, batch send — lives in services/notify.
+Every admin route stacks get_admin_user, as the board routes do; the one
+exception is the cron's dispatch, which carries the settings' own token
+instead of a session (nobody is signed in at the scheduled moment; an
+empty token keeps the whole dispatch off). The use cases — selection,
+skip rules, scheduling, the due send — live in services/notify.
 """
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 
 from app.core.auth import AuthUser, get_admin_user
 from app.core.config import Settings, get_settings
+from app.core.errors import AppError
 from app.repositories.evaluation_repository import (
     EvaluationRepository,
     get_evaluation_repository,
@@ -19,8 +23,24 @@ from app.repositories.review_cycle_repository import (
     ReviewCycleRepository,
     get_review_cycle_repository,
 )
-from app.schemas.notifications import SelfEvalReminderRequest, SelfEvalReminderSummary
-from app.services.notify import send_self_eval_reminders
+from app.repositories.scheduled_reminder_repository import (
+    ScheduledReminderRepository,
+    get_scheduled_reminder_repository,
+)
+from app.schemas.notifications import (
+    ScheduledReminderList,
+    ScheduledReminderOut,
+    SelfEvalReminderRequest,
+    SelfEvalReminderScheduleRequest,
+    SelfEvalReminderSummary,
+)
+from app.services.notify import (
+    cancel_scheduled_reminder,
+    dispatch_due_reminders,
+    pending_scheduled_reminders,
+    schedule_self_eval_reminders,
+    send_self_eval_reminders,
+)
 
 router = APIRouter(tags=["notifications"])
 
@@ -31,7 +51,7 @@ router = APIRouter(tags=["notifications"])
 )
 async def post_self_eval_reminders(
     request: SelfEvalReminderRequest,
-    _admin: Annotated[AuthUser, Depends(get_admin_user)],
+    admin: Annotated[AuthUser, Depends(get_admin_user)],
     employee_repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
     evaluation_repository: Annotated[EvaluationRepository, Depends(get_evaluation_repository)],
     cycle_repository: Annotated[ReviewCycleRepository, Depends(get_review_cycle_repository)],
@@ -42,6 +62,92 @@ async def post_self_eval_reminders(
     skipped and why."""
     return await send_self_eval_reminders(
         request.employee_ids,
+        employee_repository=employee_repository,
+        evaluation_repository=evaluation_repository,
+        cycle_repository=cycle_repository,
+        settings=settings,
+    )
+
+
+@router.post(
+    "/notifications/self-eval-reminders/schedule",
+    response_model=ScheduledReminderOut,
+)
+async def post_scheduled_self_eval_reminders(
+    request: SelfEvalReminderScheduleRequest,
+    admin: Annotated[AuthUser, Depends(get_admin_user)],
+    cycle_repository: Annotated[ReviewCycleRepository, Depends(get_review_cycle_repository)],
+    scheduled_reminder_repository: Annotated[
+        ScheduledReminderRepository, Depends(get_scheduled_reminder_repository)
+    ],
+) -> ScheduledReminderOut:
+    """Promise the same nudge at a chosen future moment — one shot; the
+    dispatch (the cron's pass) sends it through the immediate path."""
+    return await schedule_self_eval_reminders(
+        request,
+        admin.email,
+        cycle_repository=cycle_repository,
+        scheduled_reminder_repository=scheduled_reminder_repository,
+    )
+
+
+@router.get(
+    "/notifications/self-eval-reminders/scheduled",
+    response_model=ScheduledReminderList,
+)
+async def get_scheduled_self_eval_reminders(
+    _admin: Annotated[AuthUser, Depends(get_admin_user)],
+    scheduled_reminder_repository: Annotated[
+        ScheduledReminderRepository, Depends(get_scheduled_reminder_repository)
+    ],
+) -> ScheduledReminderList:
+    """The page's pending strip: what is still coming, oldest moment last."""
+    return await pending_scheduled_reminders(scheduled_reminder_repository)
+
+
+@router.delete(
+    "/notifications/self-eval-reminders/scheduled/{reminder_id}",
+    response_model=ScheduledReminderOut,
+)
+async def delete_scheduled_self_eval_reminder(
+    reminder_id: int,
+    _admin: Annotated[AuthUser, Depends(get_admin_user)],
+    scheduled_reminder_repository: Annotated[
+        ScheduledReminderRepository, Depends(get_scheduled_reminder_repository)
+    ],
+) -> ScheduledReminderOut:
+    """Take a pending promise back; an already-sent row is history, not a
+    pending promise, and answers its 409."""
+    return await cancel_scheduled_reminder(
+        reminder_id, scheduled_reminder_repository=scheduled_reminder_repository
+    )
+
+
+@router.post("/notifications/self-eval-reminders/dispatch", response_model=int)
+async def post_dispatch_due_reminders(
+    settings: Annotated[Settings, Depends(get_settings)],
+    employee_repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
+    evaluation_repository: Annotated[EvaluationRepository, Depends(get_evaluation_repository)],
+    cycle_repository: Annotated[ReviewCycleRepository, Depends(get_review_cycle_repository)],
+    scheduled_reminder_repository: Annotated[
+        ScheduledReminderRepository, Depends(get_scheduled_reminder_repository)
+    ],
+    authorization: Annotated[str | None, Header()] = None,
+) -> int:
+    """One cron pass: send every scheduled reminder whose moment has come.
+    The cron presents the Bearer token the settings hold; an unconfigured
+    (empty) token keeps the whole dispatch disabled."""
+    expected = settings.dispatch_token.strip()
+    presented = (authorization or "").strip()
+    token = presented[7:] if presented.lower().startswith("bearer ") else presented
+    if expected == "" or token == "" or token != expected:
+        raise AppError(
+            "The reminder dispatch is not enabled.",
+            code="dispatch_disabled",
+            status_code=403,
+        )
+    return await dispatch_due_reminders(
+        scheduled_reminder_repository=scheduled_reminder_repository,
         employee_repository=employee_repository,
         evaluation_repository=evaluation_repository,
         cycle_repository=cycle_repository,
