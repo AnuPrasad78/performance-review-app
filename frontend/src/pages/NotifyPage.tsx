@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Card } from '../components/atoms/Card'
 import { Button } from '../components/atoms/Button'
+import { Input } from '../components/atoms/Input'
 import { Pager } from '../components/molecules/Pager'
 import { Modal } from '../components/molecules/Modal'
 import { ReviewStatusPill } from '../components/molecules/ReviewStatusPill'
@@ -11,9 +12,12 @@ import { SegmentedFilter } from '../components/molecules/SegmentedFilter'
 import { AdminTemplate } from '../components/templates/AdminTemplate'
 import { useDelaySkeleton } from '../hooks/useDelaySkeleton'
 import {
+  cancelScheduledReminder,
   fetchCycleSettings,
   fetchEmployeeFacets,
   fetchReviewBoard,
+  fetchScheduledReminders,
+  scheduleSelfEvalReminders,
   sendSelfEvalReminders,
 } from '../lib/api'
 import { rosterTotal, submittedTotal } from '../lib/reviewStatusStore'
@@ -27,6 +31,7 @@ import type {
   ReviewStatusWire,
   RosterFacets,
   RosterSortField,
+  ScheduledReminder,
 } from '../lib/types'
 
 /** The statuses a reminder never touches — past-submission rows render as
@@ -87,6 +92,32 @@ const formatDate = (iso: string): string => {
       })
 }
 
+/** A scheduled moment reads in the admin's own wall clock — they chose it
+    in their local time, so the label says the same words back. */
+const formatMoment = (iso: string): string => {
+  const moment = new Date(iso)
+  return Number.isNaN(moment.getTime())
+    ? iso
+    : moment.toLocaleString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      })
+}
+
+/** The picker's default: tomorrow, 09:00 — a nudge placed for the next
+    working morning, not a mysterious hundred-year instant. */
+const defaultMomentInput = (): string => {
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000)
+  tomorrow.setHours(9, 0, 0, 0)
+  const pad = (part: number): string => String(part).padStart(2, '0')
+  return `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(
+    tomorrow.getDate(),
+  )}T${pad(tomorrow.getHours())}:${pad(tomorrow.getMinutes())}`
+}
+
 /** Notify — the admin console's one nudging surface: the recipient table
     rides the board read (its rows already carry each employee's fill
     percentage), the checkboxes compose the selection, and one POST to the
@@ -103,6 +134,10 @@ export function NotifyPage() {
   const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<string>>(new Set())
   const [sending, setSending] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [modalMode, setModalMode] = useState<'confirm' | 'schedule'>('confirm')
+  const [scheduledAtInput, setScheduledAtInput] = useState<string>(defaultMomentInput)
+  const [scheduling, setScheduling] = useState(false)
+  const [schedules, setSchedules] = useState<ScheduledReminder[] | null>(null)
   const [refreshTick, setRefreshTick] = useState(0)
   const skeletonVisible = useDelaySkeleton(board === null && error === null)
 
@@ -118,6 +153,19 @@ export function NotifyPage() {
       cancelled = true
     }
   }, [])
+
+  // The strip re-reads with every board refresh — a scheduled send or a
+  // cancellation changes both surfaces in one tick.
+  useEffect(() => {
+    let cancelled = false
+    void fetchScheduledReminders().then((result) => {
+      if (!cancelled && result.ok) setSchedules(result.reminders)
+      if (!cancelled && !result.ok) setSchedules([])
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [refreshTick])
 
   useEffect(() => {
     let cancelled = false
@@ -213,6 +261,49 @@ export function NotifyPage() {
     setRefreshTick((tick) => tick + 1)
   }
 
+  /** The one-shot promise: the chosen wall-clock instant goes on the wire as
+      an ISO moment; the cron's dispatch sends through the immediate path. */
+  async function scheduleReminders(): Promise<void> {
+    const employeeIds = [...selectedKeys]
+    if (employeeIds.length === 0) return
+    const moment = new Date(scheduledAtInput)
+    if (Number.isNaN(moment.getTime())) {
+      notify('error', 'Pick a date and time for the reminder.')
+      return
+    }
+    if (moment.getTime() <= Date.now()) {
+      notify('error', 'Pick a moment in the future.')
+      return
+    }
+    setScheduling(true)
+    const result = await scheduleSelfEvalReminders({
+      employeeIds,
+      scheduledAt: moment.toISOString(),
+    })
+    setScheduling(false)
+    if (!result.ok) {
+      notify('error', result.detail)
+      return
+    }
+    setConfirmOpen(false)
+    notify(
+      'success',
+      `Reminder scheduled for ${formatMoment(result.reminder.scheduledAt)}.`,
+    )
+    setSelectedKeys(new Set())
+    setRefreshTick((tick) => tick + 1)
+  }
+
+  async function cancelSchedule(reminderId: number): Promise<void> {
+    const result = await cancelScheduledReminder(reminderId)
+    if (!result.ok) {
+      notify('error', result.detail)
+      return
+    }
+    notify('success', 'The scheduled reminder was cancelled.')
+    setRefreshTick((tick) => tick + 1)
+  }
+
   const pageFilters: readonly TableFilterSpec[] = PAGE_FILTER_KEYS.map((spec) => ({
     key: spec.key,
     label: spec.label,
@@ -297,6 +388,24 @@ export function NotifyPage() {
         </div>
       }
     >
+      {schedules !== null && schedules.length > 0 ? (
+        <Card>
+          <div className="notify-schedules" aria-label="Scheduled reminders">
+            {schedules.map((schedule) => (
+              <div className="notify-schedules__row" key={schedule.id}>
+                <span>
+                  Reminder for {schedule.employeeCount}{' '}
+                  {schedule.employeeCount === 1 ? 'employee' : 'employees'} — fires{' '}
+                  {formatMoment(schedule.scheduledAt)}
+                </span>
+                <Button size="sm" variant="ghost" onClick={() => void cancelSchedule(schedule.id)}>
+                  Cancel
+                </Button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
       {error !== null ? (
         <p style={{ color: 'var(--red-deep)' }}>{error}</p>
       ) : (
@@ -390,33 +499,84 @@ export function NotifyPage() {
       )}
       <Modal
         open={confirmOpen}
-        label="Send reminders"
+        label={modalMode === 'schedule' ? 'Schedule reminder' : 'Send reminders'}
         onClose={() => setConfirmOpen(false)}
       >
-        <div className="modal__body">
-          <p>
-            Send a completion reminder to {selectedKeys.size}{' '}
-            {selectedKeys.size === 1 ? 'employee' : 'employees'}.
-          </p>
-          <p style={{ color: 'var(--ink-3)', marginBottom: 0 }}>
-            Employees who already submitted are skipped automatically, and each email states
-            the recipient's own progress and the deadline
-            {settings !== null ? ` (${formatDate(settings.submissionDeadline)})` : ''}.
-          </p>
-        </div>
-        <div className="modal__actions">
-          <Button variant="ghost" onClick={() => setConfirmOpen(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            disabled={sending}
-            busy={sending}
-            onClick={() => void sendReminders()}
-          >
-            Send reminders
-          </Button>
-        </div>
+        {modalMode === 'confirm' ? (
+          <>
+            <div className="modal__body">
+              <p>
+                Send a completion reminder to {selectedKeys.size}{' '}
+                {selectedKeys.size === 1 ? 'employee' : 'employees'}.
+              </p>
+              <p style={{ color: 'var(--ink-3)', marginBottom: 0 }}>
+                Employees who already submitted are skipped automatically, and each email states
+                the recipient's own progress and the deadline
+                {settings !== null ? ` (${formatDate(settings.submissionDeadline)})` : ''}.
+              </p>
+            </div>
+            <div className="modal__actions">
+              <Button variant="ghost" onClick={() => setConfirmOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setScheduledAtInput(defaultMomentInput)
+                  setModalMode('schedule')
+                }}
+              >
+                Schedule reminder
+              </Button>
+              <Button
+                variant="primary"
+                disabled={sending}
+                busy={sending}
+                onClick={() => void sendReminders()}
+              >
+                Send right away
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="modal__body">
+              <p>
+                Remind {selectedKeys.size}{' '}
+                {selectedKeys.size === 1 ? 'employee' : 'employees'} at a chosen moment — one
+                prompt, sent then.
+              </p>
+              <div className="notify-schedule-field">
+                <label className="notify-schedule-field__label mono" htmlFor="notify-schedule-at">
+                  SEND AT
+                </label>
+                <Input
+                  id="notify-schedule-at"
+                  type="datetime-local"
+                  value={scheduledAtInput}
+                  onChange={(event) => setScheduledAtInput(event.target.value)}
+                />
+              </div>
+              <p style={{ color: 'var(--ink-3)', marginBottom: 0 }}>
+                Each email states the recipient's own progress as it stands at the send moment,
+                and employees who submitted by then are skipped automatically.
+              </p>
+            </div>
+            <div className="modal__actions">
+              <Button variant="ghost" onClick={() => setModalMode('confirm')}>
+                Back
+              </Button>
+              <Button
+                variant="primary"
+                disabled={scheduling}
+                busy={scheduling}
+                onClick={() => void scheduleReminders()}
+              >
+                Schedule reminder
+              </Button>
+            </div>
+          </>
+        )}
       </Modal>
     </AdminTemplate>
   )

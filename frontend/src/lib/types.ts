@@ -374,6 +374,37 @@ export type NotifyRemindersResult =
   | { ok: true; summary: NotifySummary }
   | { ok: false; detail: string; code: string }
 
+/** One promise the admin scheduled: the moment it fires, who asked, how
+    big the batch is, and — once dispatched — the send's read-back. */
+export interface ScheduledReminder {
+  id: number
+  scheduledAt: string
+  adminEmail: string
+  employeeCount: number
+  status: 'pending' | 'sent' | 'cancelled' | 'failed'
+  sentSummary: SentSummaryWire | null
+}
+
+export interface SentSummaryWire {
+  review_year: number
+  deadline: string
+  sent_count: number
+  failed_count: number
+  skipped: ReminderSkip[]
+}
+
+export type ScheduledReminderListResult =
+  | { ok: true; reminders: ScheduledReminder[] }
+  | { ok: false; detail: string; code: string }
+
+export type ScheduleRemindersResult =
+  | { ok: true; reminder: ScheduledReminder }
+  | { ok: false; detail: string; code: string }
+
+export type CancelScheduledResult =
+  | { ok: true; reminder: ScheduledReminder }
+  | { ok: false; detail: string; code: string }
+
 /** GET /api/evaluations/export/count: how many reviews the composed roster
     query would download — the bulk button's live number. */
 export type ReviewCountResult =

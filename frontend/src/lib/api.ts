@@ -24,7 +24,10 @@ import type {
   ReminderSkipReason,
   NotifyRemindersResult,
   NotifySummary,
-  SelfEvaluationApiResult,
+  CancelScheduledResult,
+  ScheduleRemindersResult,
+  ScheduledReminder,
+  ScheduledReminderListResult,  SelfEvaluationApiResult,
   SelfEvaluationPartial,
   SelfEvaluationWire,
   SessionApiResult,
@@ -483,6 +486,141 @@ export async function sendSelfEvalReminders(payload: {
     }),
   }
   return { ok: true, summary }
+}
+
+/** Parse one scheduled-reminder wire row — defensive like every read. */
+function scheduledReminderFrom(value: unknown): ScheduledReminder | null {
+  if (!isRecord(value)) return null
+  if (
+    typeof value.id !== 'number' ||
+    typeof value.scheduledAt !== 'string' ||
+    typeof value.adminEmail !== 'string' ||
+    typeof value.employeeCount !== 'number' ||
+    typeof value.status !== 'string' ||
+    !['pending', 'sent', 'cancelled', 'failed'].includes(value.status)
+  ) {
+    return null
+  }
+  let sentSummary = null
+  if (isRecord(value.sentSummary)) {
+    const counts = value.sentSummary
+    sentSummary =
+      typeof counts.sent_count === 'number' && typeof counts.failed_count === 'number'
+        ? {
+            review_year: typeof counts.review_year === 'number' ? counts.review_year : 0,
+            deadline: typeof counts.deadline === 'string' ? counts.deadline : '',
+            sent_count: counts.sent_count,
+            failed_count: counts.failed_count,
+            skipped: Array.isArray(counts.skipped)
+              ? counts.skipped.flatMap((skip: unknown): ReminderSkip[] => {
+                  if (!isRecord(skip)) return []
+                  return typeof skip.employeeId === 'string' &&
+                    typeof skip.email === 'string' &&
+                    typeof skip.name === 'string' &&
+                    typeof skip.reason === 'string' &&
+                    REMINDER_SKIP_REASONS.includes(skip.reason as ReminderSkipReason)
+                    ? [
+                        {
+                          employeeId: skip.employeeId,
+                          email: skip.email,
+                          name: skip.name,
+                          reason: skip.reason as ReminderSkipReason,
+                        },
+                      ]
+                    : []
+                })
+              : [],
+          }
+        : null
+  }
+  return {
+    id: value.id,
+    scheduledAt: value.scheduledAt,
+    adminEmail: value.adminEmail,
+    employeeCount: value.employeeCount,
+    status: value.status as ScheduledReminder['status'],
+    sentSummary,
+  }
+}
+
+/** The Notify page's pending strip: what is still coming. */
+export async function fetchScheduledReminders(): Promise<ScheduledReminderListResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/notifications/self-eval-reminders/scheduled`, {
+      credentials: CREDENTIALS,
+      headers: identityHeaders(),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (!Array.isArray(parsed.reminders)) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  return {
+    ok: true,
+    reminders: parsed.reminders.flatMap((row: unknown) => {
+      const reminder = scheduledReminderFrom(row)
+      return reminder !== null ? [reminder] : []
+    }),
+  }
+}
+
+/** Promise the reminders at a future one-shot moment (ISO instant). */
+export async function scheduleSelfEvalReminders(payload: {
+  employeeIds: string[]
+  scheduledAt: string
+}): Promise<ScheduleRemindersResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/notifications/self-eval-reminders/schedule`, {
+      method: 'POST',
+      credentials: CREDENTIALS,
+      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      body: JSON.stringify({ employeeIds: payload.employeeIds, scheduledAt: payload.scheduledAt }),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  const reminder = scheduledReminderFrom(parsed)
+  if (reminder === null) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  return { ok: true, reminder }
+}
+
+/** Take a pending promise back. */
+export async function cancelScheduledReminder(reminderId: number): Promise<CancelScheduledResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/notifications/self-eval-reminders/scheduled/${reminderId}`, {
+      method: 'DELETE',
+      credentials: CREDENTIALS,
+      headers: identityHeaders(),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  const reminder = scheduledReminderFrom(parsed)
+  if (reminder === null) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  return { ok: true, reminder }
 }
 
 export async function fetchEmployees(query: RosterQuery & { page: number }): Promise<EmployeeListResult> {

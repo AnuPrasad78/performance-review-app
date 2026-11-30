@@ -161,6 +161,19 @@ a { color: var(--teal-deep); }
 /* cells a phone can afford to wrap (an email address beats a scrollbar);
    column defs opt in via `wrap: true` */
 .table td.table__wrap { white-space: normal; overflow-wrap: anywhere; }
+/* the Notify page's pending-schedule strip and its picker field */
+.notify-schedules { display: flex; flex-direction: column; gap: 10px; }
+.notify-schedules__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.notify-schedule-field { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+.notify-schedule-field__label { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; color: var(--teal-deep); }
 /* checkbox selection cells: the touch target is the whole 38px cell pad, the
    control stays small and sharp — focus is the 2px teal ring, not a shadow */
 .table__check-cell { padding: 0; }

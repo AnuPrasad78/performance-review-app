@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, vi } from 'vitest'
 import { AdminStoreProvider } from '../../src/state/AdminContext'
@@ -16,11 +16,17 @@ const {
   fetchEmployeeFacetsMock,
   fetchCycleSettingsMock,
   sendSelfEvalRemindersMock,
+  fetchScheduledRemindersMock,
+  scheduleSelfEvalRemindersMock,
+  cancelScheduledReminderMock,
 } = vi.hoisted(() => ({
   fetchReviewBoardMock: vi.fn(),
   fetchEmployeeFacetsMock: vi.fn(),
   fetchCycleSettingsMock: vi.fn(),
   sendSelfEvalRemindersMock: vi.fn(),
+  fetchScheduledRemindersMock: vi.fn(),
+  scheduleSelfEvalRemindersMock: vi.fn(),
+  cancelScheduledReminderMock: vi.fn(),
 }))
 vi.mock('../../src/lib/api', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -28,6 +34,9 @@ vi.mock('../../src/lib/api', async (importOriginal) => ({
   fetchEmployeeFacets: fetchEmployeeFacetsMock,
   fetchCycleSettings: fetchCycleSettingsMock,
   sendSelfEvalReminders: sendSelfEvalRemindersMock,
+  fetchScheduledReminders: fetchScheduledRemindersMock,
+  scheduleSelfEvalReminders: scheduleSelfEvalRemindersMock,
+  cancelScheduledReminder: cancelScheduledReminderMock,
   setApiIdentity: vi.fn(),
 }))
 
@@ -123,9 +132,14 @@ beforeEach(() => {
   fetchEmployeeFacetsMock.mockReset()
   fetchCycleSettingsMock.mockReset()
   sendSelfEvalRemindersMock.mockReset()
+  fetchScheduledRemindersMock.mockReset()
+  scheduleSelfEvalRemindersMock.mockReset()
+  cancelScheduledReminderMock.mockReset()
   fetchReviewBoardMock.mockResolvedValue(boardPage())
   fetchEmployeeFacetsMock.mockResolvedValue({ ok: true, facets: FACETS })
   fetchCycleSettingsMock.mockResolvedValue({ ok: true, settings: SETTINGS })
+  // No scheduled promises by default — the strip stays out of the way.
+  fetchScheduledRemindersMock.mockResolvedValue({ ok: true, reminders: [] })
 })
 
 describe('NotifyPage', () => {
@@ -139,6 +153,108 @@ describe('NotifyPage', () => {
 
     const truncated = await screen.findByTitle(longName)
     expect(truncated).toHaveTextContent('Padigapati Venka...')
+  })
+
+  it('schedules the selection at a picked moment instead of sending now', async () => {
+    const user = userEvent.setup()
+    scheduleSelfEvalRemindersMock.mockResolvedValue({
+      ok: true,
+      reminder: {
+        id: 1,
+        scheduledAt: '2026-12-05T09:00:00.000Z',
+        adminEmail: 'qa.admin1@emids.com',
+        employeeCount: 1,
+        status: 'pending',
+        sentSummary: null,
+      },
+    })
+    render(page())
+    await user.click(await screen.findByRole('checkbox', { name: 'Select Asha Menon' }))
+    await user.click(screen.getByRole('button', { name: 'Send reminders' }))
+    await user.click(
+      within(await screen.findByRole('dialog', { name: 'Send reminders' })).getByRole(
+        'button',
+        { name: 'Schedule reminder' },
+      ),
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Schedule reminder' })
+    const input = within(dialog).getByLabelText('SEND AT')
+    await user.clear(input)
+    await user.type(input, '2026-12-05T09:00')
+    await user.click(within(dialog).getByRole('button', { name: 'Schedule reminder' }))
+
+    await waitFor(() => {
+      expect(scheduleSelfEvalRemindersMock).toHaveBeenCalledWith({
+        employeeIds: ['EMP-V001'],
+        // The local wall-clock instant rides the wire in ISO; the machine's
+        // own zone decides the offset, so only the shape is pinned here.
+        scheduledAt: expect.any(String),
+      })
+    })
+    // The toast says the chosen moment; the machine's zone decides the
+    // clock part, so only the shape is pinned.
+    expect(await screen.findByText(/Reminder scheduled for .+ Dec, .+:30/)).toBeInTheDocument()
+    // The immediate path stayed out of this flow.
+    expect(sendSelfEvalRemindersMock).not.toHaveBeenCalled()
+    expect(await screen.findByText('0 selected')).toBeInTheDocument()
+  })
+
+  it('refuses a schedule in the past without leaving the picking step', async () => {
+    const user = userEvent.setup()
+    render(page())
+    await user.click(await screen.findByRole('checkbox', { name: 'Select Asha Menon' }))
+    await user.click(screen.getByRole('button', { name: 'Send reminders' }))
+    await user.click(
+      within(await screen.findByRole('dialog', { name: 'Send reminders' })).getByRole(
+        'button',
+        { name: 'Schedule reminder' },
+      ),
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Schedule reminder' })
+    const input = within(dialog).getByLabelText('SEND AT')
+    // A datetime-local mask under jsdom refuses typed junk; the change event
+    // is the honest way to put an impossible value on the control.
+    fireEvent.change(input, { target: { value: '2020-01-01T10:00' } })
+    await user.click(within(dialog).getByRole('button', { name: 'Schedule reminder' }))
+
+    expect(await screen.findByText('Pick a moment in the future.')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Schedule reminder' })).toBeInTheDocument()
+  })
+
+  it('lists the scheduled reminders above the table and cancels them', async () => {
+    const user = userEvent.setup()
+    fetchScheduledRemindersMock.mockResolvedValue({
+      ok: true,
+      reminders: [
+        {
+          id: 7,
+          scheduledAt: '2026-12-05T09:00:00.000Z',
+          adminEmail: 'qa.admin1@emids.com',
+          employeeCount: 3,
+          status: 'pending',
+          sentSummary: null,
+        },
+      ],
+    })
+    cancelScheduledReminderMock.mockResolvedValue({
+      ok: true,
+      reminder: {
+        id: 7,
+        scheduledAt: '2026-12-05T09:00:00.000Z',
+        adminEmail: 'qa.admin1@emids.com',
+        employeeCount: 3,
+        status: 'cancelled',
+        sentSummary: null,
+      },
+    })
+    render(page())
+
+    const row = await screen.findByText(/Reminder for 3 employees/)
+    expect(row).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(await screen.findByText('The scheduled reminder was cancelled.')).toBeInTheDocument()
+    expect(fetchScheduledRemindersMock).toHaveBeenCalled()
   })
 
   it('narrows the read between the two bucket tabs and clears on a second click', async () => {
@@ -241,7 +357,7 @@ describe('NotifyPage', () => {
     expect(within(dialog).getByText(/Send a completion reminder to 1 employee/)).toBeInTheDocument()
     expect(dialog.textContent).toContain('15 January 2027')
 
-    await user.click(within(dialog).getByRole('button', { name: 'Send reminders' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Send right away' }))
 
     await waitFor(() => {
       expect(sendSelfEvalRemindersMock).toHaveBeenCalledWith({ employeeIds: ['EMP-V001'] })
@@ -261,7 +377,7 @@ describe('NotifyPage', () => {
     await user.click(await screen.findByRole('checkbox', { name: 'Select Asha Menon' }))
     await user.click(screen.getByRole('button', { name: 'Send reminders' }))
     const dialog = await screen.findByRole('dialog', { name: 'Send reminders' })
-    await user.click(within(dialog).getByRole('button', { name: 'Send reminders' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Send right away' }))
 
     expect(
       await screen.findByText('1 recipient could not be emailed — the transport failed, the recipients stay selected.'),
@@ -279,7 +395,7 @@ describe('NotifyPage', () => {
     await user.click(await screen.findByRole('checkbox', { name: 'Select Asha Menon' }))
     await user.click(screen.getByRole('button', { name: 'Send reminders' }))
     const dialog = await screen.findByRole('dialog', { name: 'Send reminders' })
-    await user.click(within(dialog).getByRole('button', { name: 'Send reminders' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Send right away' }))
 
     expect(await screen.findByText('Select at least one employee.')).toBeInTheDocument()
   })
