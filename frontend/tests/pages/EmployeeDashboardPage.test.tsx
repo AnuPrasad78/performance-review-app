@@ -81,7 +81,11 @@ function openWire(overrides: Record<string, unknown> = {}): Record<string, unkno
     managerComments: EMPTY_RESPONSES,
     overallRating: 4,
     overallSummary: 'Strong year.',
-    forwardCommitments: [{ commitment: 'Own the intake rewrite', support: 'Lead mentoring' }],
+    forwardCommitments: [
+      { commitment: 'Own the intake rewrite', support: 'Lead mentoring' },
+      { commitment: 'N/A (Not Applicable)', support: '' },
+      { commitment: '', support: 'N/A (Not Applicable)' },
+    ],
     commitmentsEditable: true,
     lastSavedAt: '2026-11-24T16:05:00Z',
     ...overrides,
@@ -223,7 +227,7 @@ describe('EmployeeDashboardPage — draft state over the API', () => {
 
     // Every save speaks: the word carries the server's save time.
     expect(calls.some((call) => call.method === 'PATCH')).toBe(true)
-    expect(screen.getByText(/Draft saved at /)).toBeInTheDocument()
+    expect(screen.getByText(/Last saved at /)).toBeInTheDocument()
   })
 
   it('memorizes a draft through the manual Save-draft PATCH', async () => {
@@ -237,7 +241,7 @@ describe('EmployeeDashboardPage — draft state over the API', () => {
     const patched = calls.find((call) => call.method === 'PATCH')
     expect(patched?.url).toContain('/api/evaluations/me')
     // The manual save uses the same save seam and the same word.
-    expect(screen.getByText(/Draft saved at /)).toBeInTheDocument()
+    expect(screen.getByText(/Last saved at /)).toBeInTheDocument()
   })
 
   it('keeps the rest of the draft when a different question is edited', async () => {
@@ -378,7 +382,7 @@ describe('EmployeeDashboardPage — forward gating', () => {
 })
 
 describe('EmployeeDashboardPage — submit gate', () => {
-  it('keeps the commitments step optional: Next stays enabled without any commitment', async () => {
+  it('keeps the commitments step free to leave but submission answers to the mandatory row check', async () => {
     const user = userEvent.setup()
     vi.stubGlobal(
       'fetch',
@@ -394,8 +398,8 @@ describe('EmployeeDashboardPage — submit gate', () => {
     // The 'Q1'-style item headings are gone; the commitment textareas carry
     // the accessible name instead.
     expect(await screen.findByLabelText('Commitment 1')).toBeInTheDocument()
-    // Optional content: the step never blocks navigation, and submission
-    // accepts a form with no commitments at all (backend contract).
+    // Navigation is never blocked by content; the three mandatory rows gate
+    // submits and previews instead, with N/A as the admitted no-report.
     expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled()
   })
 

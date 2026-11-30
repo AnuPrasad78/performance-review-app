@@ -26,7 +26,7 @@ export interface SelfEvaluationRecord {
   deadlinePassed: boolean
   /** Server-owned lock flag: open reviews and post-submit-before-manager-end. */
   commitmentsEditable: boolean
-  /** Server-owned last-save stamp for the "Draft saved at" display. */
+  /** Server-owned last-save stamp for the "Last saved at" display. */
   lastSavedAt: string | null
 }
 

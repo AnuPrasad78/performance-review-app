@@ -114,14 +114,11 @@ export function EmployeeDashboardPage() {
     },
     perform: saveSelfEvaluation,
     onSaved: (result) => {
-      const wasOpen = recordRef.current?.submittedAt === null
       const stamp = result.data.lastSavedAt === null ? null : formatInstant(result.data.lastSavedAt)
       setRecord((current) =>
         current === null ? current : mergeRecordFromApi(current, result.data),
       )
-      setNotice(
-        wasOpen ? `Draft saved at ${stamp ?? '—'}` : `Commitments saved at ${stamp ?? '—'}`,
-      )
+      setNotice(`Last saved at ${stamp ?? '—'}`)
     },
     onError: (detail) => setNotice(`Save failed — ${detail}`),
   })
@@ -148,7 +145,7 @@ export function EmployeeDashboardPage() {
         // Returning is when the last-draft stamp matters: a fresh login
         // carries no client-side save history, so the server's is displayed.
         if (initial.submittedAt === null && initial.lastSavedAt !== null) {
-          setNotice(`Draft saved at ${formatInstant(initial.lastSavedAt)}`)
+          setNotice(`Last saved at ${formatInstant(initial.lastSavedAt)}`)
         }
       } else if (result.code === 'not_eligible') {
         // The cycle's joining-date cutoff: the welcome the recent joiner
@@ -334,6 +331,8 @@ export function EmployeeDashboardPage() {
       outcome.fieldErrors.overallSummary !== null
     ) {
       setSectionIndex(1)
+    } else if (outcome.fieldErrors.commitments !== null) {
+      setSectionIndex(2)
     }
   }
 
@@ -398,24 +397,30 @@ export function EmployeeDashboardPage() {
       .finally(() => setSubmitting(false))
   }
 
-  /** A section counts as done only when every field in it is filled, and the
-      counter tops out at 3 — the employee's three fillable sections. Two
-      events complete the climb even earlier than the field checks: the submit
-      from the sign-off step, and a draft auto save that lands while the user
-      stands on the sign-off step. The manager phase lives in the Sign-off
-      row, never inside this count. */
+  /** The counter tops out at 4 — the questions, the overall rating, the
+      commitments section, and the commitments' three mandatory rows as the
+      fourth rung: an untouched commitments step still occupies its rung next
+      to two finished sections (that is the 3/4 the reviewer sees), a
+      half-filled row never moves the counter, and only three complete rows
+      light the fourth — the same bar the preview gate holds. Nothing else
+      moves this number: standing on the sign-off step or autosaving there
+      never completes a section by itself. The one exception is the server's
+      own submitted truth — after sign-off the form is complete by
+      definition. The Sign-off row itself stays its own line. */
   const questionsDone = draft.questions.every((q) => q.employeeResponse.trim() !== '')
   const overallDone = draft.overallRating !== null && draft.overallSummary.trim() !== ''
+  const baselineRows = draft.commitments.slice(0, 3)
   const commitmentDone =
-    draft.commitments[0]?.commitment.trim() !== '' && draft.commitments[0]?.support.trim() !== ''
+    baselineRows.length >= 3 &&
+    baselineRows.every((row) => row.commitment.trim() !== '' || row.support.trim() !== '')
+  const sectionsTotal = 4
   const signed = record.employeeSignedAt !== null
-  const landedOnSignOffSave = sectionIndex === STEPS.length - 1 && record.lastSavedAt !== null
   const sectionsDone =
-    record.submittedAt !== null || landedOnSignOffSave
-      ? 3
-      : (questionsDone ? 1 : 0) + (overallDone ? 1 : 0) + (commitmentDone ? 1 : 0)
+    record.submittedAt !== null
+      ? sectionsTotal
+      : (questionsDone ? 1 : 0) + (overallDone ? 1 : 0) + (commitmentDone ? 2 : 1)
   const sectionProgress: readonly HeroSectionProgress[] = [
-    { label: 'Sections', value: `${Math.min(sectionsDone, 3)}/3` },
+    { label: 'Sections', value: `${Math.min(sectionsDone, sectionsTotal)}/4` },
     { label: 'Sign-off', value: signed ? 'Completed' : 'Pending' },
   ]
 
@@ -520,6 +525,7 @@ export function EmployeeDashboardPage() {
               <ForwardCommitmentsPanel
                 commitments={draft.commitments}
                 readOnly={!record.commitmentsEditable}
+                error={validation?.fieldErrors.commitments ?? null}
                 onCommitmentChange={(id, field, value) =>
                   updateDraft((current) => updateCommitment(current, id, field, value))
                 }

@@ -30,9 +30,17 @@ export function ForwardCommitmentsPanel({
   return (
     <Card>
       <div className="commitments">
+        <p className="commitments__hint">
+          If you have no prior commitments to report, please enter N/A (Not Applicable) in the
+          relevant field.
+        </p>
         <div className="commitments__row commitments__header">
-          <span className="field__label">Commitment</span>
-          <span className="field__label">Agreed support / conditions</span>
+          <span className="field__label">
+            Commitment<span className="req"> *</span>
+          </span>
+          <span className="field__label">
+            Agreed support / conditions<span className="req"> *</span>
+          </span>
         </div>
         {commitments.map((commitment, index) => (
           <div key={commitment.id} className="commitments__item">
@@ -59,11 +67,6 @@ export function ForwardCommitmentsPanel({
                     onCommitmentChange?.(commitment.id, 'commitment', event.target.value)
                   }
                 />
-                {index === 0 && error ? (
-                  <p className="field__error" role="alert">
-                    {error}
-                  </p>
-                ) : null}
               </div>
               <Textarea
                 id={`commitment-support-${commitment.id}`}
@@ -77,6 +80,12 @@ export function ForwardCommitmentsPanel({
             </div>
           </div>
         ))}
+        {/* The sheet stays one unbroken grid; the verdict sits under its last row. */}
+        {error ? (
+          <p className="field__error" role="alert">
+            {error}
+          </p>
+        ) : null}
         {!readOnly ? (
           <button
             type="button"

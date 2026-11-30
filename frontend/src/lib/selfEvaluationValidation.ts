@@ -1,9 +1,8 @@
 import type { SelfEvaluationDraft, SelfEvaluationValidation } from './types'
 
-/** Single source of truth for self-evaluation submission rules. When backend validation
-    arrives, it must cross-reference this module and be authoritative at the boundary.
-    Forward commitments are deliberately absent: they are optional content — the
-    backend caps them at 3 and never requires one (service _submission_missing_parts). */
+/** Single source of truth for self-evaluation submission rules. The backend's
+    service check (_submission_missing_parts) is authoritative at the
+    boundary and mirrors the verdicts made here. */
 export function validateSelfEvaluation(draft: SelfEvaluationDraft): SelfEvaluationValidation {
   const questionErrors: SelfEvaluationValidation['fieldErrors']['questionErrors'] = {}
   let hasQuestionErrors = false
@@ -19,9 +18,17 @@ export function validateSelfEvaluation(draft: SelfEvaluationDraft): SelfEvaluati
     draft.overallRating === null ? 'Mandatory field — choose your overall self-rating.' : null
   const overallSummary =
     draft.overallSummary.trim() === '' ? 'Mandatory field — write your overall summary comment.' : null
+  // The form's three permanent rows are mandatory; N/A counts, a blank row
+  // does not (the same verdict the backend's submission check renders).
+  const commitments =
+    draft.commitments.slice(0, 3).some(
+      (commitment) => commitment.commitment.trim() === '' && commitment.support.trim() === '',
+    )
+      ? 'Fill the three commitment rows — enter N/A (Not Applicable) if there is nothing to report.'
+      : null
 
   return {
-    fieldErrors: { questionErrors, overallRating, overallSummary },
-    isValid: !hasQuestionErrors && overallRating === null && overallSummary === null,
+    fieldErrors: { questionErrors, overallRating, overallSummary, commitments },
+    isValid: !hasQuestionErrors && overallRating === null && overallSummary === null && commitments === null,
   }
 }

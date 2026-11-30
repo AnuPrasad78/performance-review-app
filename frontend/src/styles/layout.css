@@ -82,15 +82,6 @@
 @keyframes popover-pop { from { opacity: 0; transform: translateY(-6px); } }
 .session-popover__identity { display: flex; gap: 13px; align-items: center; margin-bottom: 16px; }
 .session-popover__name { font-size: 14px; font-weight: 700; color: var(--black); line-height: 1.25; }
-.session-popover__role {
-  font-family: var(--mono);
-  font-size: 8.5px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--teal-deep);
-  margin-top: 3px;
-}
 .session-popover__email { font-size: 12px; margin-top: 3px; display: block; }
 .session-popover__grid {
   display: grid;
