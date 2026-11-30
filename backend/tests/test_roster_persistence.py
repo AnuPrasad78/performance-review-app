@@ -1,18 +1,21 @@
 """Persistence round-trip against the real database.
 
-Runs only when PR_DATABASE_URL is resolvable (the developer .env or CI);
-each test writes rows with a dedicated test-prefix employee_id and removes
-them again, so the shared table is left untouched regardless of outcome.
+Runs only when the developer's local `.env` carries PR_DATABASE_URL — its
+own live database, read strictly from the file so CI (no .env, a throwaway
+container whose schema the pytest step may not have built yet) skips these
+instead of crashing on the first table touch. Each test writes rows with a
+dedicated test-prefix employee_id and removes them again, so the shared
+table is left untouched regardless of outcome.
 """
 
 import uuid
 from collections.abc import AsyncIterator
 
 import pytest
+from dotenv import dotenv_values
 from sqlalchemy import delete, event, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.core.config import Settings
 from app.models.employee import Employee
 from app.models.evaluation import Evaluation
 from app.models.review_cycle import ReviewCycle
@@ -32,10 +35,8 @@ _TEST_PREFIX = "PRTEST-"
 
 
 def _configured_database_url() -> str | None:
-    try:
-        return Settings().database_url
-    except Exception:  # noqa: BLE001 — settings validation failure means no DB
-        return None
+    values = dotenv_values(".env")
+    return (values.get("PR_DATABASE_URL") or None) if values else None
 
 
 requires_database = pytest.mark.skipif(
@@ -55,8 +56,9 @@ async def statements() -> StatementLog:
 
 @pytest.fixture()
 async def repository(statements: StatementLog) -> AsyncIterator[EmployeeRepository]:
-    settings = Settings()
-    engine = create_async_engine(settings.database_url)
+    configured = _configured_database_url()
+    assert configured is not None
+    engine = create_async_engine(configured)
 
     def record(_conn: object, _cursor: object, statement: str, *_rest: object) -> None:
         statements.append(statement)

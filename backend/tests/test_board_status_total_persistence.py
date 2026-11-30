@@ -24,10 +24,10 @@ import uuid
 from collections.abc import AsyncIterator
 
 import pytest
+from dotenv import dotenv_values
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.core.config import Settings
 from app.models.employee import Employee
 from app.models.evaluation import Evaluation
 from app.models.review_cycle import ReviewCycle
@@ -46,10 +46,13 @@ _TEST_YEAR = 2226
 
 
 def _configured_database_url() -> str | None:
-    try:
-        return Settings().database_url
-    except Exception:  # noqa: BLE001 — settings validation failure means no DB
-        return None
+    # The probe is the developer's own live database, by design. Reading only
+    # the local `.env` file (never the process env) keeps it that way: CI has
+    # no .env, and its exported PR_DATABASE_URL points at a throwaway container
+    # whose schema the pytest step may not have built yet — running there
+    # would crash on the first table touch, so these tests skip.
+    values = dotenv_values(".env")
+    return (values.get("PR_DATABASE_URL") or None) if values else None
 
 
 requires_database = pytest.mark.skipif(
