@@ -13,8 +13,8 @@ from app.core.auth import role_for_email
 from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.models.employee import Employee
-from app.repositories.evaluation_repository import get_evaluation_repository
 from app.repositories.employee_repository import get_employee_repository
+from app.repositories.evaluation_repository import get_evaluation_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
 from app.schemas.employee import ROSTER_ATTRIBUTES
 

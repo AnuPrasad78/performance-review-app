@@ -37,7 +37,7 @@ export function isIsoInstant(value: string): boolean {
 }
 
 /** An ISO instant to "26-Nov-2026, 10:42 AM" in local time — the single
-    formatter for the "Draft saved at / Auto saved at" copy. Falls back to
+    formatter for the "Last saved at / Auto saved at" copy. Falls back to
     the raw input when not parseable, like formatIsoDate does. */
 export function formatInstant(iso: string): string {
   const parsed = new Date(iso)

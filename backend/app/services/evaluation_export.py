@@ -14,8 +14,8 @@ Router docs for the three endpoints live with the router.
 
 from app.core.errors import AppError
 from app.models.review_cycle import ReviewCycle
-from app.repositories.evaluation_repository import EvaluationRepository
 from app.repositories.employee_repository import EmployeeRepository
+from app.repositories.evaluation_repository import EvaluationRepository
 from app.repositories.review_cycle_repository import ReviewCycleRepository
 from app.schemas.self_evaluation import (
     CompletedReviewCount,

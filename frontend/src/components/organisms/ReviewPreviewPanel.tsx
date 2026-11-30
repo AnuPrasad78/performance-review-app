@@ -21,11 +21,13 @@ export function ReviewPreviewPanel({ draft, signedAt }: ReviewPreviewPanelProps)
       <Card caption="Employee details" captionAccent>
         <dl className="preview__grid">
           {[
-            ['Name', draft.employee.name],
             ['Employee ID', draft.employee.employeeId],
+            ['Name', draft.employee.name],
             ['Designation', draft.employee.designation],
             ['Location', draft.employee.location],
-            ['Org / Current account / Project', `${draft.employee.org} / ${draft.employee.currentAccount} / ${draft.employee.project}`],
+            ['Org', draft.employee.org],
+            ['Current account', draft.employee.currentAccount],
+            ['Project', draft.employee.project],
             ['Reporting manager', draft.employee.reportingManager],
             ['Delivery Head', draft.employee.deliveryHead],
             ['Business Partner', draft.employee.businessPartner],

@@ -47,7 +47,6 @@ export function SessionMenu({ profile: profileProp }: SessionMenuProps) {
     profile === null
       ? []
       : [
-          { key: 'name', label: 'Name', value: profile.name },
           { key: 'id', label: 'Employee ID', value: profile.employeeId },
           { key: 'role', label: 'Designation', value: profile.designation },
           { key: 'org', label: 'Org', value: profile.org },
@@ -77,7 +76,7 @@ export function SessionMenu({ profile: profileProp }: SessionMenuProps) {
           <Icon name="user" size={22} />
         </span>
         <span className="session-chip__text">
-          <span className="session-chip__name">{session.name}</span>
+          <span className="session-chip__name">{initialsOf(session.name)}</span>
           <span className="session-chip__id mono">{employeeId}</span>
         </span>
         <Icon name="chevron-down" size={14} />
@@ -90,7 +89,6 @@ export function SessionMenu({ profile: profileProp }: SessionMenuProps) {
             </span>
             <div>
               <div className="session-popover__name">{session.name}</div>
-              <div className="session-popover__role">{ROLE_LABELS[session.role]}</div>
               <div className="session-popover__email muted">{session.email}</div>
             </div>
           </div>

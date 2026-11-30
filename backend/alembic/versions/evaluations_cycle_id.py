@@ -11,6 +11,7 @@ its swap to (employee_id, cycle_id) is a later, separately reviewed migration.
 """
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "pr_0002_a2_evaluations_cycle_id"

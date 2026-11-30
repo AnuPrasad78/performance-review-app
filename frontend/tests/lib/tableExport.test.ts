@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseCsv } from '../../src/lib/csvParse'
 import { exportFileName } from '../../src/lib/exportFileName'
 import { appliedFilters, filterSummary } from '../../src/lib/exportFilters'
-import { saveTableExport } from '../../src/lib/tableExport'
+import { saveTableExport, type TableExportSpec } from '../../src/lib/tableExport'
 import { columnLetters, xlsxBlob, XLSX_MIME } from '../../src/lib/xlsxBuild'
 
 const { saveCsvBlobMock } = vi.hoisted(() => ({ saveCsvBlobMock: vi.fn() }))
@@ -71,8 +71,8 @@ describe('exportFileName', () => {
       exportFileName(
         'review-status',
         [
-          { label: 'Evaluation status', value: 'Self-evaluation not started' },
-          { label: 'Business unit', value: 'Payer Digital' },
+          { key: 'status', label: 'Evaluation status', value: 'Self-evaluation not started' },
+          { key: 'businessUnit', label: 'Business unit', value: 'Payer Digital' },
         ],
         'xlsx',
         ON,
@@ -89,7 +89,7 @@ describe('exportFileName', () => {
   it('strips unsafe characters and keeps long filter runs bounded', () => {
     const name = exportFileName(
       'review-status',
-      Array.from({ length: 20 }, (_, index) => ({ label: 'Search', value: `Ré/sumé "${index}" <x>` })),
+      Array.from({ length: 20 }, (_, index) => ({ key: 'search', label: 'Search', value: `Ré/sumé "${index}" <x>` })),
       'pdf',
       ON,
     )
@@ -110,10 +110,10 @@ describe('appliedFilters', () => {
       project: 'Cigna One',
     })
     expect(filters).toEqual([
-      { label: 'Evaluation status', value: 'Self-evaluation not started' },
-      { label: 'Search', value: 'ash' },
-      { label: 'Business unit', value: 'Payer Digital' },
-      { label: 'Project', value: 'Cigna One' },
+      { key: 'status', label: 'Evaluation status', value: 'Self-evaluation not started' },
+      { key: 'search', label: 'Search', value: 'ash' },
+      { key: 'businessUnit', label: 'Business unit', value: 'Payer Digital' },
+      { key: 'project', label: 'Project', value: 'Cigna One' },
     ])
     expect(filterSummary(filters)).toBe(
       'Filters: Evaluation status: Self-evaluation not started · Search: ash · Business unit: Payer Digital · Project: Cigna One',
@@ -128,7 +128,7 @@ describe('appliedFilters', () => {
 
 describe('saveTableExport', () => {
   const csv = new Blob(['Employee Name,Email\r\nAsha Menon,asha_menon@emids.com\r\n'], { type: 'application/csv' })
-  const spec = { base: 'review-status', title: 'Review status', filters: [{ label: 'Org', value: 'Quality' }] }
+  const spec: TableExportSpec = { base: 'review-status', title: 'Review status', filters: [{ key: 'org', label: 'Org', value: 'Quality' }] }
 
   it('saves the server CSV untouched under the filter-named file', async () => {
     await saveTableExport(csv, 'csv', spec, ON)

@@ -8,6 +8,7 @@ restriction, so existing cycles keep working until the admin sets one.
 """
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "pr_0009_a7_joining_eligibility"

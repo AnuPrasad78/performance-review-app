@@ -16,13 +16,12 @@ the unit of work closes.
 """
 
 from app.core.errors import AppError
-from app.repositories.evaluation_repository import EvaluationRepository
 from app.repositories.employee_repository import EmployeeRepository
+from app.repositories.evaluation_repository import EvaluationRepository
 from app.schemas.employee import (
     RosterApplyPayload,
     RosterApplyReport,
     RosterConflictEmails,
-    RosterEmployeeOut,
 )
 from app.services.roster_mapping import to_employee
 

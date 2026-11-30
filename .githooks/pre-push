@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Push gate — the minutes-costing checks that decide whether a pushed
+# branch is deploy-honest:
+#   backend  full pytest (real-DB persistence tests self-skip where the
+#            machine has no configured database)
+#   frontend vitest, then the production build (tsc + vite build — the
+#            exact artifact the deploy pipeline ships)
+set -uo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/_common.sh"
+STATUS=0
+
+note "backend: pytest"
+PY="$(find_python 2>/dev/null || true)"
+if [ -n "$PY" ]; then
+  # Run from backend/ — its pyproject.toml owns pytest config
+  # (asyncio auto mode, marker registration). From the repo root the
+  # config is missed and the async tests spuriously fail.
+  (cd "$PY_ROOT/backend" && "$PY" -m pytest -q) || STATUS=1
+else
+  warn "no python3 available — skipping backend tests"
+fi
+
+note "frontend: vitest"
+if [ -d "$PY_ROOT/frontend/node_modules" ]; then
+  (cd "$PY_ROOT/frontend" && npm test) || STATUS=1
+
+  note "frontend: production build"
+  (cd "$PY_ROOT/frontend" && npm run build) || STATUS=1
+else
+  warn "frontend deps not installed — skipping tests and build"
+  warn "  install with: (cd frontend && npm install)"
+fi
+
+if [ "$STATUS" -ne 0 ]; then
+  warn "push gate failed — fix the checks above, or bypass ONCE with"
+  warn "  git push --no-verify  (and only when you know why)"
+fi
+
+exit "$STATUS"

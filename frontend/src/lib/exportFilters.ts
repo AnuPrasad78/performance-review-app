@@ -7,6 +7,8 @@ import type { RosterQuery } from './types'
     the order or the slice, never which employees are in the file. */
 
 export interface AppliedFilter {
+  /** The query key the word rides under, so a UI chip can remove it. */
+  key: keyof RosterQuery
   label: string
   value: string
 }
@@ -39,7 +41,7 @@ export function appliedFilters(query: RosterQuery): AppliedFilter[] {
     const value = raw.trim()
     // "all" is the status filter's no-op word, not a narrowing.
     if (value === '' || (key === 'status' && value === 'all')) return []
-    return [{ label, value: displayValue(key, value) }]
+    return [{ key, label, value: displayValue(key, value) }]
   })
 }
 

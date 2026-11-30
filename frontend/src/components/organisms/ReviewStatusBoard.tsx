@@ -19,6 +19,7 @@ import {
   type EmployeeReviewStatus,
 } from '../../lib/reviewStatusStore'
 import { formatIsoDate } from '../../lib/dates'
+import { ellipsis } from '../../lib/ellipsis'
 import type { ReviewStatus } from '../../lib/types'
 
 /** Lifecycle-order color ladder on white — each stage one shade deeper than
@@ -147,7 +148,7 @@ export function ReviewStatusBoard({
       sticky: true,
       cell: (entry) => {
         const name = entry.employee.name
-        return <span title={name}>{name.length <= 16 ? name : `${name.slice(0, 16)}...`}</span>
+        return <span title={name}>{ellipsis(name, 16)}</span>
       },
     },
     { key: 'email', header: 'Email', cell: (entry) => entry.employee.email, },

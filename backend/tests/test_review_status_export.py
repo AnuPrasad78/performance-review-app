@@ -48,7 +48,7 @@ def _board() -> object:
             "IN_MANAGER_REVIEW",
             employee_id="EMP-V003",
             employee_signed_at=datetime.datetime(
-                2027, 1, 10, 14, 30, tzinfo=datetime.timezone.utc
+                2027, 1, 10, 14, 30, tzinfo=datetime.UTC
             ),
         ),
     ]

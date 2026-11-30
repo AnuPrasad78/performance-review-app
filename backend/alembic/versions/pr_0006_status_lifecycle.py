@@ -40,6 +40,7 @@ either letter.)
 """
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "pr_0006_status_lifecycle"

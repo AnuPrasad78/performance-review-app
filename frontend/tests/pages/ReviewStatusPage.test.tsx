@@ -578,7 +578,7 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     })
   })
 
-  it('Clear all empties the page filters but keeps the status funnel', async () => {
+  it('Clear all empties the page filters and the status funnel', async () => {
     render(page())
     const user = userEvent.setup()
     await screen.findByRole('table')
@@ -600,8 +600,37 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
 
     await user.click(screen.getByRole('button', { name: 'Clear all' }))
     await waitFor(() => {
-      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'manager_evaluation_in_progress' })
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'all' })
     })
+  })
+
+  it('applied filters appear as chips above the table; the X drops exactly one', async () => {
+    render(page())
+    const user = userEvent.setup()
+    await screen.findByRole('table')
+
+    await chooseTableBusinessUnit(user)
+    const bar = screen.getByRole('list', { name: 'Applied filters' })
+    expect(within(bar).getByText('Business unit')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Remove Business unit filter' }))
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'all' })
+    })
+    expect(screen.queryByRole('list', { name: 'Applied filters' })).not.toBeInTheDocument()
+  })
+
+  it('the table-top Clear all resets the filters like the popover button', async () => {
+    render(page())
+    const user = userEvent.setup()
+    await screen.findByRole('table')
+
+    await chooseTableBusinessUnit(user)
+    await user.click(screen.getByRole('button', { name: 'Clear all filters' }))
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'all' })
+    })
+    expect(screen.queryByRole('list', { name: 'Applied filters' })).not.toBeInTheDocument()
   })
 
   it('the bulk download button tells hover what it does', async () => {

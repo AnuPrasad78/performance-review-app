@@ -26,13 +26,13 @@ ORDER_RULES: tuple[str, ...] = (
 
 
 def _validate_order(settings: CycleSettingsPut) -> None:
-    deadline_day = settings.submission_deadline.astimezone(datetime.timezone.utc).date()
+    deadline_day = settings.submission_deadline.astimezone(datetime.UTC).date()
     ordered: list[tuple[datetime.date, datetime.date]] = [
         (deadline_day, settings.manager_review_start),
         (settings.manager_review_start, settings.manager_review_end),
         (settings.manager_review_end, settings.hr_approval_release_by),
     ]
-    for (earlier, later), message in zip(ordered, ORDER_RULES):
+    for (earlier, later), message in zip(ordered, ORDER_RULES, strict=True):
         if earlier > later:
             raise AppError(message, code="date_order_error", status_code=400)
 

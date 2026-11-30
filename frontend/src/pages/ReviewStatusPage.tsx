@@ -16,6 +16,7 @@ import {
   fetchReviewStatusCsvExport,
 } from '../lib/api'
 import { appliedFilters } from '../lib/exportFilters'
+import { FilterChipsBar } from '../components/molecules/FilterChipsBar'
 import { saveTableExport, type ExportFormat } from '../lib/tableExport'
 import { rosterTotal } from '../lib/reviewStatusStore'
 import { saveReviewPdf } from '../lib/reviewDownloads'
@@ -213,11 +214,12 @@ export function ReviewStatusPage() {
     updateTableQuery({ [key]: value || undefined } as Omit<Partial<TableQuery>, 'page'>)
   }
 
-  /** Clear empties the toolbar's own words — search and dropdowns — and
-      leaves the table's status funnel and sort where the admin put them. */
+  /** Clear empties every filter word — search, dropdowns, and the
+      table's status funnel (back to All) — so the button lives up to its
+      name wholesale; sort stays where the admin put it. */
   function clearPageFilters(): void {
     setTableQuery((current) => ({
-      status: current.status,
+      status: 'all',
       sortBy: current.sortBy,
       sortOrder: current.sortOrder,
       page: 1,
@@ -242,6 +244,17 @@ export function ReviewStatusPage() {
     label: spec.label,
     options: withAny('Any', facets !== null ? facets[spec.facet] : null),
     value: tableQuery[spec.key] ?? '',
+  }))
+
+  /** The table-top chips: every word the composed table query carries, the
+      same vocabulary the export's file name is built from. The X drops
+      exactly its word; the bar's Clear all is this page's own reset that
+      leaves sort standing. */
+  const filterChips = appliedFilters(tableQuery).map(({ key, label, value }) => ({
+    key,
+    label,
+    value,
+    onRemove: () => updateTableQuery({ [key]: undefined } as Omit<Partial<TableQuery>, 'page'>),
   }))
 
   return (
@@ -301,6 +314,8 @@ export function ReviewStatusPage() {
           </div>
         </Card>
       ) : (
+        <>
+        <FilterChipsBar chips={filterChips} onClearAll={clearPageFilters} />
         <ReviewStatusBoard
           pieCounts={pieBoard.statusCounts}
           pieBusy={pieBusy}
@@ -331,6 +346,7 @@ export function ReviewStatusPage() {
           }
           review={reviewActions}
         />
+        </>
       )}
     </AdminTemplate>
   )

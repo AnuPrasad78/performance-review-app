@@ -59,7 +59,7 @@ def _token_request_body(settings: Settings) -> dict[str, str]:
 
 async def _acquire_token(settings: Settings) -> str:
     if _holder.token and _holder.expires_at > (
-        datetime.datetime.now(datetime.timezone.utc).timestamp()
+        datetime.datetime.now(datetime.UTC).timestamp()
         + _TOKEN_REUSE_MARGIN
     ):
         return _holder.token
@@ -100,7 +100,7 @@ def _fetch_token_sync(settings: Settings) -> str:
     expires_in = document.get("expires_in")
     _holder.token = token
     _holder.expires_at = datetime.datetime.now(
-        datetime.timezone.utc
+        datetime.UTC
     ).timestamp() + float(expires_in if isinstance(expires_in, (int, float)) else 3600)
     return token
 
@@ -144,9 +144,9 @@ def _send_sync(
 
 def _format_slot(slot: datetime.datetime | None) -> str:
     if slot is None:
-        slot = datetime.datetime.now(datetime.timezone.utc)
+        slot = datetime.datetime.now(datetime.UTC)
     if slot.tzinfo is None:
-        slot = slot.replace(tzinfo=datetime.timezone.utc)
+        slot = slot.replace(tzinfo=datetime.UTC)
     return slot.strftime("%d %B %Y at %H:%M UTC")
 
 
@@ -253,7 +253,7 @@ async def send_submission_receipt(
             employee.email,
             employee.employee_id,
         )
-    except Exception:
+    except Exception:  # noqa: BLE001 — deliberate, see the reason below.
         # The inner handlers already logged the transport details; this catch
         # exists so nothing the mail layer can raise reaches the submit.
         logger.warning("Submission-receipt mail did not go out.")

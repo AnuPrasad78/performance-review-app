@@ -31,8 +31,9 @@ below A1 is a point-in-time restore, never a downgrade (docs/deployment.md).
 """
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision = "pr_0000_a0_baseline"
 down_revision = None
