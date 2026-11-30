@@ -423,6 +423,10 @@ a { color: var(--teal-deep); }
 .table tbody tr.table__row--active { background: var(--teal-light); }
 .table--center th,
 .table--center td { text-align: center; }
+/* the sort button is inline-flex and does not inherit text-align centering
+   like text does: stretch it across the th so the header lands over its
+   centered cells instead of hugging the column's left edge */
+.table--center .table__sort { width: 100%; justify-content: center; }
 .table__empty { text-align: center; padding: 32px; color: var(--ink-3); }
 @media (max-width: 600px) {
   .table .col-desktop { display: none; }

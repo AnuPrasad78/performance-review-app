@@ -344,7 +344,11 @@ export function NotifyPage() {
           ) : (
             <>
               <DataTable<ReviewStatusWire>
-                centered
+                /* The Submitted view is a finished ledger — a left-ledged
+                   read (Name at the edge, left-aligned columns throughout)
+                   beats the roster's centered rhythm where no checkboxes
+                   break it up. */
+                centered={activeTab !== 'submitted'}
                 mobileScrollHint
                 columns={columns}
                 rows={board.reviews}
