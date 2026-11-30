@@ -21,7 +21,7 @@ export function ReviewPreviewPanel({ draft, signedAt }: ReviewPreviewPanelProps)
       <Card caption="Employee details" captionAccent>
         <dl className="preview__grid">
           {[
-            ['Employee', draft.employee.name],
+            ['Name', draft.employee.name],
             ['Employee ID', draft.employee.employeeId],
             ['Designation', draft.employee.designation],
             ['Location', draft.employee.location],
@@ -29,7 +29,7 @@ export function ReviewPreviewPanel({ draft, signedAt }: ReviewPreviewPanelProps)
             ['Reporting manager', draft.employee.reportingManager],
             ['Delivery Head', draft.employee.deliveryHead],
             ['Business Partner', draft.employee.businessPartner],
-            ['Performance period', '1-Jan-2026 to 31-Dec-2026'],
+            ['Performance review period', '1-Jan-2026 to 31-Dec-2026'],
             ['Sign-off date', formatIsoDate(signedAt ?? todayIsoDate())],
           ].map(([label, value]) => (
             <div key={label} className="preview__field">
