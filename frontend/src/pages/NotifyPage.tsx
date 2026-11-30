@@ -3,7 +3,6 @@ import { Card } from '../components/atoms/Card'
 import { Button } from '../components/atoms/Button'
 import { Pager } from '../components/molecules/Pager'
 import { Modal } from '../components/molecules/Modal'
-import { ProgressMeter } from '../components/molecules/ProgressMeter'
 import { ReviewStatusPill } from '../components/molecules/ReviewStatusPill'
 import { TableSkeleton } from '../components/molecules/TableSkeleton'
 import { DataTable, type DataTableColumn } from '../components/molecules/DataTable'
@@ -244,12 +243,7 @@ export function NotifyPage() {
       header: 'Self-evaluation',
       cell: (row) =>
         typeof row.progressPercent === 'number' ? (
-          <ProgressMeter
-            label="Self-evaluation"
-            showLabel={false}
-            percent={row.progressPercent}
-            valueLabel={`${row.progressPercent}%`}
-          />
+          `${row.progressPercent}%`
         ) : (
           <ReviewStatusPill status={row.status} />
         ),

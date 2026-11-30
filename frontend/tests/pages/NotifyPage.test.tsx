@@ -170,13 +170,11 @@ describe('NotifyPage', () => {
     })
   })
 
-  it('renders the board rows with each employee progress meter', async () => {
+  it('renders the board rows with each employee progress percent', async () => {
     render(page())
 
     expect(await screen.findByText('Asha Menon')).toBeInTheDocument()
     expect(screen.getByText('Bilal Khan')).toBeInTheDocument()
-    const meter = screen.getByRole('meter', { name: 'Self-evaluation' })
-    expect(meter).toHaveAttribute('aria-valuenow', '33')
     expect(screen.getByText('33%')).toBeInTheDocument()
     // Bilal's submitted row speaks through the pill, not a meter.
     expect(
