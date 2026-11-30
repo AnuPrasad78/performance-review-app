@@ -24,6 +24,7 @@ from app.routers.auth import router as auth_router
 from app.routers.cycle_settings import router as cycle_settings_router
 from app.routers.employees import router as employees_router
 from app.routers.health import router as health_router
+from app.routers.notifications import router as notifications_router
 from app.routers.self_evaluations import router as self_evaluations_router
 
 
@@ -58,4 +59,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(cycle_settings_router, prefix="/api")
     app.include_router(employees_router, prefix="/api")
     app.include_router(self_evaluations_router, prefix="/api")
+    app.include_router(notifications_router, prefix="/api")
     return app

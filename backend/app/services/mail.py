@@ -257,3 +257,189 @@ async def send_submission_receipt(
         # The inner handlers already logged the transport details; this catch
         # exists so nothing the mail layer can raise reaches the submit.
         logger.warning("Submission-receipt mail did not go out.")
+
+
+def _deadline_day(moment: datetime.datetime) -> str:
+    """The reminder's deadline, written the way the receipt writes dates."""
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=datetime.timezone.utc)
+    return moment.date().strftime("%d %B %Y")
+
+
+def _progress_statement(progress: int) -> str:
+    """The one self-evaluation status sentence both bodies share."""
+    if progress <= 0:
+        return "Our records show you have <strong>not yet started</strong> your self-evaluation."
+    return (
+        "Our records show your self-evaluation is "
+        f"<strong>{progress}% complete</strong>."
+    )
+
+
+def _progress_statement_text(progress: int) -> str:
+    if progress <= 0:
+        return "Our records show you have NOT YET STARTED your self-evaluation."
+    return f"Our records show your self-evaluation is {progress}% complete."
+
+
+def _days_statement(days_left: int, deadline: str) -> str:
+    """The calendar pressure line: how long is left, never an invented fact."""
+    if days_left < 0:
+        return (
+            f"Note: the deadline of {deadline} has passed. Please complete "
+            "your form, and contact your HR team about re-opening it."
+        )
+    if days_left == 0:
+        return "That is 0 days left — the deadline is today."
+    if days_left == 1:
+        return "That is 1 day left — your last day to complete it."
+    return f"That leaves {days_left} days left to complete it."
+
+
+def _days_statement_text(days_left: int, deadline: str) -> str:
+    # The mirror of _days_statement without markup: the HTML bold pair that
+    # wraps "today"/the count reads as plain words here.
+    if days_left < 0:
+        return (
+            f"Note: the deadline of {deadline} has passed. Please complete "
+            "your form, and contact your HR team about re-opening it."
+        )
+    if days_left == 0:
+        return "That is 0 days left - the deadline is today."
+    return f"That leaves {days_left} days left to complete it."
+
+
+def _next_steps() -> tuple[str, str]:
+    html = (
+        "<ul>"
+        "<li>Sign in to the Performance Review Portal.</li>"
+        "<li>Open your self-evaluation.</li>"
+        "<li>Complete each section, your self rating, and the overall "
+        "comments.</li>"
+        "<li>Review and submit your form.</li>"
+        "</ul>"
+    )
+    text = (
+        "- Sign in to the Performance Review Portal.\n"
+        "- Open your self-evaluation.\n"
+        "- Complete each section, your self rating, and the overall "
+        "comments.\n"
+        "- Review and submit your form."
+    )
+    return html, text
+
+
+def _reminder_html(
+    employee: Employee, cycle: ReviewCycle, progress: int, days_left: int
+) -> str:
+    deadline = _deadline_day(cycle.submission_deadline)
+    steps_html, _ = _next_steps()
+    return (
+        '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;'
+        'color:#25313f;line-height:1.6;max-width:640px;">'
+        f"<p>Hello {employee.employee_name},</p>"
+        f"<p>{_progress_statement(progress)} for the {cycle.review_year} Annual "
+        "Performance Review.</p>"
+        f"<p>Please complete and submit it by <strong>{deadline}</strong>. "
+        f"{_days_statement(days_left, deadline)}</p>"
+        "<p><strong>How to finish</strong></p>"
+        f"{steps_html}"
+        "<p>You can check your saved answers any time in the Performance "
+        "Review Portal. If the portal does not show your form, contact your "
+        "HR team.</p>"
+        "<p style=\"margin-top:32px;\">Warm regards,<br>Emids People &amp; "
+        "Performance Team</p>"
+        "</div>"
+    )
+
+
+def _reminder_text(
+    employee: Employee, cycle: ReviewCycle, progress: int, days_left: int
+) -> str:
+    deadline = _deadline_day(cycle.submission_deadline)
+    _, steps_text = _next_steps()
+    return (
+        f"Hello {employee.employee_name},\n"
+        "\n"
+        f"{_progress_statement_text(progress)} for the {cycle.review_year} Annual "
+        "Performance Review.\n"
+        "\n"
+        f"Please complete and submit it by {deadline}. "
+        f"{_days_statement_text(days_left, deadline)}\n"
+        "\n"
+        "How to finish:\n"
+        f"{steps_text}\n"
+        "\n"
+        "You can check your saved answers any time in the Performance "
+        "Review Portal. If the portal does not show your form, contact your "
+        "HR team.\n"
+        "\n"
+        "Warm regards,\n"
+        "Emids People & Performance Team\n"
+    )
+
+
+def reminder_message(
+    employee: Employee,
+    cycle: ReviewCycle,
+    progress: int,
+    days_left: int,
+) -> dict:
+    """The exact Graph sendMail payload a reminder sends — pure, so the
+    composition is testable without any network. Shaped like receipt_message:
+    the same inline styles, no links — the recipient signs in at their usual
+    entry point."""
+    subject = (
+        f"Reminder: your {cycle.review_year} Annual Performance Review "
+        f"self-evaluation is due by {_deadline_day(cycle.submission_deadline)}"
+    )
+    return {
+        "message": {
+            "subject": subject,
+            "body": {
+                "contentType": "HTML",
+                "content": _reminder_html(employee, cycle, progress, days_left),
+            },
+            "toRecipients": [
+                {"emailAddress": {"address": employee.email.strip()}}
+            ],
+        },
+        "saveToSentItems": True,
+    }
+
+
+async def send_self_eval_reminder(
+    employee: Employee,
+    cycle: ReviewCycle,
+    progress: int,
+    days_left: int,
+    settings: Settings,
+) -> bool:
+    """Email one reminder about an unfinished self-evaluation and say whether
+    Graph accepted it (True), so the batch can report honest counts. A blank
+    sender mailbox disables mail entirely; any transport failure logs and
+    reads False — a reminder is never worth breaking the batch over."""
+    if settings.mail_sender_address.strip() == "":
+        logger.warning(
+            "Reminder mail disabled: no sender address configured (skipping %s).",
+            employee.email,
+        )
+        return False
+    try:
+        token = await _acquire_token(settings)
+        payload = reminder_message(employee, cycle, progress, days_left)
+        await asyncio.to_thread(
+            _send_sync,
+            _graph_sendmail_url(settings),
+            _graph_sendmail_headers(token),
+            payload,
+        )
+        logger.info(
+            "Self-evaluation reminder mailed to %s for %s.",
+            employee.email,
+            employee.employee_id,
+        )
+        return True
+    except MailDeliveryError:
+        logger.warning("Self-evaluation reminder did not reach %s.", employee.email)
+        return False

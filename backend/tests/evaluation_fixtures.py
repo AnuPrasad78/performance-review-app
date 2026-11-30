@@ -199,6 +199,10 @@ class _RosterRepository:
             (one for one in self._stored if one.email == email.strip().lower()), None
         )
 
+    async def get_many(self, employee_ids: list[str]) -> dict[str, Employee]:
+        wanted = set(employee_ids)
+        return {one.employee_id: one for one in self._stored if one.employee_id in wanted}
+
     async def update_employee(
         self,
         employee: Employee,
@@ -340,6 +344,12 @@ class BoardEvaluationRepository:
     async def get_for_employee(self, employee_id: str, review_year: int) -> Evaluation | None:
         return self._rows.get(employee_id)
 
+    async def get_many_for_year(
+        self, employee_ids: list[str], review_year: int
+    ) -> dict[str, Evaluation]:
+        wanted = set(employee_ids)
+        return {key: row for key, row in self._rows.items() if key in wanted}
+
 
 class _StubCycleRepository:
     def __init__(self, cycle: ReviewCycle | None) -> None:
@@ -391,6 +401,40 @@ def make_board_client(
     app.dependency_overrides[get_evaluation_repository] = lambda: BoardEvaluationRepository(rows)
     app.dependency_overrides[get_review_cycle_repository] = lambda: _StubCycleRepository(cycle)
     return TestClient(app)
+
+
+def make_notify_client(
+    employees: list[Employee],
+    rows: list[Evaluation],
+    cycle: ReviewCycle | None = CYCLE,
+    admin_emails: list[str] | None = None,
+    sender_address: str = "no-reply@emids.com",
+) -> TestClient:
+    """The reminder route's client — the board stubs plus get_many on the
+    roster read, since the reminder resolves its selection in one query.
+    Mail transport is stubbed per test (mail._send_sync), never here; the
+    sender stays on unless a test asks for the disabled shape explicitly."""
+    settings = Settings(
+        database_url="postgresql+asyncpg://ignored:ignored@localhost:5432/ignored",
+        stub_admin_emails=admin_emails or [],
+        mail_sender_address=sender_address,
+    )
+    app = create_app(settings)
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_employee_repository] = lambda: _RosterRepository(
+        employees, {row.employee_id: row for row in rows if row.review_year == 2026}
+    )
+    app.dependency_overrides[get_evaluation_repository] = lambda: BoardEvaluationRepository(rows)
+    app.dependency_overrides[get_review_cycle_repository] = lambda: _StubCycleRepository(cycle)
+    return TestClient(app)
+
+
+def notify_reminders(client: TestClient, employee_ids: list[str], admin_email: str) -> object:
+    return client.post(
+        "/api/notifications/self-eval-reminders",
+        json={"employeeIds": employee_ids},
+        headers={"X-Stub-User": admin_email},
+    )
 
 
 IDENTITY = {"X-Stub-User": "asha_menon@emids.com"}

@@ -40,6 +40,20 @@ class EvaluationRepository:
         )
         return await self._session.scalar(statement)
 
+    async def get_many_for_year(
+        self, employee_ids: Sequence[str], review_year: int
+    ) -> dict[str, Evaluation]:
+        """One keyed read for a batch of this cycle's rows — the admin
+        reminder resolves many employees in one query and never N+1s."""
+        if not employee_ids:
+            return {}
+        statement = select(Evaluation).where(
+            Evaluation.employee_id.in_(list(employee_ids)),
+            Evaluation.review_year == review_year,
+        )
+        rows = await self._session.scalars(statement)
+        return {row.employee_id: row for row in rows}
+
     async def add(self, evaluation: Evaluation) -> None:
         # Flush so the unique (employee, year) constraint surfaces inside the
         # request instead of at commit time, where it would bypass the
