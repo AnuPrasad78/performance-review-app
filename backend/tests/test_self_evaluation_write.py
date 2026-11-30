@@ -38,6 +38,11 @@ def complete_row() -> object:
         q4_employee_response=answers["support"],
         self_rating=4,
         employee_overall_comments="Strong year.",
+        forward_commitments=[
+            {"commitment": "Own the intake rewrite", "support": "Lead mentoring"},
+            {"commitment": "N/A (Not Applicable)", "support": ""},
+            {"commitment": "", "support": "N/A (Not Applicable)"},
+        ],
     )
 
 
@@ -211,6 +216,30 @@ def test_submit_requires_every_piece() -> None:
     assert payload["code"] == "submission_incomplete"
     for missing in ["strengths", "development", "support", "self rating", "overall comments"]:
         assert missing in payload["detail"]
+    assert "forward commitments" in payload["detail"]
+
+
+def test_submit_requires_the_three_baseline_commitment_rows() -> None:
+    # The baseline is only mandatory at the boundary: N/A anywhere in the row
+    # is a complete answer, one blank slot among the first three is not.
+    client, _ = make_client(
+        evaluation_row=complete_row(),
+    )
+    body = {
+        "forwardCommitments": [
+            {"commitment": "Own the intake rewrite", "support": "Lead mentoring"},
+            {"commitment": "N/A (Not Applicable)", "support": ""},
+            {"commitment": "", "support": ""},
+        ],
+        "selfRating": 4,
+        "overallSummary": "Strong year.",
+    }
+    response = save(client, body)
+    assert response.status_code == 200
+
+    response = submit(client)
+    assert response.status_code == 400
+    assert "forward commitments" in response.json()["detail"]
 
 
 def test_submit_completes_the_review() -> None:

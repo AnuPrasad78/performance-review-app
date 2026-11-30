@@ -352,6 +352,15 @@ def _submission_missing_parts(evaluation: Evaluation) -> list[str]:
         parts.append("self rating")
     if (evaluation.employee_overall_comments or "") == "":
         parts.append("overall comments")
+    # The first three rows are the form's mandatory slots; an employee with
+    # nothing to report keeps them filled with N/A, and any non-blank entry
+    # counts. The frontend's validateSelfEvaluation mirrors this check.
+    baseline = evaluation.forward_commitments or []
+    if len(baseline) < 3 or any(
+        ((row.get("commitment") or "") == "" and (row.get("support") or "") == "")
+        for row in baseline[:3]
+    ):
+        parts.append("forward commitments")
     return parts
 
 
