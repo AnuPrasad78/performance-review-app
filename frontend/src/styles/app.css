@@ -161,6 +161,18 @@ a { color: var(--teal-deep); }
 /* cells a phone can afford to wrap (an email address beats a scrollbar);
    column defs opt in via `wrap: true` */
 .table td.table__wrap { white-space: normal; overflow-wrap: anywhere; }
+/* checkbox selection cells: the touch target is the whole 38px cell pad, the
+   control stays small and sharp — focus is the 2px teal ring, not a shadow */
+.table__check-cell { padding: 0; }
+.table__check {
+  width: 16px;
+  height: 16px;
+  margin: 0 11px;
+  padding: 0;
+  accent-color: var(--teal);
+  cursor: pointer;
+}
+.table__check:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
 /* A pinned leading column (e.g. Name) stays in view while the rest of the
    row scrolls under it. Sticky cells need their own opaque fill, matched to
    the row's hover/active wash; the inset line marks the pinned edge (a

@@ -327,6 +327,10 @@ export interface ReviewStatusWire {
   status: ReviewStatus
   /** The employee's submission stamp, from evaluations.employee_signed_at. */
   submittedAt: string | null
+  /** The server-computed fill percentage of the self-evaluation's required
+      slots — present only while the employee still owns the form; a
+      submitted row reads null and its status pill stands alone. */
+  progressPercent?: number | null
 }
 
 /** One server page of the admin board. `total` counts the rows under the
@@ -342,6 +346,32 @@ export interface ReviewBoardPage {
 
 export type ReviewBoardResult =
   | { ok: true; board: ReviewBoardPage }
+  | { ok: false; detail: string; code: string }
+
+/** One selected employee the reminder skipped — already submitted, gone
+    from the roster, or roster-deactivated (backend ReminderSkipReason). */
+export type ReminderSkipReason = 'already_submitted' | 'not_found' | 'inactive'
+
+export interface ReminderSkip {
+  employeeId: string
+  email: string
+  name: string
+  reason: ReminderSkipReason
+}
+
+/** POST /api/notifications/self-eval-reminders: the send's honest read-back
+    — what went out, what Graph refused, and every skipped selection with
+    its reason, plus the deadline facts the email stated. */
+export interface NotifySummary {
+  reviewYear: number
+  deadline: string
+  sentCount: number
+  failedCount: number
+  skipped: ReminderSkip[]
+}
+
+export type NotifyRemindersResult =
+  | { ok: true; summary: NotifySummary }
   | { ok: false; detail: string; code: string }
 
 /** GET /api/evaluations/export/count: how many reviews the composed roster
