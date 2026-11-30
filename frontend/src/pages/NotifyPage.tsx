@@ -38,16 +38,22 @@ const PAST_SUBMISSION: readonly ReviewStatus[] = [
   'manager_evaluation_completed',
 ]
 
-/** The recipient table's dropdowns — small enough to answer on one panel;
-    the completion funnel rides as a fourth, so an admin can read only the
-    rows a reminder would actually reach. */
+/** The recipient table's dropdowns — the review status page's roster facets
+    verbatim, so one search filter vocabulary covers both admin surfaces;
+    the reporting-manager facet and the completion funnel ride along, since
+    an admin nudges in exactly those two words. */
 const PAGE_FILTER_KEYS: readonly {
-  key: 'designation' | 'businessUnit' | 'reportingManager'
-  facet: 'designations' | 'businessUnits' | 'reportingManagers'
+  key: 'designation' | 'businessUnit' | 'businessPartner' | 'currentAccount' | 'project' | 'deliveryManager' | 'deliveryHead' | 'reportingManager'
+  facet: 'designations' | 'businessUnits' | 'businessPartners' | 'currentAccounts' | 'projects' | 'deliveryManagers' | 'deliveryHeads' | 'reportingManagers'
   label: string
 }[] = [
   { key: 'designation', facet: 'designations', label: 'Designation' },
   { key: 'businessUnit', facet: 'businessUnits', label: 'Business unit' },
+  { key: 'businessPartner', facet: 'businessPartners', label: 'Business partner' },
+  { key: 'currentAccount', facet: 'currentAccounts', label: 'Current account' },
+  { key: 'project', facet: 'projects', label: 'Project' },
+  { key: 'deliveryManager', facet: 'deliveryManagers', label: 'Delivery manager' },
+  { key: 'deliveryHead', facet: 'deliveryHeads', label: 'Delivery head' },
   { key: 'reportingManager', facet: 'reportingManagers', label: 'Reporting manager' },
 ]
 
