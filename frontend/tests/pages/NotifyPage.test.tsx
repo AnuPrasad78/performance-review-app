@@ -257,17 +257,14 @@ describe('NotifyPage', () => {
     expect(fetchScheduledRemindersMock).toHaveBeenCalled()
   })
 
-  it('narrows the read between the two bucket tabs and clears on a second click', async () => {
+  it('opens on the not-submitted bucket, widens through the tabs, and clears on a re-click', async () => {
     const user = userEvent.setup()
     render(page())
+    // Arrival reads the not-yet-done; the page's one job is nudging them.
     await screen.findByText('Asha Menon')
-
-    await user.click(screen.getByRole('button', { name: 'Not submitted · 1' }))
-    await waitFor(() => {
-      expect(fetchReviewBoardMock).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'self_evaluation_open' }),
-      )
-    })
+    expect(fetchReviewBoardMock).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'self_evaluation_open' }),
+    )
 
     await user.click(screen.getByRole('button', { name: 'Submitted · 1' }))
     await waitFor(() => {
@@ -282,6 +279,13 @@ describe('NotifyPage', () => {
     await waitFor(() => {
       expect(fetchReviewBoardMock).toHaveBeenCalledWith(
         expect.objectContaining({ status: 'all' }),
+      )
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Not submitted · 1' }))
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'self_evaluation_open' }),
       )
     })
   })

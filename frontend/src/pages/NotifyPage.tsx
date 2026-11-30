@@ -128,7 +128,12 @@ export function NotifyPage() {
   const [board, setBoard] = useState<ReviewBoardPage | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(true)
-  const [query, setQuery] = useState<ReviewBoardQuery>({ status: 'all', page: 1 })
+  const [query, setQuery] = useState<ReviewBoardQuery>({
+    // The page's one job is nudging the not-yet-done: it opens on that
+    // bucket, the tabs can always widen back to the roster.
+    status: 'self_evaluation_open',
+    page: 1,
+  })
   const [facets, setFacets] = useState<RosterFacets | null>(null)
   const [settings, setSettings] = useState<CycleSettings | null>(null)
   const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<string>>(new Set())
