@@ -27,7 +27,10 @@ import type {
   CancelScheduledResult,
   ScheduleRemindersResult,
   ScheduledReminder,
-  ScheduledReminderListResult,  SelfEvaluationApiResult,
+  ScheduledReminderListResult,
+  NotifiedEntry,
+  NotifiedListResult,
+  SelfEvaluationApiResult,
   SelfEvaluationPartial,
   SelfEvaluationWire,
   SessionApiResult,
@@ -621,6 +624,46 @@ export async function cancelScheduledReminder(reminderId: number): Promise<Cance
     return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
   }
   return { ok: true, reminder }
+}
+
+/** The Notified tab's read: one entry per triggered notification — due
+    moments still counting down, and mail history with its moments. */
+export async function fetchNotifiedReminders(): Promise<NotifiedListResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/notifications/reminders/notified`, {
+      credentials: CREDENTIALS,
+      headers: identityHeaders(),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (!Array.isArray(parsed.entries)) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  return {
+    ok: true,
+    entries: parsed.entries.flatMap((entry: unknown): NotifiedEntry[] => {
+      if (!isRecord(entry)) return []
+      const employee = employeeFrom(entry.employee)
+      if (employee === null) return []
+      const state = entry.state
+      if (state !== 'sent' && state !== 'scheduled') return []
+      return [
+        {
+          employee,
+          state,
+          emailedAt: typeof entry.emailedAt === 'string' ? entry.emailedAt : null,
+          sendAt: typeof entry.sendAt === 'string' ? entry.sendAt : null,
+        },
+      ]
+    }),
+  }
 }
 
 export async function fetchEmployees(query: RosterQuery & { page: number }): Promise<EmployeeListResult> {

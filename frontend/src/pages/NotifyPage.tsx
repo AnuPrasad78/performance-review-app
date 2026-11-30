@@ -15,6 +15,7 @@ import {
   cancelScheduledReminder,
   fetchCycleSettings,
   fetchEmployeeFacets,
+  fetchNotifiedReminders,
   fetchReviewBoard,
   fetchScheduledReminders,
   scheduleSelfEvalReminders,
@@ -32,6 +33,7 @@ import type {
   RosterFacets,
   RosterSortField,
   ScheduledReminder,
+  NotifiedEntry,
 } from '../lib/types'
 
 /** The statuses a reminder never touches — past-submission rows render as
@@ -68,12 +70,12 @@ const withAny = (label: string, values: string[] | null) => [
   ...(values ?? []).map((value) => ({ value, label: value })),
 ]
 
-/** The two buckets the tab switcher reads — server bucket words both: the
-    open pair resolves server-side to the rows the employee still owns, the
-    completed word to the whole submitted bucket. */
-type NotifyTab = 'open' | 'submitted'
+/** The tabs the switcher reads: the two board bucket words (server
+    resolved) plus Notified — the reminder ledger's own read, no board
+    query behind it. */
+type NotifyTab = 'open' | 'submitted' | 'notified'
 
-const TAB_WORDS: Record<NotifyTab, 'self_evaluation_open' | 'self_evaluation_completed'> = {
+const TAB_WORDS: Record<Exclude<NotifyTab, 'notified'>, 'self_evaluation_open' | 'self_evaluation_completed'> = {
   open: 'self_evaluation_open',
   submitted: 'self_evaluation_completed',
 }
@@ -118,6 +120,31 @@ const defaultMomentInput = (): string => {
   )}T${pad(tomorrow.getHours())}:${pad(tomorrow.getMinutes())}`
 }
 
+/** The small live read beside a pending send's moment — tick is only live
+    while the component stands (the Notified view); no hidden timers run. */
+function ScheduledCountdown({ sendAt }: { sendAt: string }) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(id)
+  }, [])
+  const remaining = Math.floor((new Date(sendAt).getTime() - Date.now()) / 1000)
+  if (remaining <= 0) return <span className="mono">firing…</span>
+  const days = Math.floor(remaining / 86400)
+  const hours = Math.floor((remaining % 86400) / 3600)
+  const minutes = Math.floor((remaining % 3600) / 60)
+  const seconds = remaining % 60
+  const span =
+    days > 0
+      ? `${days}d ${hours}h`
+      : hours > 0
+        ? `${hours}h ${minutes}m`
+        : minutes > 0
+          ? `${minutes}m ${seconds}s`
+          : `${seconds}s`
+  return <span className="notify-countdown mono">in {span}</span>
+}
+
 /** Notify — the admin console's one nudging surface: the recipient table
     rides the board read (its rows already carry each employee's fill
     percentage), the checkboxes compose the selection, and one POST to the
@@ -143,6 +170,8 @@ export function NotifyPage() {
   const [scheduledAtInput, setScheduledAtInput] = useState<string>(defaultMomentInput)
   const [scheduling, setScheduling] = useState(false)
   const [schedules, setSchedules] = useState<ScheduledReminder[] | null>(null)
+  const [notifiedOnly, setNotifiedOnly] = useState(false)
+  const [notifiedEntries, setNotifiedEntries] = useState<NotifiedEntry[] | null>(null)
   const [refreshTick, setRefreshTick] = useState(0)
   const skeletonVisible = useDelaySkeleton(board === null && error === null)
 
@@ -159,13 +188,17 @@ export function NotifyPage() {
     }
   }, [])
 
-  // The strip re-reads with every board refresh — a scheduled send or a
-  // cancellation changes both surfaces in one tick.
+  // The strip and the Notified ledger re-read with every board refresh — a
+  // scheduled send, a cancellation, or a dispatch moves both in one tick.
   useEffect(() => {
     let cancelled = false
     void fetchScheduledReminders().then((result) => {
       if (!cancelled && result.ok) setSchedules(result.reminders)
       if (!cancelled && !result.ok) setSchedules([])
+    })
+    void fetchNotifiedReminders().then((result) => {
+      if (!cancelled && result.ok) setNotifiedEntries(result.entries)
+      if (!cancelled && !result.ok) setNotifiedEntries([])
     })
     return () => {
       cancelled = true
@@ -351,18 +384,28 @@ export function NotifyPage() {
   const pageCount = board === null ? 1 : Math.max(1, Math.ceil(board.total / board.pageSize))
 
   /** The tab the read stands on; nothing chosen shows the whole roster. A
-      second click on the lit tab clears it. */
-  const activeTab =
-    query.status === TAB_WORDS.open
-      ? ('open' satisfies NotifyTab)
-      : query.status === TAB_WORDS.submitted
-        ? ('submitted' satisfies NotifyTab)
-        : null
+      second click on the lit tab clears it — Notified clears back to the
+      not-submitted view the page opens on. */
+  const activeTab: NotifyTab | null =
+    notifiedOnly
+      ? 'notified'
+      : query.status === TAB_WORDS.open
+        ? ('open' satisfies NotifyTab)
+        : query.status === TAB_WORDS.submitted
+          ? ('submitted' satisfies NotifyTab)
+          : null
   const openCount =
     board === null ? null : rosterTotal(board.statusCounts) - submittedTotal(board.statusCounts)
   const submittedCount = board === null ? null : submittedTotal(board.statusCounts)
 
   function chooseTab(tab: NotifyTab): void {
+    if (tab === 'notified') {
+      // Triggered notifications, second click back to the page's default.
+      if (activeTab === 'notified') setNotifiedOnly(false)
+      else setNotifiedOnly(true)
+      return
+    }
+    setNotifiedOnly(false)
     if (activeTab === tab) {
       setQuery((current) => ({ ...current, status: 'all', page: 1 }))
       return
@@ -434,6 +477,13 @@ export function NotifyPage() {
                     label:
                       submittedCount === null ? 'Submitted' : `Submitted · ${submittedCount}`,
                   },
+                  {
+                    value: 'notified',
+                    label:
+                      notifiedEntries === null
+                        ? 'Notified'
+                        : `Notified · ${notifiedEntries.length}`,
+                  },
                 ]}
                 value={activeTab}
                 onChange={chooseTab}
@@ -449,7 +499,48 @@ export function NotifyPage() {
               onClear={() => setQuery({ status: query.status, page: 1 })}
             />
           </div>
-          {board === null || busy ? (
+          {notifiedOnly ? (
+            notifiedEntries === null ? (
+              <TableSkeleton
+                columns={[{ weight: 2.4 }, { weight: 2.6 }, { weight: 2.2 }, { weight: 1.6 }, { weight: 2.4 }]}
+              />
+            ) : (
+              <DataTable<NotifiedEntry>
+                centered
+                mobileScrollHint
+                columns={[
+                  { key: 'name', header: 'Name', cell: (entry) => (
+                    <span title={entry.employee.name}>{truncateName(entry.employee.name)}</span>
+                  ) },
+                  { key: 'email', header: 'Email', cell: (entry) => entry.employee.email },
+                  {
+                    key: 'reportingManager',
+                    header: 'Reporting manager',
+                    cell: (entry) => entry.employee.reportingManager,
+                  },
+                  { key: 'org', header: 'Org', cell: (entry) => entry.employee.org },
+                  {
+                    key: 'notification',
+                    header: 'Notification',
+                    cell: (entry) =>
+                      entry.state === 'scheduled' && entry.sendAt !== null ? (
+                        <span>
+                          {`Scheduled · ${formatMoment(entry.sendAt)}`}{' '}
+                          <ScheduledCountdown sendAt={entry.sendAt} />
+                        </span>
+                      ) : entry.emailedAt !== null ? (
+                        <span>{`Notified · ${formatMoment(entry.emailedAt)}`}</span>
+                      ) : null,
+                  },
+                ]}
+                rows={notifiedEntries}
+                rowKey={(entry) =>
+                  `${entry.state}-${entry.employee.employeeId}-${entry.emailedAt ?? entry.sendAt ?? ''}`
+                }
+                emptyMessage="Nothing has been triggered yet. Send or schedule a reminder and its trail lands here."
+              />
+            )
+          ) : board === null || busy ? (
             skeletonVisible ? (
               <TableSkeleton
                 columns={[

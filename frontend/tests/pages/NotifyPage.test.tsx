@@ -16,6 +16,7 @@ const {
   fetchEmployeeFacetsMock,
   fetchCycleSettingsMock,
   sendSelfEvalRemindersMock,
+  fetchNotifiedRemindersMock,
   fetchScheduledRemindersMock,
   scheduleSelfEvalRemindersMock,
   cancelScheduledReminderMock,
@@ -25,6 +26,7 @@ const {
   fetchCycleSettingsMock: vi.fn(),
   sendSelfEvalRemindersMock: vi.fn(),
   fetchScheduledRemindersMock: vi.fn(),
+  fetchNotifiedRemindersMock: vi.fn(),
   scheduleSelfEvalRemindersMock: vi.fn(),
   cancelScheduledReminderMock: vi.fn(),
 }))
@@ -35,6 +37,7 @@ vi.mock('../../src/lib/api', async (importOriginal) => ({
   fetchCycleSettings: fetchCycleSettingsMock,
   sendSelfEvalReminders: sendSelfEvalRemindersMock,
   fetchScheduledReminders: fetchScheduledRemindersMock,
+  fetchNotifiedReminders: fetchNotifiedRemindersMock,
   scheduleSelfEvalReminders: scheduleSelfEvalRemindersMock,
   cancelScheduledReminder: cancelScheduledReminderMock,
   setApiIdentity: vi.fn(),
@@ -133,6 +136,7 @@ beforeEach(() => {
   fetchCycleSettingsMock.mockReset()
   sendSelfEvalRemindersMock.mockReset()
   fetchScheduledRemindersMock.mockReset()
+  fetchNotifiedRemindersMock.mockReset()
   scheduleSelfEvalRemindersMock.mockReset()
   cancelScheduledReminderMock.mockReset()
   fetchReviewBoardMock.mockResolvedValue(boardPage())
@@ -140,6 +144,7 @@ beforeEach(() => {
   fetchCycleSettingsMock.mockResolvedValue({ ok: true, settings: SETTINGS })
   // No scheduled promises by default — the strip stays out of the way.
   fetchScheduledRemindersMock.mockResolvedValue({ ok: true, reminders: [] })
+  fetchNotifiedRemindersMock.mockResolvedValue({ ok: true, entries: [] })
 })
 
 describe('NotifyPage', () => {
@@ -300,6 +305,38 @@ describe('NotifyPage', () => {
     expect(
       within(rowOf('Bilal Khan')).getByText('Self-evaluation completed'),
     ).toBeInTheDocument()
+  })
+
+  it('shows the notified ledger with the live countdown for pending sends', async () => {
+    const user = userEvent.setup()
+    fetchNotifiedRemindersMock.mockResolvedValue({
+      ok: true,
+      entries: [
+        {
+          employee: employee('EMP-V900', 'Padigapati Reddy', 'padigapati.reddy@emids.com'),
+          state: 'scheduled',
+          emailedAt: null,
+          sendAt: '2026-12-05T09:00:00.000Z',
+        },
+        {
+          employee: employee('EMP-V001', 'Asha Menon', 'asha_menon@emids.com'),
+          state: 'sent',
+          emailedAt: '2026-11-30T12:00:00.000Z',
+          sendAt: null,
+        },
+      ],
+    })
+    render(page())
+    await screen.findByText('Not submitted · 1')
+
+    await user.click(screen.getByRole('button', { name: 'Notified · 2' }))
+
+    // The pending send first, with its moment and its tick; the mail
+    // history under it, with the second it left. The machine's zone sets
+    // the clock part, so only the day is pinned.
+    expect(await screen.findByText(/Scheduled · 5 Dec/)).toBeInTheDocument()
+    expect(screen.getByText(/in \d+d \d+h/)).toBeInTheDocument()
+    expect(screen.getByText(/Notified · 30 Nov/)).toBeInTheDocument()
   })
 
   it('reads a fully drafted row as sign-off pending instead of a percentage', async () => {

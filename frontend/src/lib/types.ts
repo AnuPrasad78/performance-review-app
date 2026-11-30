@@ -405,6 +405,20 @@ export type CancelScheduledResult =
   | { ok: true; reminder: ScheduledReminder }
   | { ok: false; detail: string; code: string }
 
+/** One listed notification event on the Notified tab: a receipt whose mail
+    left (state `sent`, with the moment it left) or a scheduled promise
+    still counting down (state `scheduled`, with its moment). */
+export interface NotifiedEntry {
+  employee: Employee
+  state: 'sent' | 'scheduled'
+  emailedAt: string | null
+  sendAt: string | null
+}
+
+export type NotifiedListResult =
+  | { ok: true; entries: NotifiedEntry[] }
+  | { ok: false; detail: string; code: string }
+
 /** GET /api/evaluations/export/count: how many reviews the composed roster
     query would download — the bulk button's live number. */
 export type ReviewCountResult =
