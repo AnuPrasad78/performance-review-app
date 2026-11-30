@@ -16,6 +16,7 @@ import {
   patchEmployee,
 } from '../lib/api'
 import { appliedFilters } from '../lib/exportFilters'
+import { FilterChipsBar } from '../components/molecules/FilterChipsBar'
 import { saveTableExport, type ExportFormat } from '../lib/tableExport'
 import { saveReviewPdf } from '../lib/reviewDownloads'
 import { COMPLETION_FILTERS } from '../lib/reviewStatusStore'
@@ -215,6 +216,16 @@ export function UsersPage() {
     },
   ]
 
+  /** The table-top chips: the query's own words with the shared vocabulary;
+      the X drops its word, the bar's Clear all resets the whole query (the
+      page's existing Clear semantics). */
+  const filterChips = appliedFilters(query).map(({ key, label, value }) => ({
+    key,
+    label,
+    value,
+    onRemove: () => updateQuery({ [key]: undefined } as Partial<RosterQuery>),
+  }))
+
   return (
     <AdminTemplate
       eyebrow="Admin"
@@ -252,6 +263,8 @@ export function UsersPage() {
           </div>
         </Card>
       ) : (
+        <>
+        <FilterChipsBar chips={filterChips} onClearAll={() => setQuery(EMPTY_QUERY)} />
         <UsersTableCard
           employees={roster.employees}
           page={query.page}
@@ -283,6 +296,7 @@ export function UsersPage() {
             />
           }
         />
+        </>
       )}
     </AdminTemplate>
   )

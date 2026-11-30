@@ -998,3 +998,68 @@ a { color: var(--teal-deep); }
 }
 .tiles { transition: opacity 160ms linear; }
 .tiles--dimmed { opacity: 0.55; }
+
+/* Table-top applied-filter chips (FilterChipsBar): highlighted teals from
+   the brand tokens; an X per chip, one Clear all, nothing applied = gone. */
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.filter-chips__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 12px;
+  border: 1px solid var(--teal-light);
+  border-radius: 999px;
+  background: var(--teal-wash);
+  font-size: 13px;
+}
+
+.filter-chips__chip-label {
+  color: var(--ink-2);
+}
+
+.filter-chips__chip-value {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.filter-chips__x,
+.filter-chips__clear {
+  cursor: pointer;
+  border: none;
+  background: transparent;
+}
+
+.filter-chips__x {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.filter-chips__x:hover {
+  background: var(--teal-light);
+  color: var(--ink);
+}
+
+.filter-chips__clear {
+  padding: 6px 14px;
+  border: 1px solid var(--teal-light);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--teal-deep);
+  font-size: 13px;
+}
+
+.filter-chips__clear:hover {
+  background: var(--teal-wash);
+}
