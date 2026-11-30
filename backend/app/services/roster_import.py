@@ -11,8 +11,11 @@ Accepted shape (the all-valid / managers roster):
 
 Row rules: employee name, employee ID, email, and reporting manager are
 required; email is shape-checked; status is limited to Active/Inactive; a
-Date of Joining cell, when given, is an ISO date (blank is allowed — the
-review-cycle eligibility gate treats a missing DOJ as eligible).
+Date of Joining cell, when given, is one of the accepted spellings — ISO
+YYYY-MM-DD unchanged, day-first D/M/YYYY (separators / - ., leading zeros
+optional; the DAY wins when the cell is ambiguous), or a spelled-out
+'D Month YYYY' (blank is allowed — the review-cycle eligibility gate
+treats a missing DOJ as eligible).
 Duplicate emails inside one file are skipped (counted); duplicate employee
 IDs are a row error because employee_id is the primary key.
 
@@ -56,7 +59,60 @@ REQUIRED_COLUMNS = ("employee name", "employee id", "email", "reporting manager"
 
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
-JOINING_DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
+#: Accepted joining-date spellings. The separators class lives once and
+#: includes the dot so the real roster's period-style cells parse without
+#: rewriting anyone's CSV first.
+_ISO_JOINING = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+_NUMERIC_JOINING = re.compile(r"(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})")
+_SPELLED_JOINING = re.compile(r"(\d{1,2})[ \-/]([A-Za-z]{3,9})[ \-/](\d{4})")
+
+#: Month by its leading trio ("feb" → 2). "Feb", "FebR", "sept" and
+#: "September" all resolve off their same first three letters — one
+#: table, no second one to forget when a full month name shows up.
+_MONTH_TRIO = {
+    trio: number
+    for number, trio in enumerate(
+        ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"),
+        start=1,
+    )
+}
+
+
+def _joining_from_parts(day: int, month: int, year: int, raw: str) -> datetime.date:
+    try:
+        return datetime.date(year, month, day)
+    except ValueError as impossible:
+        raise ValueError(f"'{raw}' is not a real calendar date.") from impossible
+
+
+def parse_joining_date(text: str) -> datetime.date:
+    """One Date-of-Joining cell → a date, any accepted spelling (day-first).
+
+    Day-first is the WHOLE rule for numeric ambiguity: when a cell says
+    01/02 it means the first of February — the roster's human authors
+    write the day they mean, and the eligibility gate compares this same
+    date object, so a silent day/month flip would silently mis-gate
+    joiners. Deterministic by hand: no strptime, no locale dependence,
+    no new dependency.
+    """
+    raw = text.strip()
+    iso = _ISO_JOINING.fullmatch(raw)
+    if iso:
+        return _joining_from_parts(
+            day=int(iso.group(3)), month=int(iso.group(2)), year=int(iso.group(1)), raw=raw
+        )
+    numeric = _NUMERIC_JOINING.fullmatch(raw)
+    if numeric:
+        day, month, year = (int(part) for part in numeric.groups())
+        return _joining_from_parts(day, month, year, raw)
+    spelled = _SPELLED_JOINING.fullmatch(raw)
+    if spelled:
+        day_word, month_word, year_word = spelled.groups()
+        month = _MONTH_TRIO.get(month_word[:3].lower())
+        if month is None:
+            raise ValueError(f"'{raw}' is not a recognized month name.")
+        return _joining_from_parts(int(day_word), month, int(year_word), raw)
+    raise ValueError(f"'{raw}' is not a joining date in an accepted format.")
 
 VALID_STATUSES = ("active", "inactive")
 
@@ -138,8 +194,15 @@ def _validate_row(row_index: dict[str, int], cells: list[str]) -> str | None:
     if status.lower() not in VALID_STATUSES:
         return f"status must be Active or Inactive, got '{status}'."
     joining = value("date of joining")
-    if joining != "" and not JOINING_DATE_PATTERN.fullmatch(joining):
-        return f"date of joining must be a YYYY-MM-DD date, got '{joining}'."
+    if joining != "":
+        try:
+            parse_joining_date(joining)
+        except ValueError:
+            return (
+                "date of joining must be YYYY-MM-DD, day-first D/M/YYYY (also "
+                "D-M-YYYY, D.M.YYYY, leading zeros optional), or spelled "
+                f"'D Month YYYY', got '{joining}'."
+            )
     return None
 
 
@@ -217,7 +280,8 @@ def parse_roster_csv(data: bytes) -> ParsedRoster:
                 business_partner=_cell(row_index, cells, "business partner"),
                 reporting_manager=_cell(row_index, cells, "reporting manager"),
                 status=_cell(row_index, cells, "status").capitalize(),
-                joining_date=datetime.date.fromisoformat(joining) if joining != "" else None,
+                # Validation passed this cell, so the parse is deterministic.
+                joining_date=parse_joining_date(joining) if joining != "" else None,
             )
         )
 

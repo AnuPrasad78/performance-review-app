@@ -236,3 +236,52 @@ def test_bad_status_is_rejected() -> None:
     with pytest.raises(RosterRowsInvalid) as excinfo:
         parse_roster_csv(text.encode("utf-8-sig"))
     assert "status" in excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
+
+
+# --- date of joining: day-first multi-format ----------------------------------
+# The contract the parser implements (accepts; storage stays ISO) — the
+# seed fixture itself has no date tests, so these are the contract's only
+# pins. Empty-string stays None via the fixture's untouched rows.
+
+
+def _row_with_joining(joining: str) -> str:
+    """One upload where the first data row carries this DOJ cell — the
+    header's last column, and the fixture's names hold no commas."""
+    text = valid_roster_text()
+    lines = text.splitlines()
+    head, _sep, _tail = lines[1].rpartition(",")
+    lines[1] = f"{head},{joining}"
+    return "\n".join(lines) + "\n"
+
+
+def test_joining_dates_accept_every_documented_spelling() -> None:
+    for cell, expected in [
+        ("2025-02-01", "2025-02-01"),
+        ("01/02/2025", "2025-02-01"),
+        ("1-2-2025", "2025-02-01"),
+        ("01.02.2025", "2025-02-01"),
+        ("1 Feb 2025", "2025-02-01"),
+        ("01 February 2025", "2025-02-01"),
+    ]:
+        parsed = parse_roster_csv(_row_with_joining(cell).encode("utf-8-sig"))
+        joining = parsed.rows[0].joining_date
+        assert joining is not None and joining.isoformat() == expected, cell
+
+
+def test_joining_ambiguity_resolves_day_first() -> None:
+    # 01/02 is the FIRST of February, whatever a US tool would say; an
+    # unambiguous day like 13 needs no convention and parses either way.
+    for cell, expected in [("01/02/2025", "2025-02-01"), ("13/02/2025", "2025-02-13")]:
+        parsed = parse_roster_csv(_row_with_joining(cell).encode("utf-8-sig"))
+        joining = parsed.rows[0].joining_date
+        assert joining is not None and joining.isoformat() == expected, cell
+
+
+def test_joining_date_rejects_non_dates_as_row_errors() -> None:
+    # Year-first-slash, 2-digit years, impossible calendar dates, prose —
+    # each a row error that names the cell's content, like every other rule.
+    for cell in ("2025/02/01", "01/02/25", "1 Feb 25", "31/02/2025", "soon"):
+        with pytest.raises(RosterRowsInvalid) as excinfo:
+            parse_roster_csv(_row_with_joining(cell).encode("utf-8-sig"))
+        message = excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
+        assert "date of joining" in message and cell in message, cell
