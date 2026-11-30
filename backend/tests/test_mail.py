@@ -162,6 +162,48 @@ def test_reminder_addresses_the_roster_email() -> None:
     assert payload["saveToSentItems"] is True
 
 
+PORTAL_URL = "https://ca-perfreview-web-dev.delightfulsand-2bbaf21d.canadacentral.azurecontainerapps.io"
+
+
+def test_reminder_sentences_read_complete() -> None:
+    """The progress and day sentences are whole: no '. for the cycle' splice,
+    no 'That is N days left' filler — the mail is three clean paragraphs."""
+    body = reminder(progress=17, days_left=3)["message"]["body"]["content"]
+
+    assert "Our records show your self-evaluation is <strong>17% complete</strong> for the 2026 Annual Performance Review." in body
+    assert "You have 3 days left to complete it." in body
+    assert "Emids Talent and Culture Team" in body
+    assert "People & Performance" not in body
+
+
+def test_reminder_links_the_configured_portal() -> None:
+    payload = mail.reminder_message(roster_employee(), CYCLE, 0, 9, portal_url=PORTAL_URL)
+
+    html = payload["message"]["body"]["content"]
+    assert (
+        f'<a href="{PORTAL_URL}">the Performance Review Portal</a>' in html
+    )
+    assert html.count(PORTAL_URL) == 2  # the sign-in step and the closing line
+
+
+def test_reminder_without_a_portal_stays_plain() -> None:
+    body = reminder()["message"]["body"]["content"]
+
+    assert "Sign in to the Performance Review Portal." in body
+    assert "<a href" not in body
+
+
+def test_receipt_links_the_configured_portal() -> None:
+    payload = mail.receipt_message(roster_employee(), CYCLE, None, portal_url=PORTAL_URL)
+
+    body = payload["message"]["body"]["content"]
+    assert (
+        f'You can review your submission any time in <a href="{PORTAL_URL}">'
+        "the Performance Review Portal</a>." in body
+    )
+    assert "Emids Talent and Culture Team" in body
+
+
 async def test_reminder_blank_sender_reads_false(monkeypatch) -> None:
     monkeypatch.setattr(
         mail,

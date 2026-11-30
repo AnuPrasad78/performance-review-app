@@ -75,6 +75,12 @@ class Settings(BaseSettings):
     # the notification — same dev-safe pattern as the Entra endpoints above.
     mail_sender_address: str = ""
 
+    # Where the mails point the employee to sign in (PR_PORTAL_URL): the
+    # review portal's own origin, linked from the notification emails. Empty
+    # leaves those paragraphs plain text — the same dev-safe pattern as the
+    # sender address above.
+    portal_url: str = ""
+
     # Stub-auth phase: emails hold the admin console role while roles live in
     # settings (user_accounts.auth_role arrives with migration A5). Env syntax:
     #   PR_STUB_ADMIN_EMAILS='["boss@emids.com"]'
