@@ -129,6 +129,18 @@ beforeEach(() => {
 })
 
 describe('NotifyPage', () => {
+  it('cuts a long name at sixteen characters and carries the whole name as its title', async () => {
+    const longName = 'Padigapati Venkata Lakshmi Narayana Reddy'
+    const longNamed = employee('EMP-V900', longName, 'padigapati.reddy@emids.com')
+    fetchReviewBoardMock.mockResolvedValue(
+      boardPage([boardRow(longNamed, 'self_evaluation_completed', null)]),
+    )
+    render(page())
+
+    const truncated = await screen.findByTitle(longName)
+    expect(truncated).toHaveTextContent('Padigapati Venka...')
+  })
+
   it('narrows the read between the two bucket tabs and clears on a second click', async () => {
     const user = userEvent.setup()
     render(page())

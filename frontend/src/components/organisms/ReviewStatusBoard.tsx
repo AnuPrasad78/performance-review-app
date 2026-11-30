@@ -4,6 +4,7 @@ import { DataTable, type DataTableColumn, type DataTableSort } from '../molecule
 import { ColumnFilterMenu, type FilterMenuControl } from '../molecules/ColumnFilterMenu'
 import { ExportMenuButton } from '../molecules/ExportMenuButton'
 import type { ExportFormat } from '../../lib/tableExport'
+import { truncateName } from '../../lib/employeeTitles'
 import { Pager } from '../molecules/Pager'
 import { PieChart } from '../molecules/PieChart'
 import { ReviewStatusPill } from '../molecules/ReviewStatusPill'
@@ -147,7 +148,7 @@ export function ReviewStatusBoard({
       sticky: true,
       cell: (entry) => {
         const name = entry.employee.name
-        return <span title={name}>{name.length <= 16 ? name : `${name.slice(0, 16)}...`}</span>
+        return <span title={name}>{truncateName(name)}</span>
       },
     },
     { key: 'email', header: 'Email', cell: (entry) => entry.employee.email, },

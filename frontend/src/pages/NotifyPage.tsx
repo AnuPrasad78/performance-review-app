@@ -18,6 +18,7 @@ import {
   sendSelfEvalReminders,
 } from '../lib/api'
 import { rosterTotal, submittedTotal } from '../lib/reviewStatusStore'
+import { truncateName } from '../lib/employeeTitles'
 import { useAdminStore } from '../state/AdminContext'
 import type {
   CycleSettings,
@@ -221,7 +222,15 @@ export function NotifyPage() {
   }))
 
   const columns: readonly DataTableColumn<ReviewStatusWire>[] = [
-    { key: 'name', header: 'Name', sortKey: 'employeeName', cell: (row) => row.employee.name },
+    {
+      key: 'name',
+      header: 'Name',
+      sortKey: 'employeeName',
+      cell: (row) => {
+        const name = row.employee.name
+        return <span title={name}>{truncateName(name)}</span>
+      },
+    },
     { key: 'email', header: 'Email', sortKey: 'email', cell: (row) => row.employee.email },
     {
       key: 'reportingManager',
