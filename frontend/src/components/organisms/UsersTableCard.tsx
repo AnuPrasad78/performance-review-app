@@ -7,6 +7,7 @@ import { ExportMenuButton } from '../molecules/ExportMenuButton'
 import type { ExportFormat } from '../../lib/tableExport'
 import { Modal } from '../molecules/Modal'
 import { Pager } from '../molecules/Pager'
+import { Toggle } from '../atoms/Toggle'
 import { EmployeeDetailCard } from './EmployeeDetailCard'
 import { useProfileReview, type ProfileReviewActions } from '../../hooks/useProfileReview'
 import type {
@@ -186,21 +187,18 @@ export function UsersTableCard({
         onSetStatus === undefined
           ? (employee) => employee.status
           : (employee) => (
-              <Button
-                variant={employee.status === 'Active' ? 'ghost' : 'primary'}
-                size="sm"
-                aria-label={`${employee.status === 'Active' ? 'Deactivate' : 'Activate'} ${employee.name}`}
+              <Toggle
+                value={employee.status === 'Active'}
+                ariaLabel={`${employee.status === 'Active' ? 'Deactivate' : 'Activate'} ${employee.name}`}
                 disabled={statusBusyId === employee.employeeId}
-                onClick={(event) => {
+                onChange={(event) => {
                   event.stopPropagation()
                   setStatusTarget({
                     employee,
                     status: employee.status === 'Active' ? 'Inactive' : 'Active',
                   })
                 }}
-              >
-                Activate/Deactivate
-              </Button>
+              />
             ),
     },
   ]
@@ -214,14 +212,19 @@ export function UsersTableCard({
     return adornments
   })()
   return (
-    <Card caption={`Roster · ${employees.length} ${employees.length === 1 ? 'employee' : 'employees'}`} captionAccent>
-      <div className="table-toolbar">
-        <ExportMenuButton
-          label="Employee Master Data View"
-          note="Downloads include only the employees matching the search and filters currently applied."
-          onExport={onExport}
-        />
-        {tableControls ?? null}
+    <Card>
+      <div className="table-head">
+        <h2 className="card__caption card__caption--accent">
+          Roster · {employees.length} {employees.length === 1 ? 'employee' : 'employees'}
+        </h2>
+        <div className="table-toolbar">
+          <ExportMenuButton
+            label="Employee Master Data View"
+            note="Downloads include only the employees matching the search and filters currently applied."
+            onExport={onExport}
+          />
+          {tableControls ?? null}
+        </div>
       </div>
       <DataTable
         centered

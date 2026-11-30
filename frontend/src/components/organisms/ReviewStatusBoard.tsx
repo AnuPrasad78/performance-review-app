@@ -218,7 +218,7 @@ export function ReviewStatusBoard({
           />
         </div>
         <Card>
-          <div className="pie-card__head">
+          <div className="table-head">
             <h2 className="card__caption card__caption--accent">Review status</h2>
           </div>
           <div className="pie-card__body" aria-busy={pieBusy === true || undefined}>
