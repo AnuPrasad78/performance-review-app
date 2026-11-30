@@ -193,7 +193,6 @@ a { color: var(--teal-deep); }
      right-anchored Search & Filter panel hangs inside the viewport */
   .table-head { flex-direction: column; align-items: stretch; }
 }
-}
 
 /* table query controls — popover anchored to the trigger, bottom-left 10px
    soft corner (dropdown panels are its one allowed home, ui.md §7) */
