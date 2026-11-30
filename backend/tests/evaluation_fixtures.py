@@ -15,6 +15,9 @@ from app.models.review_cycle import ReviewCycle
 from app.repositories.evaluation_repository import get_evaluation_repository
 from app.repositories.employee_repository import RosterYearPage, get_employee_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
+from app.repositories.reminder_receipt_repository import (
+    get_reminder_receipt_repository,
+)
 from app.repositories.scheduled_reminder_repository import (
     get_scheduled_reminder_repository,
 )
@@ -362,6 +365,19 @@ class _StubCycleRepository:
         return self._cycle
 
 
+class ReminderReceiptRepositoryStub:
+    """In-memory receipt ledger: collects whatever the send accepted."""
+
+    def __init__(self) -> None:
+        self.rows: list = []
+
+    async def add_many(self, receipts: list) -> None:
+        self.rows.extend(receipts)
+
+    async def latest(self, limit: int) -> list:
+        return list(reversed(self.rows[-limit:]))
+
+
 class ScheduledReminderRepositoryStub:
     """In-memory scheduled reminders: every surface the schedule routes and
     the cron's dispatch call can, collecting the rows like a real table
@@ -475,6 +491,7 @@ def make_notify_client(
     app.dependency_overrides[get_evaluation_repository] = lambda: BoardEvaluationRepository(rows)
     app.dependency_overrides[get_review_cycle_repository] = lambda: _StubCycleRepository(cycle)
     app.dependency_overrides[get_scheduled_reminder_repository] = lambda: SCHEDULE_REMINDER_STUB
+    app.dependency_overrides[get_reminder_receipt_repository] = lambda: RECEIPT_STUB
     return TestClient(app)
 
 
@@ -516,6 +533,7 @@ def dispatch_reminders(client: TestClient, token: str | None) -> object:
 #: The one scheduled-reminder stub the client binds; a test that wants a
 #: clean table makes a fresh client after SCHEDULE_REMINDER_STUB.rows.clear().
 SCHEDULE_REMINDER_STUB = ScheduledReminderRepositoryStub()
+RECEIPT_STUB = ReminderReceiptRepositoryStub()
 
 
 #: A moment comfortably ahead of both cycle facts — schedule tests never

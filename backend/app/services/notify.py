@@ -23,6 +23,11 @@ from app.core.config import Settings
 from app.core.errors import AppError
 from app.models.employee import Employee
 from app.models.evaluation import Evaluation
+from app.models.reminder_receipt import (
+    KIND_IMMEDIATE,
+    KIND_SCHEDULED,
+    ReminderReceipt,
+)
 from app.models.scheduled_reminder import (
     STATUS_FAILED,
     STATUS_PENDING,
@@ -31,9 +36,12 @@ from app.models.scheduled_reminder import (
 )
 from app.repositories.evaluation_repository import EvaluationRepository
 from app.repositories.employee_repository import EmployeeRepository
+from app.repositories.reminder_receipt_repository import ReminderReceiptRepository
 from app.repositories.review_cycle_repository import ReviewCycleRepository
 from app.repositories.scheduled_reminder_repository import ScheduledReminderRepository
 from app.schemas.notifications import (
+    NotifiedEntryOut,
+    NotifiedList,
     ReminderSkipOut,
     ScheduledReminderList,
     ScheduledReminderOut,
@@ -41,26 +49,7 @@ from app.schemas.notifications import (
     SelfEvalReminderSummary,
 )
 from app.services.mail import send_self_eval_reminder
-from app.services.self_evaluation import (
-    PAST_SUBMISSION_WORDS,
-    current_cycle,
-    self_eval_progress,
-    submission_deadline_facts,
-)
-
-from app.core.auth import is_inactive
-from app.core.config import Settings
-from app.core.errors import AppError
-from app.models.employee import Employee
-from app.models.evaluation import Evaluation
-from app.repositories.evaluation_repository import EvaluationRepository
-from app.repositories.employee_repository import EmployeeRepository
-from app.repositories.review_cycle_repository import ReviewCycleRepository
-from app.schemas.notifications import (
-    ReminderSkipOut,
-    SelfEvalReminderSummary,
-)
-from app.services.mail import send_self_eval_reminder
+from app.services.roster_mapping import to_row
 from app.services.self_evaluation import (
     PAST_SUBMISSION_WORDS,
     current_cycle,
@@ -141,6 +130,9 @@ async def send_self_eval_reminders(
     evaluation_repository: EvaluationRepository,
     cycle_repository: ReviewCycleRepository,
     settings: Settings,
+    reminder_receipt_repository: ReminderReceiptRepository | None = None,
+    notification_kind: str = KIND_IMMEDIATE,
+    scheduled_reminder_id: int | None = None,
 ) -> SelfEvalReminderSummary:
     ids = _normalized_selection(employee_ids)
     cycle = await current_cycle(cycle_repository)
@@ -154,6 +146,7 @@ async def send_self_eval_reminders(
     days_left, _passed = submission_deadline_facts(cycle)
     sent = 0
     failed = 0
+    mailed: list[Employee] = []
     for wave in _waves(candidates):
         results = await asyncio.gather(
             *[
@@ -161,8 +154,29 @@ async def send_self_eval_reminders(
                 for employee, progress in wave
             ]
         )
+        mailed.extend(
+            employee
+            for (employee, _progress), accepted in zip(wave, results)
+            if accepted
+        )
         sent += sum(1 for accepted in results if accepted)
         failed += sum(1 for accepted in results if not accepted)
+
+    # The ledger reads after Graph's acceptance — only mail that left is
+    # receipted, so the Notified tab stays a list of facts.
+    if reminder_receipt_repository is not None and mailed:
+        now = datetime.datetime.now(datetime.timezone.utc)
+        await reminder_receipt_repository.add_many(
+            [
+                ReminderReceipt(
+                    employee_id=employee.employee_id,
+                    notification_kind=notification_kind,
+                    scheduled_reminder_id=scheduled_reminder_id,
+                    emailed_at=now,
+                )
+                for employee in mailed
+            ]
+        )
 
     return SelfEvalReminderSummary(
         review_year=cycle.review_year,
@@ -276,13 +290,15 @@ async def dispatch_due_reminders(
     employee_repository: EmployeeRepository,
     evaluation_repository: EvaluationRepository,
     cycle_repository: ReviewCycleRepository,
+    reminder_receipt_repository: ReminderReceiptRepository,
     settings: Settings,
 ) -> int:
     """The cron's turn: every pending promise whose moment has come sends
     through the same one code path the immediate button uses — one schedule
     shape, one skip rule. Rows read as their own turns (the repository's
     wave limit keeps a backlog bounded); the summary is stamped onto the row
-    whether the mail layer swallowed failures or not."""
+    whether the mail layer swallowed failures or not, and every accepted
+    send receipts into the ledger."""
     cycle = await current_cycle(cycle_repository)
     due = await scheduled_reminder_repository.due(
         now=datetime.datetime.now(datetime.timezone.utc), limit=_DISPATCH_BATCH_LIMIT
@@ -295,6 +311,9 @@ async def dispatch_due_reminders(
                 evaluation_repository=evaluation_repository,
                 cycle_repository=cycle_repository,
                 settings=settings,
+                reminder_receipt_repository=reminder_receipt_repository,
+                notification_kind=KIND_SCHEDULED,
+                scheduled_reminder_id=reminder.id,
             )
             await scheduled_reminder_repository.mark_status(
                 reminder.id, STATUS_SENT, sent_summary=_summary_wire(summary)
@@ -307,3 +326,61 @@ async def dispatch_due_reminders(
                 reminder.id, STATUS_FAILED
             )
     return len(due)
+
+
+#: The Notified tab's ceiling — receipts and pending promises both ride the
+#: dispatch's own cap, so one pass's worth always fits the read.
+_NOTIFIED_LIMIT = 500
+
+
+async def notified_entries(
+    *,
+    reminder_receipt_repository: ReminderReceiptRepository,
+    scheduled_reminder_repository: ScheduledReminderRepository,
+    employee_repository: EmployeeRepository,
+) -> NotifiedList:
+    """The tab's read: every triggered notification, one entry per event —
+    up-and-coming moments first (the timers), mail history after them,
+    newest moment first. Employees long gone from the roster or receipts
+    whose ids no longer resolve drop out, silently."""
+    receipts = await reminder_receipt_repository.latest(_NOTIFIED_LIMIT)
+    pending = await scheduled_reminder_repository.list_pending()
+
+    wanted: list[str] = []
+    for receipt in receipts:
+        wanted.append(receipt.employee_id)
+    for promise in pending:
+        wanted.extend(promise.employee_ids or [])
+    employees = await employee_repository.get_many(list(dict.fromkeys(wanted)))
+
+    entries: list[NotifiedEntryOut] = []
+    for promise in pending:
+        for employee_id in promise.employee_ids or []:
+            employee = employees.get(employee_id)
+            if employee is None:
+                continue
+            entries.append(
+                NotifiedEntryOut(
+                    employee=to_row(employee),
+                    state="scheduled",
+                    send_at=promise.scheduled_at,
+                )
+            )
+    # The promise half reads oldest-moment-first: the timer the admin waits
+    # on is the top one of its kind.
+    entries.sort(key=lambda entry: (entry.send_at or entry.emailed_at or _EPOCH).timestamp())
+    for receipt in receipts:
+        employee = employees.get(receipt.employee_id)
+        if employee is None:
+            continue
+        entries.append(
+            NotifiedEntryOut(
+                employee=to_row(employee),
+                state="sent",
+                emailed_at=receipt.emailed_at,
+            )
+        )
+    return NotifiedList(entries=entries)
+
+
+_EPOCH = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)

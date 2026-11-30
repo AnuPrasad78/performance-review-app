@@ -10,6 +10,7 @@ import datetime
 from typing import Literal
 
 from app.schemas.base import ApiModel
+from app.schemas.employee import RosterEmployeeOut
 
 #: Why one selected employee got no reminder: they already submitted (the
 #: send's skip rule), their id left the roster, or their roster status is
@@ -58,4 +59,25 @@ class ScheduledReminderList(ApiModel):
     summary of its dispatch, not into what is still coming."""
 
     reminders: list[ScheduledReminderOut]
+
+
+class NotifiedEntryOut(ApiModel):
+    """One event the Notified tab lists, in full column fidelity: the
+    employee as the roster serves them, plus what happened — kind `sent`
+    carries the moment the mail left, kind `scheduled` carries the moment
+    it will leave (the tab hangs its countdown on it)."""
+
+    employee: RosterEmployeeOut
+    state: Literal["sent", "scheduled"]
+    emailed_at: datetime.datetime | None = None
+    send_at: datetime.datetime | None = None
+
+
+class NotifiedList(ApiModel):
+    """The triggered-but-not-yet-sent promises first (the timers), then the
+    mail history, newest moment first. No paging — one dispatch wave's
+    worth is the table's ceiling."""
+
+    entries: list[NotifiedEntryOut]
+
 

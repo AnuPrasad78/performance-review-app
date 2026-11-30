@@ -19,6 +19,10 @@ from app.repositories.evaluation_repository import (
     get_evaluation_repository,
 )
 from app.repositories.employee_repository import EmployeeRepository, get_employee_repository
+from app.repositories.reminder_receipt_repository import (
+    ReminderReceiptRepository,
+    get_reminder_receipt_repository,
+)
 from app.repositories.review_cycle_repository import (
     ReviewCycleRepository,
     get_review_cycle_repository,
@@ -28,6 +32,7 @@ from app.repositories.scheduled_reminder_repository import (
     get_scheduled_reminder_repository,
 )
 from app.schemas.notifications import (
+    NotifiedList,
     ScheduledReminderList,
     ScheduledReminderOut,
     SelfEvalReminderRequest,
@@ -37,6 +42,7 @@ from app.schemas.notifications import (
 from app.services.notify import (
     cancel_scheduled_reminder,
     dispatch_due_reminders,
+    notified_entries,
     pending_scheduled_reminders,
     schedule_self_eval_reminders,
     send_self_eval_reminders,
@@ -55,16 +61,22 @@ async def post_self_eval_reminders(
     employee_repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
     evaluation_repository: Annotated[EvaluationRepository, Depends(get_evaluation_repository)],
     cycle_repository: Annotated[ReviewCycleRepository, Depends(get_review_cycle_repository)],
+    reminder_receipt_repository: Annotated[
+        ReminderReceiptRepository, Depends(get_reminder_receipt_repository)
+    ],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> SelfEvalReminderSummary:
     """Nudge the selected employees whose self-evaluation still belongs to
     them; the summary counts sends, per-recipient failures, and who was
-    skipped and why."""
+    skipped and why. Every mail that leaves receipts into the Notified
+    ledger."""
     return await send_self_eval_reminders(
         request.employee_ids,
         employee_repository=employee_repository,
         evaluation_repository=evaluation_repository,
         cycle_repository=cycle_repository,
+        reminder_receipt_repository=reminder_receipt_repository,
+        notification_kind="IMMEDIATE",
         settings=settings,
     )
 
@@ -123,6 +135,30 @@ async def delete_scheduled_self_eval_reminder(
     )
 
 
+@router.get(
+    "/notifications/reminders/notified",
+    response_model=NotifiedList,
+)
+async def get_notified_reminders(
+    _admin: Annotated[AuthUser, Depends(get_admin_user)],
+    employee_repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
+    scheduled_reminder_repository: Annotated[
+        ScheduledReminderRepository, Depends(get_scheduled_reminder_repository)
+    ],
+    reminder_receipt_repository: Annotated[
+        ReminderReceiptRepository, Depends(get_reminder_receipt_repository)
+    ],
+) -> NotifiedList:
+    """The Notified tab: every triggered notification — a due moment still
+    counting down (kind scheduled), or mail that already left (kind sent)
+    — one entry per event, roster columns riding along."""
+    return await notified_entries(
+        reminder_receipt_repository=reminder_receipt_repository,
+        scheduled_reminder_repository=scheduled_reminder_repository,
+        employee_repository=employee_repository,
+    )
+
+
 @router.post("/notifications/self-eval-reminders/dispatch", response_model=int)
 async def post_dispatch_due_reminders(
     settings: Annotated[Settings, Depends(get_settings)],
@@ -131,6 +167,9 @@ async def post_dispatch_due_reminders(
     cycle_repository: Annotated[ReviewCycleRepository, Depends(get_review_cycle_repository)],
     scheduled_reminder_repository: Annotated[
         ScheduledReminderRepository, Depends(get_scheduled_reminder_repository)
+    ],
+    reminder_receipt_repository: Annotated[
+        ReminderReceiptRepository, Depends(get_reminder_receipt_repository)
     ],
     authorization: Annotated[str | None, Header()] = None,
 ) -> int:
@@ -151,5 +190,6 @@ async def post_dispatch_due_reminders(
         employee_repository=employee_repository,
         evaluation_repository=evaluation_repository,
         cycle_repository=cycle_repository,
+        reminder_receipt_repository=reminder_receipt_repository,
         settings=settings,
     )
