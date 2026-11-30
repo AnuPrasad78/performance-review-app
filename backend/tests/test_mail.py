@@ -125,10 +125,16 @@ def test_reminder_progress_copy_covers_all_branches() -> None:
     untouched = reminder(progress=0)["message"]["body"]["content"]
     draft = reminder(progress=33)["message"]["body"]["content"]
     nearly = reminder(progress=67)["message"]["body"]["content"]
+    full = reminder(progress=100)["message"]["body"]["content"]
 
     assert "not yet started" in untouched
     assert "33% complete" in draft
     assert "67% complete" in nearly
+    # A fully drafted, unsubmitted form reads as the sign-off pending — the
+    # one step left — never as a bare "100% complete".
+    assert "sign-off" in full
+    assert "is pending" in full
+    assert "100% complete" not in full
 
 
 def test_reminder_report_progress_receives_progress_in_email() -> None:

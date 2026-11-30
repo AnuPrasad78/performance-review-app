@@ -302,6 +302,15 @@ describe('NotifyPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('reads a fully drafted row as sign-off pending instead of a percentage', async () => {
+    fetchReviewBoardMock.mockResolvedValue(
+      boardPage([boardRow(ASHA, 'self_evaluation_in_progress', 100)]),
+    )
+    render(page())
+
+    expect(await screen.findByText('Sign-off pending')).toBeInTheDocument()
+  })
+
   it('claims individual rows through their checkboxes and counts them', async () => {
     const user = userEvent.setup()
     render(page())

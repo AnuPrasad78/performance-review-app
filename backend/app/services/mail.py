@@ -286,11 +286,18 @@ def _deadline_day(moment: datetime.datetime) -> str:
 def _progress_statement(progress: int) -> str:
     """The one self-evaluation status sentence both bodies share — it speaks
     for the whole cycle on its own, so the buyer of the sentence only wraps
-    it in the channel's emphasis."""
+    it in the channel's emphasis. Filled-but-for-the-submit reads as the
+    sign-off pending: the six slots said 100, the form still isn't."""
     if progress <= 0:
         return (
             "Our records show you have not yet started your self-evaluation "
             "for the cycle's Annual Performance Review."
+        )
+    if progress >= 100:
+        return (
+            "Our records show every part of your self-evaluation for the "
+            "cycle's Annual Performance Review is complete — only the final "
+            "sign-off, submitting your form, is pending."
         )
     return (
         f"Our records show your self-evaluation is {progress}% complete "
@@ -301,13 +308,19 @@ def _progress_statement(progress: int) -> str:
 def _progress_statement_html(progress: int, review_year: int) -> str:
     statement = _progress_statement(progress)
     year = f"{review_year} Annual Performance Review"
+    year_phrase = "the cycle's Annual Performance Review"
     if progress <= 0:
         return statement.replace(
             "not yet started", "<strong>not yet started</strong>"
-        ).replace("the cycle's Annual Performance Review", f"the {year}")
+        ).replace(year_phrase, f"the {year}")
+    if progress >= 100:
+        return statement.replace(
+            "final sign-off, submitting your form",
+            "<strong>final sign-off</strong>, submitting your form",
+        ).replace(year_phrase, f"the {year}")
     return statement.replace(
         f"{progress}% complete", f"<strong>{progress}% complete</strong>"
-    ).replace("the cycle's Annual Performance Review", f"the {year}")
+    ).replace(year_phrase, f"the {year}")
 
 
 def _progress_statement_text(progress: int, review_year: int) -> str:

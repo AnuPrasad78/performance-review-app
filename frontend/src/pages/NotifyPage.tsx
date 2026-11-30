@@ -337,12 +337,14 @@ export function NotifyPage() {
     {
       key: 'progress',
       header: 'Self-evaluation',
-      cell: (row) =>
-        typeof row.progressPercent === 'number' ? (
-          `${row.progressPercent}%`
-        ) : (
-          <ReviewStatusPill status={row.status} />
-        ),
+      cell: (row) => {
+        if (typeof row.progressPercent !== 'number') {
+          return <ReviewStatusPill status={row.status} />
+        }
+        // All six slots filled but the form unsubmitted = the sign-off is
+        // what is left — a number would undersell the one missing step.
+        return row.progressPercent >= 100 ? 'Sign-off pending' : `${row.progressPercent}%`
+      },
     },
   ]
 
