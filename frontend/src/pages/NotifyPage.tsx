@@ -211,7 +211,7 @@ export function NotifyPage() {
 
   const columns: readonly DataTableColumn<ReviewStatusWire>[] = [
     { key: 'name', header: 'Name', sortKey: 'employeeName', cell: (row) => row.employee.name },
-    { key: 'email', header: 'Email', sortKey: 'email', wrap: true, cell: (row) => row.employee.email },
+    { key: 'email', header: 'Email', sortKey: 'email', cell: (row) => row.employee.email },
     {
       key: 'reportingManager',
       header: 'Reporting manager',
@@ -308,6 +308,7 @@ export function NotifyPage() {
             <>
               <DataTable<ReviewStatusWire>
                 centered
+                mobileScrollHint
                 columns={columns}
                 rows={board.reviews}
                 rowKey={(row) => row.employee.employeeId}

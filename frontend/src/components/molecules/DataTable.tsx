@@ -193,20 +193,24 @@ export function DataTable<Row>({
                 onClick={selectable ? () => onRowClick?.(row) : undefined}
                 onKeyDown={selectable ? (event) => activate(event, row) : undefined}
               >
-                {selection !== undefined &&
-                (selection.isSelectable === undefined || selection.isSelectable(row)) ? (
+                {selection !== undefined ? (
                   <td className="table__check-cell">
-                    <input
-                      type="checkbox"
-                      className="table__check"
-                      checked={selection.selectedKeys.has(key)}
-                      onChange={(event) => {
-                        event.stopPropagation()
-                        selection.toggleRow(row)
-                      }}
-                      onClick={(event) => event.stopPropagation()}
-                      aria-label={selection.ariaLabel(row)}
-                    />
+                    {/* Every row owns its check cell even when the row is
+                        not claimable — dropping the cell would shift the
+                        whole row one column left of its header. */}
+                    {selection.isSelectable === undefined || selection.isSelectable(row) ? (
+                      <input
+                        type="checkbox"
+                        className="table__check"
+                        checked={selection.selectedKeys.has(key)}
+                        onChange={(event) => {
+                          event.stopPropagation()
+                          selection.toggleRow(row)
+                        }}
+                        onClick={(event) => event.stopPropagation()}
+                        aria-label={selection.ariaLabel(row)}
+                      />
+                    ) : null}
                   </td>
                 ) : null}
                 {columns.map((column) => (
