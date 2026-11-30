@@ -112,13 +112,13 @@ function renderReviewPdf(
   y = 34
 
   const identityRows: readonly (readonly [string, string])[] = [
-    ['Employee', document.employee.name],
+    ['Name', document.employee.name],
     ['Employee ID', document.employee.employeeId],
     ['Designation', document.employee.designation],
     ['Location', document.employee.location],
     ['Org / Current account / Project', `${document.employee.org} / ${document.employee.currentAccount} / ${document.employee.project}`],
     ['Reporting manager', document.employee.reportingManager],
-    ['Performance period', '1-Jan-2026 to 31-Dec-2026'],
+    ['Performance review period', '1-Jan-2026 to 31-Dec-2026'],
   ]
   for (const [label, value] of identityRows) {
     if (y > PAGE_BOTTOM_MM) {

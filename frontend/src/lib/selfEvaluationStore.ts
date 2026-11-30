@@ -88,9 +88,11 @@ function ratingOf(value: number | null): RatingValue | null {
 
 function commitmentsFromApi(values: readonly { commitment: string; support: string }[]): readonly ForwardCommitment[] {
   // Positional ids only: the wire list is authoritative and the ids exist so
-  // the form's React keys and change handlers can address a row.
-  if (values.length === 0) return EMPTY_COMMITMENTS.map((commitment) => ({ ...commitment }))
-  return values.map((entry, index) => ({ ...entry, id: index + 1 }))
+  // the form's React keys and change handlers can address a row. Rows are
+  // padded up to the baseline so the form never shows fewer than the form's
+  // three slots; blank padding is filtered out of any rendered preview.
+  const rows = values.map((entry, index) => ({ ...entry, id: index + 1 }))
+  return rows.concat(EMPTY_COMMITMENTS.slice(Math.min(rows.length, EMPTY_COMMITMENTS.length)))
 }
 
 function managerCommentOf(value: string): string | null {
@@ -156,19 +158,21 @@ export function payloadFromDraft(draft: SelfEvaluationDraft): SelfEvaluationPart
     // backend — the regression test pins the body's key name.
     selfRating: draft.overallRating,
     overallSummary: draft.overallSummary,
-    forwardCommitments: draft.commitments.map(({ commitment, support }) => ({
-      commitment,
-      support,
-    })),
+    forwardCommitments: filledCommitmentsOf(draft),
   }
+}
+
+/** Blank scratch rows stay out of the wire: the persisted list counts
+    against the backend's commitment cap and rows past it are refused. */
+function filledCommitmentsOf(draft: SelfEvaluationDraft): { commitment: string; support: string }[] {
+  return draft.commitments
+    .filter((commitment) => commitment.commitment.trim() !== '' || commitment.support.trim() !== '')
+    .map(({ commitment, support }) => ({ commitment, support }))
 }
 
 export function commitmentsPayloadFromDraft(draft: SelfEvaluationDraft): SelfEvaluationPartial {
   return {
-    forwardCommitments: draft.commitments.map(({ commitment, support }) => ({
-      commitment,
-      support,
-    })),
+    forwardCommitments: filledCommitmentsOf(draft),
   }
 }
 

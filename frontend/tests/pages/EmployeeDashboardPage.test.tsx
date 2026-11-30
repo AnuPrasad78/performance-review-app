@@ -131,7 +131,7 @@ describe('EmployeeDashboardPage — shell', () => {
     expect(within(popover).getAllByText('Priya Raghavan')).toHaveLength(2)
   })
 
-  it('the profile shows BP (business partner) in place of DH/DP', async () => {
+  it('the profile shows the BP and the delivery head from the API row', async () => {
     const user = userEvent.setup()
     vi.stubGlobal('fetch', apiReturning(openWire()))
     render(page())
@@ -141,8 +141,8 @@ describe('EmployeeDashboardPage — shell', () => {
     const popover = await screen.findByRole('dialog', { name: 'Session details' })
     const bp = within(popover).getByText('BP')
     expect(bp.nextElementSibling).toHaveTextContent('John D')
-    expect(within(popover).queryByText('DH/DP')).not.toBeInTheDocument()
-    expect(within(popover).queryByText('Arumugam Thiraviam')).not.toBeInTheDocument()
+    const head = within(popover).getByText('Delivery head')
+    expect(head.nextElementSibling).toHaveTextContent('Arumugam Thiraviam')
   })
 
   it('the profile closes on a click anywhere outside it, and on Escape', async () => {
@@ -536,7 +536,7 @@ describe('EmployeeDashboardPage — submit gate', () => {
 })
 
 describe('EmployeeDashboardPage — forward commitments', () => {
-  it('adds and removes optional commitments but never leaves the list empty', async () => {
+  it('opens with three blank slots behind one shared header, and only extra rows can be added and removed', async () => {
     const user = userEvent.setup()
     vi.stubGlobal('fetch', apiReturning(openWire()))
 
@@ -547,13 +547,19 @@ describe('EmployeeDashboardPage — forward commitments', () => {
     }
 
     expect(await screen.findByLabelText('Commitment 1')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Remove commitment 1' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Commitment 2')).toBeInTheDocument()
+    expect(screen.getByLabelText('Commitment 3')).toBeInTheDocument()
+    // One shared header pair, not a label per row.
+    expect(screen.getAllByText('Commitment')).toHaveLength(1)
+    expect(screen.getAllByText('Agreed support / conditions')).toHaveLength(1)
+    // The baseline rows are permanent.
+    expect(screen.queryByRole('button', { name: /^Remove commitment/ })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Add commitment' }))
-    expect(screen.getByLabelText('Commitment 2')).toBeInTheDocument()
+    expect(screen.getByLabelText('Commitment 4')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Remove commitment 2' }))
-    expect(screen.queryByLabelText('Commitment 2')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove commitment 4' }))
+    expect(screen.queryByLabelText('Commitment 4')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Commitment 1')).toBeInTheDocument()
   })
 

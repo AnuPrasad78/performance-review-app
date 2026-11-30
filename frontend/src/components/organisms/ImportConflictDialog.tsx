@@ -70,15 +70,16 @@ export function ImportConflictDialog({
     <Modal open={open} label="Employees already exist" onClose={onDismiss}>
       <div className="modal__body">
         <p style={{ marginBottom: '12px' }}>{importSummary}</p>
-        <table className="table">
-          <thead>
-            <tr>
-              <th scope="col">Employee</th>
-              <th scope="col">Current</th>
-              <th scope="col">Incoming</th>
-              <th scope="col">Decision</th>
-            </tr>
-          </thead>
+        <div className="table-scroll">
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">Employee</th>
+                <th scope="col">Current</th>
+                <th scope="col">Incoming</th>
+                <th scope="col">Decision</th>
+              </tr>
+            </thead>
           <tbody>
             {conflicts.map((conflict) => {
               const rows = changedRows(conflict)
@@ -126,8 +127,9 @@ export function ImportConflictDialog({
                 </tr>
               )
             })}
-          </tbody>
-        </table>
+            </tbody>
+          </table>
+        </div>
         <p style={{ marginTop: '12px', color: 'var(--ink-3)' }}>
           {conflicts.length === 0
             ? 'Employees whose email already matches stay exactly as they are.'

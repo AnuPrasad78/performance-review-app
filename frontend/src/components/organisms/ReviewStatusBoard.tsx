@@ -78,20 +78,19 @@ const blankOr = (value: string): ReactNode =>
 /** The upload CSV's fields the board did not already show, appended after
     its own columns so those keep their place; every one sorts. */
 const ROSTER_TAIL_COLUMNS: readonly DataTableColumn<EmployeeReviewStatus>[] = [
-  { key: 'employeeId', header: 'Employee ID', sortKey: 'employeeId', hideOnMobile: true, cell: (entry) => entry.employee.employeeId },
-  { key: 'designation', header: 'Designation', sortKey: 'designation', hideOnMobile: true, cell: (entry) => blankOr(entry.employee.designation) },
-  { key: 'businessUnit', header: 'Business unit', sortKey: 'businessUnit', hideOnMobile: true, cell: (entry) => blankOr(entry.employee.businessUnit) },
-  { key: 'currentAccount', header: 'Current account', sortKey: 'currentAccount', hideOnMobile: true, cell: (entry) => blankOr(entry.employee.currentAccount) },
-  { key: 'project', header: 'Project', sortKey: 'project', hideOnMobile: true, cell: (entry) => blankOr(entry.employee.project) },
-  { key: 'deliveryHead', header: 'Delivery head', sortKey: 'deliveryHead', hideOnMobile: true, cell: (entry) => blankOr(entry.employee.deliveryHead) },
-  { key: 'deliveryManager', header: 'Delivery manager', sortKey: 'deliveryManager', hideOnMobile: true, cell: (entry) => blankOr(entry.employee.deliveryManager) },
-  { key: 'businessPartner', header: 'Business partner', sortKey: 'businessPartner', hideOnMobile: true, cell: (entry) => blankOr(entry.employee.businessPartner) },
-  { key: 'employmentStatus', header: 'Status', sortKey: 'employmentStatus', hideOnMobile: true, cell: (entry) => entry.employee.status },
+  { key: 'employeeId', header: 'Employee ID', sortKey: 'employeeId', cell: (entry) => entry.employee.employeeId },
+  { key: 'designation', header: 'Designation', sortKey: 'designation', cell: (entry) => blankOr(entry.employee.designation) },
+  { key: 'businessUnit', header: 'Business unit', sortKey: 'businessUnit', cell: (entry) => blankOr(entry.employee.businessUnit) },
+  { key: 'currentAccount', header: 'Current account', sortKey: 'currentAccount', cell: (entry) => blankOr(entry.employee.currentAccount) },
+  { key: 'project', header: 'Project', sortKey: 'project', cell: (entry) => blankOr(entry.employee.project) },
+  { key: 'deliveryHead', header: 'Delivery head', sortKey: 'deliveryHead', cell: (entry) => blankOr(entry.employee.deliveryHead) },
+  { key: 'deliveryManager', header: 'Delivery manager', sortKey: 'deliveryManager', cell: (entry) => blankOr(entry.employee.deliveryManager) },
+  { key: 'businessPartner', header: 'Business partner', sortKey: 'businessPartner', cell: (entry) => blankOr(entry.employee.businessPartner) },
+  { key: 'employmentStatus', header: 'Status', sortKey: 'employmentStatus', cell: (entry) => entry.employee.status },
   {
     key: 'joiningDate',
     header: 'Date of joining',
     sortKey: 'joiningDate',
-    hideOnMobile: true,
     cell: (entry) => (entry.employee.joiningDate === '' ? blankOr('') : formatIsoDate(entry.employee.joiningDate)),
   },
 ]
@@ -151,7 +150,7 @@ export function ReviewStatusBoard({
         return <span title={name}>{name.length <= 16 ? name : `${name.slice(0, 16)}...`}</span>
       },
     },
-    { key: 'email', header: 'Email', cell: (entry) => entry.employee.email, hideOnMobile: true },
+    { key: 'email', header: 'Email', cell: (entry) => entry.employee.email, },
     { key: 'status', header: 'Evaluation status', cell: (entry) => <ReviewStatusPill status={entry.status} /> },
     {
       key: 'submittedAt',
@@ -163,23 +162,20 @@ export function ReviewStatusBoard({
         ) : (
           formatIsoDate(entry.submittedAt)
         ),
-      hideOnMobile: true,
     },
     {
       key: 'reportingManager',
       header: 'Reporting manager',
       sortKey: 'reportingManager',
       cell: (entry) => entry.employee.reportingManager,
-      hideOnMobile: true,
     },
     {
       key: 'location',
       header: 'Location',
       sortKey: 'location',
       cell: (entry) => entry.employee.location,
-      hideOnMobile: true,
     },
-    { key: 'org', header: 'Org', sortKey: 'org', cell: (entry) => entry.employee.org, hideOnMobile: true },
+    { key: 'org', header: 'Org', sortKey: 'org', cell: (entry) => entry.employee.org, },
     // The rest of the roster upload's fields, in the CSV's own order.
     ...ROSTER_TAIL_COLUMNS,
   ]
@@ -218,7 +214,7 @@ export function ReviewStatusBoard({
           />
         </div>
         <Card>
-          <div className="pie-card__head">
+          <div className="table-head">
             <h2 className="card__caption card__caption--accent">Review status</h2>
           </div>
           <div className="pie-card__body" aria-busy={pieBusy === true || undefined}>
@@ -266,6 +262,7 @@ export function ReviewStatusBoard({
             rowKey={(entry) => entry.employee.email}
             sort={sort}
             headerAdornments={headerAdornments}
+            mobileScrollHint
             onRowClick={review !== undefined ? (entry) => setSelected(entry) : undefined}
             activeRowKey={review !== undefined ? (selected?.employee.email ?? null) : null}
             emptyMessage={

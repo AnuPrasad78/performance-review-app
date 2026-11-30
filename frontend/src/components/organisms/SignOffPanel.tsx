@@ -17,7 +17,7 @@ interface SignoffRow {
 
 const columns: readonly DataTableColumn<SignoffRow>[] = [
   { key: 'employee', header: 'Employee', cell: (row) => row.employee },
-  { key: 'designation', header: 'Designation', cell: (row) => row.designation },
+  { key: 'designation', header: 'Designation', cell: (row) => row.designation, hideOnMobile: true },
   {
     key: 'date',
     header: 'Date (dd-Mmm-yyyy)',

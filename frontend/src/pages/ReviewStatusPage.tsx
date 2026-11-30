@@ -290,11 +290,11 @@ export function ReviewStatusPage() {
                 <TableSkeleton
                   columns={[
                     { weight: 2.4 },
-                    { weight: 2.8, desktopOnly: true },
-                    { weight: 1.4, desktopOnly: true },
-                    { weight: 2.2, desktopOnly: true },
-                    { weight: 2.6, desktopOnly: true },
-                    { weight: 1.8, desktopOnly: true },
+                    { weight: 2.8 },
+                    { weight: 1.4 },
+                    { weight: 2.2 },
+                    { weight: 2.6 },
+                    { weight: 1.8 },
                   ]}
                 />
               </>

@@ -534,7 +534,7 @@ describe('UsersPage', () => {
     expect(screen.getByText('Are you sure you want to deactivate the user?')).toBeInTheDocument()
     expect(patchEmployeeMock).not.toHaveBeenCalled()
 
-    await user.click(within(popup).getByRole('button', { name: 'Deactivate' }))
+    await user.click(within(popup).getByRole('button', { name: 'Yes, Deactivate' }))
 
     await waitFor(() => {
       expect(patchEmployeeMock).toHaveBeenCalledWith('EMP-V001', { status: 'Inactive' })
@@ -543,6 +543,51 @@ describe('UsersPage', () => {
     })
     // The flip's confirms stay clear of the row's card open.
     expect(screen.queryByRole('dialog', { name: 'More about Asha Menon' })).not.toBeInTheDocument()
+  })
+
+  it('activating asks first too and the confirmed flip patches the row', async () => {
+    fetchEmployeesMock.mockResolvedValue(pageResult([{ ...ASHA, status: 'Inactive' }], 1))
+    patchEmployeeMock.mockResolvedValue({
+      ok: true,
+      employee: { ...ASHA, status: 'Active' },
+    })
+    render(page())
+    const user = userEvent.setup()
+    await screen.findByText('Roster · 1 employee')
+
+    await user.click(
+      within(screen.getByRole('row', { name: /Asha Menon/ })).getByRole('button', { name: 'Activate Asha Menon' }),
+    )
+
+    // The confirm popup holds the patch — nothing moves until the answer.
+    const popup = await screen.findByRole('dialog', { name: 'Activate Asha Menon' })
+    expect(screen.getByText('Are you sure you want to activate the user?')).toBeInTheDocument()
+    expect(patchEmployeeMock).not.toHaveBeenCalled()
+
+    await user.click(within(popup).getByRole('button', { name: 'Yes, Activate' }))
+
+    await waitFor(() => {
+      expect(patchEmployeeMock).toHaveBeenCalledWith('EMP-V001', { status: 'Active' })
+      expect(fetchEmployeesMock).toHaveBeenLastCalledWith({ page: 1 })
+    })
+    expect(screen.queryByRole('dialog', { name: 'Activate Asha Menon' })).not.toBeInTheDocument()
+  })
+
+  it('answering No, Cancel in the confirm popup leaves the row untouched', async () => {
+    fetchEmployeesMock.mockResolvedValue(pageResult([ASHA], 1))
+    render(page())
+    const user = userEvent.setup()
+    await screen.findByText('Roster · 1 employee')
+
+    await user.click(
+      within(screen.getByRole('row', { name: /Asha Menon/ })).getByRole('button', { name: 'Deactivate Asha Menon' }),
+    )
+    const popup = await screen.findByRole('dialog', { name: 'Deactivate Asha Menon' })
+    await user.click(within(popup).getByRole('button', { name: 'No, Cancel' }))
+
+    expect(patchEmployeeMock).not.toHaveBeenCalled()
+    expect(fetchEmployeesMock).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog', { name: 'Deactivate Asha Menon' })).not.toBeInTheDocument()
   })
 
   it('a failed status flip surfaces as a toast and skips the re-read', async () => {
@@ -560,7 +605,7 @@ describe('UsersPage', () => {
       within(screen.getByRole('row', { name: /Asha Menon/ })).getByRole('button', { name: 'Deactivate Asha Menon' }),
     )
     const popup = await screen.findByRole('dialog', { name: 'Deactivate Asha Menon' })
-    await user.click(within(popup).getByRole('button', { name: 'Deactivate' }))
+    await user.click(within(popup).getByRole('button', { name: 'Yes, Deactivate' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Could not reach the review API.',

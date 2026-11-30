@@ -7,6 +7,7 @@ import { ExportMenuButton } from '../molecules/ExportMenuButton'
 import type { ExportFormat } from '../../lib/tableExport'
 import { Modal } from '../molecules/Modal'
 import { Pager } from '../molecules/Pager'
+import { Toggle } from '../atoms/Toggle'
 import { EmployeeDetailCard } from './EmployeeDetailCard'
 import { useProfileReview, type ProfileReviewActions } from '../../hooks/useProfileReview'
 import type {
@@ -15,6 +16,52 @@ import type {
   EmployeePatchResult,
   EmployeeStatus,
 } from '../../lib/types'
+
+/** The status flip's confirm popup, shared by both directions: the buttons
+    answer yes/no, the page's re-read follows the confirmed patch. */
+function StatusConfirmModal({
+  target,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  target: { employee: Employee; status: EmployeeStatus }
+  busy: boolean
+  onClose: () => void
+  onConfirm: (target: { employee: Employee; status: EmployeeStatus }) => void
+}) {
+  const activating = target.status === 'Active'
+  return (
+    <Modal
+      open
+      label={`${activating ? 'Activate' : 'Deactivate'} ${target.employee.name}`}
+      onClose={onClose}
+    >
+      <div className="modal__body">
+        {activating ? null : (
+          <p style={{ marginBottom: '12px' }}>
+            This will hide {target.employee.name} from the review roster.
+          </p>
+        )}
+        <p style={{ color: 'var(--ink-3)' }}>
+          Are you sure you want to {activating ? 'activate' : 'deactivate'} the user?
+        </p>
+      </div>
+      <div className="modal__actions">
+        <Button variant="ghost" disabled={busy} onClick={onClose}>
+          No, Cancel
+        </Button>
+        <Button
+          variant={activating ? 'primary' : 'danger'}
+          busy={busy}
+          onClick={() => onConfirm(target)}
+        >
+          {activating ? 'Yes, Activate' : 'Yes, Deactivate'}
+        </Button>
+      </div>
+    </Modal>
+  )
+}
 
 export interface UsersTableCardProps {
   employees: readonly Employee[]
@@ -71,9 +118,10 @@ export function UsersTableCard({
       moved Employee ID or email never blinks the popup away. */
   const [savedRow, setSavedRow] = useState<Employee | null>(null)
   const [statusBusyId, setStatusBusyId] = useState<string | null>(null)
-  /** The row whose deactivation is awaiting the confirm popup — the flip
-      only patches once the admin answers the dialog. */
-  const [deactivationTarget, setDeactivationTarget] = useState<Employee | null>(null)
+  /** The row whose status flip is awaiting the confirm popup — both
+      directions go through the dialog; the patch only fires after the
+      admin's answer. */
+  const [statusTarget, setStatusTarget] = useState<{ employee: Employee; status: EmployeeStatus } | null>(null)
   const selected: Employee | null =
     selectedId === null
       ? null
@@ -115,47 +163,40 @@ export function UsersTableCard({
   }
 
   /** Sort keys are the wire words the backend whitelists; the Status cell is
-      one button that names the current state — deactivation asks first,
-      reactivation is safe to take immediately — and the click stays clear of
-      the row's profile-card open. */
+      one button that names the action — both directions confirm through the
+      popup — and the click stays clear of the row's profile-card open. */
   const columns: readonly DataTableColumn<Employee>[] = [
-    { key: 'employeeId', header: 'Employee ID', sortKey: 'employeeId', cell: (employee) => employee.employeeId, hideOnMobile: true },
+    { key: 'employeeId', header: 'Employee ID', sortKey: 'employeeId', cell: (employee) => employee.employeeId, },
     { key: 'name', header: 'Name', sortKey: 'employeeName', cell: (employee) => employee.name },
-    { key: 'email', header: 'Email', sortKey: 'email', cell: (employee) => employee.email },
-    { key: 'designation', header: 'Designation', sortKey: 'designation', cell: (employee) => employee.designation, hideOnMobile: true },
-    { key: 'businessUnit', header: 'Business unit', sortKey: 'businessUnit', cell: (employee) => employee.businessUnit, hideOnMobile: true },
+    { key: 'email', header: 'Email', sortKey: 'email', cell: (employee) => employee.email, wrap: true },
+    { key: 'designation', header: 'Designation', sortKey: 'designation', cell: (employee) => employee.designation, },
+    { key: 'businessUnit', header: 'Business unit', sortKey: 'businessUnit', cell: (employee) => employee.businessUnit, },
     {
       key: 'reportingManager',
       header: 'Reporting manager',
       sortKey: 'reportingManager',
       cell: (employee) => employee.reportingManager,
-      hideOnMobile: true,
     },
     {
       key: 'status',
       header: 'Status',
       sortKey: 'employmentStatus',
-      hideOnMobile: true,
       cell:
         onSetStatus === undefined
           ? (employee) => employee.status
           : (employee) => (
-              <Button
-                variant={employee.status === 'Active' ? 'ghost' : 'primary'}
-                size="sm"
-                aria-label={`${employee.status === 'Active' ? 'Deactivate' : 'Reactivate'} ${employee.name}`}
+              <Toggle
+                value={employee.status === 'Active'}
+                ariaLabel={`${employee.status === 'Active' ? 'Deactivate' : 'Activate'} ${employee.name}`}
                 disabled={statusBusyId === employee.employeeId}
-                onClick={(event) => {
+                onChange={(event) => {
                   event.stopPropagation()
-                  if (employee.status === 'Active') {
-                    setDeactivationTarget(employee)
-                  } else {
-                    void setStatus(employee, 'Active')
-                  }
+                  setStatusTarget({
+                    employee,
+                    status: employee.status === 'Active' ? 'Inactive' : 'Active',
+                  })
                 }}
-              >
-                {employee.status}
-              </Button>
+              />
             ),
     },
   ]
@@ -169,21 +210,28 @@ export function UsersTableCard({
     return adornments
   })()
   return (
-    <Card caption={`Roster · ${employees.length} ${employees.length === 1 ? 'employee' : 'employees'}`} captionAccent>
-      <div className="table-toolbar">
-        <ExportMenuButton
-          label="Employee Master Data View"
-          note="Downloads include only the employees matching the search and filters currently applied."
-          onExport={onExport}
-        />
-        {tableControls ?? null}
+    <Card>
+      <div className="table-head">
+        <h2 className="card__caption card__caption--accent">
+          Roster · {employees.length} {employees.length === 1 ? 'employee' : 'employees'}
+        </h2>
+        <div className="table-toolbar">
+          <ExportMenuButton
+            label="Employee Master Data View"
+            note="Downloads include only the employees matching the search and filters currently applied."
+            onExport={onExport}
+          />
+          {tableControls ?? null}
+        </div>
       </div>
       <DataTable
+        centered
         columns={columns}
         rows={employees}
         rowKey={(employee) => employee.employeeId}
         sort={sort}
         headerAdornments={headerAdornments}
+        mobileScrollHint
         emptyMessage={emptyMessage}
         onRowClick={(employee) => setSelectedId(employee.employeeId)}
         activeRowKey={selected?.employeeId ?? null}
@@ -200,35 +248,16 @@ export function UsersTableCard({
           saveBusy={saveBusy}
         />
       ) : null}
-      {deactivationTarget !== null ? (
-        <Modal
-          open
-          label={`Deactivate ${deactivationTarget.name}`}
-          onClose={() => setDeactivationTarget(null)}
-        >
-          <div className="modal__body">
-            <p style={{ marginBottom: '12px' }}>
-              This will hide {deactivationTarget.name} from the review roster.
-            </p>
-            <p style={{ color: 'var(--ink-3)' }}>Are you sure you want to deactivate the user?</p>
-          </div>
-          <div className="modal__actions">
-            <Button variant="ghost" onClick={() => setDeactivationTarget(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              busy={statusBusyId === deactivationTarget.employeeId}
-              onClick={() => {
-                const target = deactivationTarget
-                setDeactivationTarget(null)
-                void setStatus(target, 'Inactive')
-              }}
-            >
-              Deactivate
-            </Button>
-          </div>
-        </Modal>
+      {statusTarget !== null ? (
+        <StatusConfirmModal
+          target={statusTarget}
+          busy={statusBusyId === statusTarget.employee.employeeId}
+          onClose={() => setStatusTarget(null)}
+          onConfirm={(target) => {
+            setStatusTarget(null)
+            void setStatus(target.employee, target.status)
+          }}
+        />
       ) : null}
     </Card>
   )

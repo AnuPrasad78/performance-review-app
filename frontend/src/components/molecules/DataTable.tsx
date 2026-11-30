@@ -16,6 +16,9 @@ export interface DataTableColumn<Row> {
   cell: (row: Row) => ReactNode
   /** Secondary columns drop out in phone view so the table stays readable. */
   hideOnMobile?: boolean
+  /** Long free-form cells (an email address) wrap on a phone instead of
+      driving the row's horizontal scroll everywhere else stills nowrap. */
+  wrap?: boolean
   /** The wire sort word this header toggles; the column is sortable only
       while the table carries a `sort` prop. */
   sortKey?: string
@@ -25,7 +28,11 @@ export interface DataTableColumn<Row> {
 }
 
 function cellClass<Row>(column: DataTableColumn<Row>): string | undefined {
-  const classes = [column.hideOnMobile ? 'col-desktop' : '', column.sticky ? 'table__cell--sticky' : '']
+  const classes = [
+    column.hideOnMobile ? 'col-desktop' : '',
+    column.sticky ? 'table__cell--sticky' : '',
+    column.wrap ? 'table__wrap' : '',
+  ]
     .filter(Boolean)
     .join(' ')
   return classes === '' ? undefined : classes
@@ -44,6 +51,13 @@ export interface DataTableProps<Row> {
   /** One node per column key rendered beside the header text — a column
       filter menu lives here when a table needs one. */
   headerAdornments?: Readonly<Record<string, ReactNode>>
+  /** Centers every header and cell — for tables whose columns read as
+      uniform entries (the roster), not ledgers that scan on the left. */
+  centered?: boolean
+  /** Phone affordance for wide tables that keep every column: the scroll hint
+      labels the swipe that reveals the rest (off by default — a hint on a
+      table that already fits is noise). */
+  mobileScrollHint?: boolean
 }
 
 export function DataTable<Row>({
@@ -55,6 +69,8 @@ export function DataTable<Row>({
   activeRowKey = null,
   sort,
   headerAdornments,
+  mobileScrollHint = false,
+  centered = false,
 }: DataTableProps<Row>) {
   const selectable = onRowClick !== undefined
 
@@ -66,8 +82,14 @@ export function DataTable<Row>({
   }
 
   return (
-    <div className="table-scroll">
-      <table className="table">
+    <>
+      {mobileScrollHint ? (
+        <p className="table-scroll-hint" aria-hidden="true">
+          SWIPE THE TABLE SIDEWAYS TO SEE EVERY COLUMN
+        </p>
+      ) : null}
+      <div className="table-scroll">
+        <table className={centered ? 'table table--center' : 'table'}>
         <thead>
           <tr>
             {columns.map((column) => {
@@ -135,8 +157,10 @@ export function DataTable<Row>({
             )
           })
         )}
-      </tbody>
-      </table>
-    </div>
+        </tbody>
+        </table>
+      </div>
+    </>
   )
 }
+
