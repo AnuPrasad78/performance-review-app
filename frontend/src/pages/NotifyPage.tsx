@@ -246,6 +246,7 @@ export function NotifyPage() {
         typeof row.progressPercent === 'number' ? (
           <ProgressMeter
             label="Self-evaluation"
+            showLabel={false}
             percent={row.progressPercent}
             valueLabel={`${row.progressPercent}%`}
           />
