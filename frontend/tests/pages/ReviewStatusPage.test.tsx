@@ -578,7 +578,7 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     })
   })
 
-  it('Clear all empties the page filters but keeps the status funnel', async () => {
+  it('Clear all empties the page filters and the status funnel', async () => {
     render(page())
     const user = userEvent.setup()
     await screen.findByRole('table')
@@ -600,7 +600,7 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
 
     await user.click(screen.getByRole('button', { name: 'Clear all' }))
     await waitFor(() => {
-      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'manager_evaluation_in_progress' })
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'all' })
     })
   })
 

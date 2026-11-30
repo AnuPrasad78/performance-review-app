@@ -29,7 +29,7 @@ def test_board_joins_roster_rows_with_evaluation_states() -> None:
             "IN_MANAGER_REVIEW",
             employee_id="EMP-V003",
             employee_signed_at=datetime.datetime(
-                2027, 1, 10, 14, 30, tzinfo=datetime.timezone.utc
+                2027, 1, 10, 14, 30, tzinfo=datetime.UTC
             ),
         ),
     ]
@@ -380,7 +380,7 @@ def test_board_sort_by_submitted_date_keeps_unsigned_rows_last() -> None:
     bilal = roster_employee("EMP-V002", "Bilal Khan")
     cara = roster_employee("EMP-V003", "Cara Fernandes")
     devika = roster_employee("EMP-V004", "Devika Nair")
-    utc = datetime.timezone.utc
+    utc = datetime.UTC
     rows = [
         evaluation(
             "SELF_EVALUATION_COMPLETED",

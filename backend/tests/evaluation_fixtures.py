@@ -12,8 +12,8 @@ from app.main import create_app
 from app.models.employee import Employee
 from app.models.evaluation import Evaluation
 from app.models.review_cycle import ReviewCycle
-from app.repositories.evaluation_repository import get_evaluation_repository
 from app.repositories.employee_repository import RosterYearPage, get_employee_repository
+from app.repositories.evaluation_repository import get_evaluation_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
 from app.schemas.employee import ROSTER_ATTRIBUTES
 from app.schemas.table_query import TableQuery
@@ -35,7 +35,7 @@ STATUS_RANK = {
 #: decides openness; tests never freeze the clock.
 CYCLE = ReviewCycle(
     review_year=2026,
-    submission_deadline=datetime.datetime(2027, 1, 15, 23, 59, tzinfo=datetime.timezone.utc),
+    submission_deadline=datetime.datetime(2027, 1, 15, 23, 59, tzinfo=datetime.UTC),
     manager_review_start=datetime.date(2027, 1, 16),
     manager_review_end=datetime.date(2027, 2, 15),
     hr_approval_release_by=datetime.date(2027, 3, 1),
@@ -44,7 +44,7 @@ CYCLE = ReviewCycle(
 #: Deadline gone; manager window closed — only useful for rejection paths.
 PASSED_CYCLE = ReviewCycle(
     review_year=2026,
-    submission_deadline=datetime.datetime(2026, 1, 31, 23, 59, tzinfo=datetime.timezone.utc),
+    submission_deadline=datetime.datetime(2026, 1, 31, 23, 59, tzinfo=datetime.UTC),
     manager_review_start=datetime.date(2026, 2, 1),
     manager_review_end=datetime.date(2026, 2, 28),
     hr_approval_release_by=datetime.date(2026, 3, 1),

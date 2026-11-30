@@ -5,7 +5,6 @@ import datetime
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
-    Date,
     DateTime,
     Identity,
     UniqueConstraint,

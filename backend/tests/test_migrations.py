@@ -27,12 +27,12 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from alembic import command
 from app.core.config import get_settings
 
 TEST_DATABASE_URL = os.environ.get("PR_TEST_DATABASE_URL", "")

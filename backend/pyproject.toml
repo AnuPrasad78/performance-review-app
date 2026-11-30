@@ -26,6 +26,8 @@ test = [
     "pytest>=8,<9",
     "httpx>=0.28,<1",
     "pytest-asyncio>=1,<2",
+    # The pre-commit hook's linter; config block lives [tool.ruff] below.
+    "ruff>=0.13,<1",
 ]
 
 [build-system]
@@ -47,3 +49,15 @@ markers = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.ruff.lint]
+# The gate's rule list, pinned explicitly (defaults may drift between ruff
+# versions — declare, never inherit). E4/E7/E9/F correctness, I import
+# order, UP modernization, B bugbear, PIE style. PLR (refactor opinions)
+# was evaluated and dropped — see git history: its magic-value rule flags
+# every HTTP status in test assertions (self-documenting, not magic) and
+# its arity rules fight FastAPI's parameter-declaration idiom.
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "PIE"]
+# B008: FastAPI's own idiom — Query() calls in parameter defaults are the
+# framework's dependency declaration, not a call-in-default bug.
+ignore = ["B008"]

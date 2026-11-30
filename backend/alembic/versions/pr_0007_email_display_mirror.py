@@ -19,6 +19,7 @@ respect them:
 """
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "pr_0007_email_display_mirror"

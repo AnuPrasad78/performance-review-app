@@ -11,6 +11,7 @@ downgrade restores the merged column first and its value second).
 """
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "pr_0010_a8_account_project_split"

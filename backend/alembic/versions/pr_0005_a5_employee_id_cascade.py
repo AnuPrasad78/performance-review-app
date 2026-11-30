@@ -8,7 +8,6 @@ the constraint with ON UPDATE CASCADE makes history follow the move without
 touching the rows or the rest of the schema.
 """
 
-import sqlalchemy as sa
 from alembic import op
 
 revision = "pr_0005_a5_employee_id_cascade"

@@ -5,8 +5,8 @@ import datetime
 
 import pytest
 
-import app.services.mail as mail
 from app.core.config import Settings
+from app.services import mail
 from tests.evaluation_fixtures import CYCLE, roster_employee
 
 
@@ -40,7 +40,7 @@ def test_receipt_message_addresses_the_roster_email() -> None:
 
 
 def test_receipt_bodies_name_the_employee_and_the_locking() -> None:
-    moment = datetime.datetime(2027, 1, 10, 14, 5, tzinfo=datetime.timezone.utc)
+    moment = datetime.datetime(2027, 1, 10, 14, 5, tzinfo=datetime.UTC)
     payload = mail.receipt_message(roster_employee(), CYCLE, moment)
 
     html = payload["message"]["body"]

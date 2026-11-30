@@ -213,11 +213,12 @@ export function ReviewStatusPage() {
     updateTableQuery({ [key]: value || undefined } as Omit<Partial<TableQuery>, 'page'>)
   }
 
-  /** Clear empties the toolbar's own words — search and dropdowns — and
-      leaves the table's status funnel and sort where the admin put them. */
+  /** Clear empties every filter word — search, dropdowns, and the
+      table's status funnel (back to All) — so the button lives up to its
+      name wholesale; sort stays where the admin put it. */
   function clearPageFilters(): void {
     setTableQuery((current) => ({
-      status: current.status,
+      status: 'all',
       sortBy: current.sortBy,
       sortOrder: current.sortOrder,
       page: 1,

@@ -12,7 +12,6 @@ from app.repositories.employee_repository import get_employee_repository
 from app.schemas.table_query import TableQuery
 from tests.evaluation_fixtures import matches_query, order_by_query, roster_employee
 
-
 ADMIN = "hr.admin@emids.com"
 
 

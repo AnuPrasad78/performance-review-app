@@ -2,6 +2,10 @@
 presence-shaped partial saves, the freeze rules, submission completeness, and
 the deadline guard. Repositories are stubbed, so no database is involved."""
 
+import pytest
+
+from app.core.config import Settings
+from app.services import mail
 from tests.evaluation_fixtures import (
     CYCLE,
     IDENTITY,
@@ -11,11 +15,6 @@ from tests.evaluation_fixtures import (
     save,
     submit,
 )
-
-import pytest
-
-import app.services.mail as mail
-from app.core.config import Settings
 
 
 def full_answers() -> dict[str, str]:

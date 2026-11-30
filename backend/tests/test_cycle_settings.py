@@ -14,7 +14,7 @@ from app.repositories.employee_repository import get_employee_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
 from tests.evaluation_fixtures import _RosterRepository, roster_employee
 
-UTC = datetime.timezone.utc
+UTC = datetime.UTC
 
 ADMIN = {"X-Stub-User": "console.admin@emids.com"}
 EMPLOYEE = {"X-Stub-User": "asha_menon@emids.com"}

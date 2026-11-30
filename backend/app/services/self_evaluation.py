@@ -44,24 +44,23 @@ from app.models.evaluation import (
     Evaluation,
 )
 from app.models.review_cycle import ReviewCycle
-from app.repositories.evaluation_repository import EvaluationRepository
 from app.repositories.employee_repository import EmployeeRepository
+from app.repositories.evaluation_repository import EvaluationRepository
 from app.repositories.review_cycle_repository import ReviewCycleRepository
-from app.schemas.employee import RosterEmployeeOut
 from app.schemas.paging import Paging
-from app.schemas.table_query import TableQuery
 from app.schemas.self_evaluation import (
     BoardStatus,
-    ForwardCommitmentOut,
     FormStatusOut,
+    ForwardCommitmentOut,
     QuestionResponses,
     ReviewStatusEntry,
     ReviewStatusList,
     SelfEvaluationOut,
     SelfEvaluationPatch,
 )
-from app.services.roster_mapping import to_row
+from app.schemas.table_query import TableQuery
 from app.services.mail import send_submission_receipt
+from app.services.roster_mapping import to_row
 
 #: The two words under which the employee still owns the form. Every
 #: employee-side guard (freeze, deadline, submit) reads this one pair — the
@@ -74,10 +73,10 @@ def deadline_passed(cycle: ReviewCycle) -> bool:
     render (the closed screen's flag), save, and submit all read this one
     function — never copy the comparison elsewhere. A naive value surfacing
     from the driver is normalized as UTC so the comparison can never raise."""
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     moment = cycle.submission_deadline
     if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=datetime.timezone.utc)
+        moment = moment.replace(tzinfo=datetime.UTC)
     return now > moment
 
 #: Mirrors the DB's valid_forward_commitments check (array ≤ 3); migration A8
@@ -401,7 +400,7 @@ async def submit_self_evaluation(
         )
 
     evaluation.status = STATUS_SELF_EVALUATION_COMPLETED
-    submitted_at = datetime.datetime.now(datetime.timezone.utc)
+    submitted_at = datetime.datetime.now(datetime.UTC)
     evaluation.employee_signed_at = submitted_at
     # The moment of record — the row is complete and the transaction commits
     # at request end — is exactly when the receipt fires. Sent-status mail is
