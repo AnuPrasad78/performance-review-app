@@ -138,12 +138,29 @@ a { color: var(--teal-deep); }
 .pill--cancelled { color: var(--ink-2); background: var(--canvas); border-color: var(--hairline); }
 
 /* data table */
-.table-toolbar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.table-toolbar { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 /* a wide table scrolls inside its card; the page itself never widens for it */
 .table-scroll { overflow-x: auto; }
+/* phones: a table that keeps all its columns is wider than any hand — label
+   the swipe so the scroll is a feature, not a hidden accident */
+.table-scroll-hint {
+  display: none;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+  margin: 0 0 6px;
+}
+@media (max-width: 600px) {
+  .table-scroll-hint { display: block; }
+}
 /* cells never wrap: a table wider than its card overflows and scrolls,
    instead of the columns compressing out of readability */
 .table td { white-space: nowrap; }
+/* cells a phone can afford to wrap (an email address beats a scrollbar);
+   column defs opt in via `wrap: true` */
+.table td.table__wrap { white-space: normal; overflow-wrap: anywhere; }
 /* A pinned leading column (e.g. Name) stays in view while the rest of the
    row scrolls under it. Sticky cells need their own opaque fill, matched to
    the row's hover/active wash; the inset line marks the pinned edge (a
@@ -172,7 +189,10 @@ a { color: var(--teal-deep); }
 .table-head .card__caption { margin-bottom: 0; }
 .table-head .table-toolbar { margin-bottom: 0; }
 @media (max-width: 600px) {
-  .table-head { flex-direction: column; align-items: flex-start; }
+  /* stretch, not flex-start: the toolbar must span the card so its
+     right-anchored Search & Filter panel hangs inside the viewport */
+  .table-head { flex-direction: column; align-items: stretch; }
+}
 }
 
 /* table query controls — popover anchored to the trigger, bottom-left 10px
@@ -200,7 +220,7 @@ a { color: var(--teal-deep); }
   top: calc(100% + 8px);
   right: 0;
   z-index: 45;
-  width: 320px;
+  width: min(320px, calc(100vw - 24px));
   background: var(--surface);
   border: 1px solid var(--hairline-2);
   border-radius: 10px 0 0 0;
@@ -225,7 +245,7 @@ a { color: var(--teal-deep); }
   align-items: center;
   gap: 12px;
 }
-.table-query-popover__field-label { flex: 0 0 116px; font-size: 10px; color: var(--ink-2); }
+.table-query-popover__field-label { flex: 0 0 auto; width: 116px; max-width: 40%; font-size: 10px; color: var(--ink-2); }
 .table-query-popover__row .select { min-width: 0; flex: 1; }
 .table-query-popover__actions {
   border-top: 1px solid var(--hairline-2);
@@ -272,6 +292,7 @@ a { color: var(--teal-deep); }
   position: fixed;
   z-index: 46;
   min-width: 220px;
+  max-width: calc(100vw - 24px);
   max-height: min(300px, calc(100vh - 24px));
   overflow: auto;
   background: var(--surface);
@@ -292,7 +313,7 @@ a { color: var(--teal-deep); }
   top: calc(100% + 6px);
   right: 0;
   z-index: 46;
-  width: 260px;
+  width: min(260px, calc(100vw - 24px));
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -405,11 +426,11 @@ a { color: var(--teal-deep); }
   font-weight: 600;
   line-height: 1.5;
 }
-.form-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 18px 28px 24px; border-top: 1px solid var(--hairline-2); }
+.form-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding: 18px 28px 24px; border-top: 1px solid var(--hairline-2); }
 /* split actions row: the save affordance (with its save-time stamp) anchors
    left; navigation rides right */
 .form-actions--split { justify-content: space-between; align-items: center; }
-.form-actions--split > div { display: flex; align-items: center; gap: 10px; }
+.form-actions--split > div { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .form-actions--split p { margin: 0; }
 
 /* spinner */
@@ -436,7 +457,7 @@ a { color: var(--teal-deep); }
 }
 .skeleton--circle { border-radius: 50%; }
 .skeleton--cell { display: block; height: 12px; }
-.skeleton-row { display: flex; gap: 16px; align-items: center; }
+.skeleton-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
 .table-skeleton { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 10px; }
 .table-skeleton__head { padding-bottom: 2px; }
 /* the employee dashboard mirrors the wizard's first screen in size */
@@ -878,7 +899,8 @@ a { color: var(--teal-deep); }
 @media (max-width: 760px) {
   .question-panel__columns,
   .signoff__row,
-  .details-grid { grid-template-columns: 1fr; }
+  .details-grid,
+  .commitments__row { grid-template-columns: 1fr; }
   .profile { align-items: flex-start; }
 }
 
@@ -893,6 +915,16 @@ a { color: var(--teal-deep); }
 .modal__body .eyebrow { margin-bottom: 8px; }
 .modal__body .profile__name { margin: 0 0 2px; }
 .modal__body .profile__email { margin-bottom: 0; }
+/* phone: the two ≤600px refinements the mobile audit calls for — the admin
+   toolbar stacks (each trigger keeps its right-anchored popover reachable)
+   and the wizard's step chips go full width */
+@media (max-width: 600px) {
+  .steps-nav { flex-direction: column; align-items: stretch; }
+  .commitments__action { width: 38px; height: 38px; }
+  .chip { min-height: 38px; }
+  .btn--sm { min-height: 38px; }
+  .form-actions { padding: 14px 16px 18px; }
+}
 
 /* modal molecule — one overlay + one sharp-cornered surface with the gradient
    top bar; resolve transition per docs/ui.md §3.6 (200-240ms, ease-resolve) */
@@ -915,6 +947,7 @@ a { color: var(--teal-deep); }
   border: 1px solid var(--hairline-2);
   width: min(720px, 100%);
   max-height: min(84vh, 720px);
+  max-height: min(84dvh, 720px);
   display: flex;
   flex-direction: column;
 }
@@ -922,6 +955,7 @@ a { color: var(--teal-deep); }
 .modal__body { padding: 24px; overflow: auto; }
 .modal__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
   padding: 16px 24px 24px;

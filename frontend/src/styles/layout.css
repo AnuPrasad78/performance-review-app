@@ -236,6 +236,7 @@
 .hero-page {
   display: flow-root;
   min-height: 100vh;
+  min-height: 100dvh;
   background:
     linear-gradient(rgba(14, 24, 22, 0.62), rgba(14, 24, 22, 0.62)),
     url('../assets/desk-team.jpg') center 35% / cover no-repeat fixed;
@@ -326,6 +327,11 @@
   color: #ffffff;
   margin: 14px 0 0;
   white-space: nowrap;
+}
+/* phones: allow the title to wrap — the container-query floor font can
+   still overflow a ~340px band on long titles */
+@media (max-width: 600px) {
+  .hero__title { white-space: normal; }
 }
 .hero__subtitle {
   font-size: 17px;
@@ -556,6 +562,14 @@
 
 .page-stack { display: flex; flex-direction: column; gap: 18px; }
 
+/* the centered title can crowd into the session chip on narrow desktops:
+   cap and ellipsis it — desktop untouched, the cap only bites late */
+.header__title {
+  max-width: 40vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media (max-width: 860px) {
   .header__title { display: none; }
   .header__user { display: none; }
@@ -566,6 +580,9 @@
   .form-row--2, .form-row--type { grid-template-columns: 1fr; }
   .hero__cards { grid-template-columns: 1fr; }
   .form-actions { padding: 14px 16px 18px; }
+  /* background-attachment: fixed is ignored/janky on iOS Safari — scroll
+     keeps the photo glued to the page instead */
+  .hero-page, .hero { background-attachment: scroll; }
 }
 /* phone: the session chip collapses to its avatar so the header stays balanced */
 @media (max-width: 600px) {

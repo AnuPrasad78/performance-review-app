@@ -236,12 +236,12 @@ export function UsersPage() {
                 <TableSkeleton
                   columns={[
                     { weight: 2.4 },
-                    { weight: 1.6, desktopOnly: true },
+                    { weight: 1.6 },
                     { weight: 2.6 },
-                    { weight: 2.2, desktopOnly: true },
-                    { weight: 1.6, desktopOnly: true },
-                    { weight: 2.4, desktopOnly: true },
-                    { weight: 1.4, desktopOnly: true },
+                    { weight: 2.2 },
+                    { weight: 1.6 },
+                    { weight: 2.4 },
+                    { weight: 1.4 },
                   ]}
                 />
                 <div className="skeleton-row" style={{ justifyContent: 'center' }}>

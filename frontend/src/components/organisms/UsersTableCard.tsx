@@ -166,23 +166,21 @@ export function UsersTableCard({
       one button that names the action — both directions confirm through the
       popup — and the click stays clear of the row's profile-card open. */
   const columns: readonly DataTableColumn<Employee>[] = [
-    { key: 'employeeId', header: 'Employee ID', sortKey: 'employeeId', cell: (employee) => employee.employeeId, hideOnMobile: true },
+    { key: 'employeeId', header: 'Employee ID', sortKey: 'employeeId', cell: (employee) => employee.employeeId, },
     { key: 'name', header: 'Name', sortKey: 'employeeName', cell: (employee) => employee.name },
-    { key: 'email', header: 'Email', sortKey: 'email', cell: (employee) => employee.email },
-    { key: 'designation', header: 'Designation', sortKey: 'designation', cell: (employee) => employee.designation, hideOnMobile: true },
-    { key: 'businessUnit', header: 'Business unit', sortKey: 'businessUnit', cell: (employee) => employee.businessUnit, hideOnMobile: true },
+    { key: 'email', header: 'Email', sortKey: 'email', cell: (employee) => employee.email, wrap: true },
+    { key: 'designation', header: 'Designation', sortKey: 'designation', cell: (employee) => employee.designation, },
+    { key: 'businessUnit', header: 'Business unit', sortKey: 'businessUnit', cell: (employee) => employee.businessUnit, },
     {
       key: 'reportingManager',
       header: 'Reporting manager',
       sortKey: 'reportingManager',
       cell: (employee) => employee.reportingManager,
-      hideOnMobile: true,
     },
     {
       key: 'status',
       header: 'Status',
       sortKey: 'employmentStatus',
-      hideOnMobile: true,
       cell:
         onSetStatus === undefined
           ? (employee) => employee.status
@@ -233,6 +231,7 @@ export function UsersTableCard({
         rowKey={(employee) => employee.employeeId}
         sort={sort}
         headerAdornments={headerAdornments}
+        mobileScrollHint
         emptyMessage={emptyMessage}
         onRowClick={(employee) => setSelectedId(employee.employeeId)}
         activeRowKey={selected?.employeeId ?? null}
