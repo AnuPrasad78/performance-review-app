@@ -38,8 +38,22 @@ def clean_schedule_stub() -> object:
 def _world() -> tuple[object, object]:
     asha = roster_employee("EMP-V001", "Asha Menon")
     bilal = roster_employee("EMP-V002", "Bilal Khan")
+    cara = roster_employee("EMP-V003", "Cara Fernandes")
     rows = [evaluation("SELF_EVALUATION_IN_PROGRESS", employee_id="EMP-V001")]
-    return [asha, bilal], rows
+    return [asha, bilal, cara], rows
+
+
+def SCHEDULE_DUE(*employee_ids: str) -> ScheduledReminder:
+    """A promise that has already aged past its moment — what scheduling
+    refuses to create, what a legit schedule grows into."""
+    return ScheduledReminder(
+        employee_ids=list(employee_ids),
+        admin_email=ADMIN,
+        scheduled_at=datetime.datetime(
+            2026, 11, 1, 9, 0, tzinfo=datetime.timezone.utc
+        ),
+        status="PENDING",
+    )
 
 
 class SendRecorder:
@@ -147,16 +161,7 @@ def test_the_cron_sends_due_batches_and_stamps_the_row() -> None:
     client = make_notify_client(
         employees, rows, admin_emails=[ADMIN], dispatch_token=TOKEN  # type: ignore[arg-type]
     )
-    SCHEDULE_REMINDER_STUB.rows.append(
-        ScheduledReminder(
-            employee_ids=["EMP-V001", "EMP-V002"],
-            admin_email=ADMIN,
-            scheduled_at=datetime.datetime(
-                2026, 11, 1, 9, 0, tzinfo=datetime.timezone.utc
-            ),
-            status="PENDING",
-        )
-    )
+    SCHEDULE_REMINDER_STUB.rows.append(SCHEDULE_DUE("EMP-V001", "EMP-V002"))
 
     with SendRecorder() as recorder:
         sent = dispatch_reminders(client, TOKEN)
@@ -182,3 +187,32 @@ def test_the_dispatch_leaves_future_moments_alone() -> None:
     assert sent.json() == 0
     assert recorder.payloads == []
     assert SCHEDULE_REMINDER_STUB.rows[0].status == "PENDING"
+
+
+def test_the_send_reads_progress_and_submission_at_its_own_moment() -> None:
+    """The schedule stores who, never what state: between the promise and
+    the cron's turn the employee may have drafted further or finished, and
+    the send answers the truth of that turn — fresh progress in the email,
+    and mail withheld from anyone who submitted by then."""
+    employees, rows = _world()
+    # Cara submitted after the promise was made; Asha drafted one question further.
+    rows += [evaluation("SELF_EVALUATION_COMPLETED", employee_id="EMP-V003")]
+    client = make_notify_client(
+        employees, rows, admin_emails=[ADMIN], dispatch_token=TOKEN  # type: ignore[arg-type]
+    )
+    from tests.evaluation_fixtures import SCHEDULE_REMINDER_STUB
+
+    SCHEDULE_REMINDER_STUB.rows.append(SCHEDULE_DUE("EMP-V001", "EMP-V003"))
+
+    with SendRecorder() as recorder:
+        sent = dispatch_reminders(client, TOKEN)
+
+    assert sent.json() == 1
+    assert len(recorder.payloads) == 1  # Cara got nothing — submitted by then
+    row = SCHEDULE_REMINDER_STUB.rows[0]
+    assert row.status == "SENT"
+    summary = row.sent_summary
+    assert summary["sent_count"] == 1
+    assert [(skip["employee_id"], skip["reason"]) for skip in summary["skipped"]] == [
+        ("EMP-V003", "already_submitted")
+    ]
