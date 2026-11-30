@@ -10,6 +10,7 @@ rejected while constructing the app), and the lifespan hook disposes the
 engine's connection pool on shutdown.
 """
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
@@ -20,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import Settings, get_settings
 from app.core.db import configure_engine, dispose_engine
 from app.core.errors import install_error_handlers
+from app.core.scheduler import dispatch_loop
 from app.routers.auth import router as auth_router
 from app.routers.cycle_settings import router as cycle_settings_router
 from app.routers.employees import router as employees_router
@@ -30,7 +32,17 @@ from app.routers.self_evaluations import router as self_evaluations_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    resolved = get_settings()
+    dispatch_task: asyncio.Task | None = None
+    # The dispatch token is the one switch between every scheduled-send
+    # driver: set, this process keeps its own heartbeat (an admin stays
+    # logged in or not, the promise fires); blank, drivers stay off.
+    if resolved.dispatch_token.strip() != "":
+        dispatch_task = asyncio.create_task(dispatch_loop(resolved))
     yield
+    if dispatch_task is not None:
+        dispatch_task.cancel()
+        await asyncio.gather(dispatch_task, return_exceptions=True)
     await dispose_engine()
 
 

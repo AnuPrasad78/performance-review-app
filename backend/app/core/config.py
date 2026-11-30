@@ -84,6 +84,11 @@ class Settings(BaseSettings):
     # address, and prod cron environments set it in the Key Vault.
     dispatch_token: str = ""
 
+    # The in-process dispatch heartbeat (PR_DISPATCH_INTERVAL, seconds): with
+    # the dispatch token set, the api process itself checks for due scheduled
+    # reminders this often — the admin session's lifetime plays no part.
+    dispatch_interval_seconds: int = 120
+
     # Stub-auth phase: emails hold the admin console role while roles live in
     # settings (user_accounts.auth_role arrives with migration A5). Env syntax:
     #   PR_STUB_ADMIN_EMAILS='["boss@emids.com"]'
