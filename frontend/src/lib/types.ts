@@ -144,8 +144,10 @@ export interface RosterQuery {
 
 /** The admin board's composed read: the form-status word always travels (its
     default "all" is shipped like any other choice); the page rides along
-    like the roster's does. */
-export type ReviewBoardQuery = RosterQuery & { status: StatusFilter; page: number }
+    like the roster's does, and a read may widen the slice up to the
+    backend's paging cap (100) — the Logs page pulls the whole filtered
+    roster in one read to join the ledger against it. */
+export type ReviewBoardQuery = RosterQuery & { status: StatusFilter; page: number; pageSize?: number }
 
 /** The whole-roster dropdown option lists behind GET /api/employees/facets. */
 export interface RosterFacets {
@@ -411,14 +413,18 @@ export type CancelScheduledResult =
   | { ok: true; reminder: ScheduledReminder }
   | { ok: false; detail: string; code: string }
 
-/** One listed notification event on the Notified tab: a receipt whose mail
+/** One listed notification event on the Logs page: a receipt whose mail
     left (state `sent`, with the moment it left) or a scheduled promise
-    still counting down (state `scheduled`, with its moment). */
+    still counting down (state `scheduled`, with its moment). A sent entry
+    also carries the progress the email quoted — frozen at the send, never
+    today's number; null on receipts predating the snapshot and on
+    promises (nothing has left the building yet). */
 export interface NotifiedEntry {
   employee: Employee
   state: 'sent' | 'scheduled'
   emailedAt: string | null
   sendAt: string | null
+  progressPercent?: number | null
 }
 
 export type NotifiedListResult =

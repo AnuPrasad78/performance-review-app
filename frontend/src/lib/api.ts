@@ -603,8 +603,7 @@ export async function scheduleSelfEvalReminders(payload: {
 }
 
 /** Take a pending promise back. */
-export async function cancelScheduledReminder(reminderId: number): Promise<CancelScheduledResult> {
-  let response: Response
+export async function cancelScheduledReminder(reminderId: number): Promise<CancelScheduledResult> {  let response: Response
   try {
     response = await fetch(`${API_BASE}/api/notifications/self-eval-reminders/scheduled/${reminderId}`, {
       method: 'DELETE',
@@ -626,8 +625,10 @@ export async function cancelScheduledReminder(reminderId: number): Promise<Cance
   return { ok: true, reminder }
 }
 
-/** The Notified tab's read: one entry per triggered notification — due
-    moments still counting down, and mail history with its moments. */
+/** The notification ledger: one entry per triggered reminder — scanned mail
+    (kind sent, its moment) and pending promises (kind scheduled, theirs) —
+    joined against the roster so the Logs page reads whom a mail went to and
+    when. */
 export async function fetchNotifiedReminders(): Promise<NotifiedListResult> {
   let response: Response
   try {
@@ -660,6 +661,7 @@ export async function fetchNotifiedReminders(): Promise<NotifiedListResult> {
           state,
           emailedAt: typeof entry.emailedAt === 'string' ? entry.emailedAt : null,
           sendAt: typeof entry.sendAt === 'string' ? entry.sendAt : null,
+          progressPercent: typeof entry.progressPercent === 'number' ? entry.progressPercent : null,
         },
       ]
     }),

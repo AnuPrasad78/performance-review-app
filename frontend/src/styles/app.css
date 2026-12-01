@@ -1062,6 +1062,15 @@ a { color: var(--teal-deep); }
   font-weight: 600;
 }
 
+.filter-chips__chip-count {
+  padding: 1px 8px;
+  border: 1px solid var(--teal-light);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--teal-deep);
+  font-size: 12px;
+}
+
 .filter-chips__x,
 .filter-chips__clear {
   cursor: pointer;

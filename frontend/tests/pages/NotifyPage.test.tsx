@@ -116,11 +116,11 @@ function boardPage(rows: ReviewStatusWire[] = [boardRow(ASHA, 'self_evaluation_i
   }
 }
 
-function page(): React.ReactElement {
+function page(variant: 'nudge' | 'logs' = 'nudge'): React.ReactElement {
   return (
     <AdminStoreProvider>
       <AuthProvider>
-        <NotifyPage />
+        {variant === 'logs' ? <NotifyPage variant="logs" /> : <NotifyPage />}
       </AuthProvider>
     </AdminStoreProvider>
   )
@@ -263,81 +263,51 @@ describe('NotifyPage', () => {
     expect(fetchScheduledRemindersMock).toHaveBeenCalled()
   })
 
-  it('opens on the not-submitted bucket, widens through the tabs, and clears on a re-click', async () => {
+  it('opens on the whole roster and narrows by Evaluation status from Search & Filter', async () => {
     const user = userEvent.setup()
     render(page())
-    // Arrival reads the not-yet-done; the page's one job is nudging them.
+    // Arrival reads every employee — no bucket word on the first read.
     await screen.findByText('Asha Menon')
     expect(fetchReviewBoardMock).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'self_evaluation_open' }),
+      expect.objectContaining({ status: 'all' }),
     )
 
-    await user.click(screen.getByRole('button', { name: 'Submitted · 1' }))
+    await user.click(screen.getByRole('button', { name: 'Search, filter and sort' }))
+    const panel = await screen.findByRole('dialog', { name: 'Search, filter and sort' })
+    await user.selectOptions(
+      within(panel).getByRole('combobox', { name: 'Filter by Evaluation status' }),
+      'Self-evaluation completed',
+    )
     await waitFor(() => {
       expect(fetchReviewBoardMock).toHaveBeenCalledWith(
         expect.objectContaining({ status: 'self_evaluation_completed' }),
       )
     })
-    // The Submitted view lays the checkboxes off — nothing there to claim.
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Submitted · 1' }))
-    await waitFor(() => {
-      expect(fetchReviewBoardMock).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'all' }),
-      )
-    })
-
-    await user.click(screen.getByRole('button', { name: 'Not submitted · 1' }))
-    await waitFor(() => {
-      expect(fetchReviewBoardMock).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'self_evaluation_open' }),
-      )
-    })
   })
 
-  it('renders the board rows with each employee progress percent', async () => {
+  it('renders the review status board columns for the roster rows', async () => {
     render(page())
 
     expect(await screen.findByText('Asha Menon')).toBeInTheDocument()
     expect(screen.getByText('Bilal Khan')).toBeInTheDocument()
-    expect(screen.getByText('33%')).toBeInTheDocument()
-    // Bilal's submitted row speaks through the pill, not a meter.
+    // Asha's row shows the roster profile columns the board carries; the
+    // same two words sit in two columns (reporting and delivery manager).
+    expect(within(rowOf('Asha Menon')).getAllByText('Priya Raghavan').length).toBeGreaterThanOrEqual(1)
+    expect(within(rowOf('Asha Menon')).getByText('John D')).toBeInTheDocument()
+    // Bilal's submitted row speaks through the status pill.
     expect(
       within(rowOf('Bilal Khan')).getByText('Self-evaluation completed'),
     ).toBeInTheDocument()
   })
 
-  it('shows the notified ledger with the live countdown for pending sends', async () => {
-    const user = userEvent.setup()
-    fetchNotifiedRemindersMock.mockResolvedValue({
-      ok: true,
-      entries: [
-        {
-          employee: employee('EMP-V900', 'Padigapati Reddy', 'padigapati.reddy@emids.com'),
-          state: 'scheduled',
-          emailedAt: null,
-          sendAt: '2026-12-05T09:00:00.000Z',
-        },
-        {
-          employee: employee('EMP-V001', 'Asha Menon', 'asha_menon@emids.com'),
-          state: 'sent',
-          emailedAt: '2026-11-30T12:00:00.000Z',
-          sendAt: null,
-        },
-      ],
-    })
+  it('shows the self-evaluation fill percentage per row, blank once submitted', async () => {
     render(page())
-    await screen.findByText('Not submitted · 1')
 
-    await user.click(screen.getByRole('button', { name: 'Notified · 2' }))
-
-    // The pending send first, with its moment and its tick; the mail
-    // history under it, with the second it left. The machine's zone sets
-    // the clock part, so only the day is pinned.
-    expect(await screen.findByText(/Scheduled · 5 Dec/)).toBeInTheDocument()
-    expect(screen.getByText(/in \d+d \d+h/)).toBeInTheDocument()
-    expect(screen.getByText(/Notified · 30 Nov/)).toBeInTheDocument()
+    await screen.findByText('Asha Menon')
+    // Asha owns a third of her form; Bilal's submitted row has no fill left.
+    expect(within(rowOf('Asha Menon')).getByText('33%')).toBeInTheDocument()
+    const blanks = within(rowOf('Bilal Khan')).getAllByText('-').length
+    expect(blanks).toBeGreaterThan(0)
   })
 
   it('reads a fully drafted row as sign-off pending instead of a percentage', async () => {
@@ -347,6 +317,236 @@ describe('NotifyPage', () => {
     render(page())
 
     expect(await screen.findByText('Sign-off pending')).toBeInTheDocument()
+  })
+
+  it('shows applied-filter chips with the filtered employee count, one per word', async () => {
+    const user = userEvent.setup()
+    // 1 of the 2 mocked roster rows matches; the chip count reads the
+    // table read's own total, not the page slice.
+    fetchReviewBoardMock.mockResolvedValue(boardPage())
+    render(page())
+    await screen.findByText('Asha Menon')
+
+    await user.click(screen.getByRole('button', { name: 'Search, filter and sort' }))
+    const panel = await screen.findByRole('dialog', { name: 'Search, filter and sort' })
+    await user.selectOptions(
+      within(panel).getByRole('combobox', { name: 'Filter by Designation' }),
+      'Engineer',
+    )
+    const bar = await screen.findByRole('list', { name: 'Applied filters' })
+    const designationChip = await within(bar).findByText('Designation')
+    const chipRow = designationChip.closest('span.filter-chips__chip') as HTMLElement
+    expect(within(chipRow).getByText('Engineer')).toBeInTheDocument()
+    expect(within(chipRow).getByText('2')).toBeInTheDocument()
+
+    // A second filter: its chip joins the first, and both chips ride the
+    // same live count the narrowed table reports.
+    await user.selectOptions(
+      within(panel).getByRole('combobox', { name: 'Filter by Business unit' }),
+      'Payer Digital',
+    )
+    const countChips = await within(bar).findAllByText('2')
+    expect(countChips).toHaveLength(2)
+
+    // Removing one chip drops exactly its word from the composed query.
+    await user.click(
+      within(chipRow).getByRole('button', { name: 'Remove Designation filter' }),
+    )
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ designation: undefined, businessUnit: 'Payer Digital' }),
+      )
+    })
+  })
+
+  it('orders chips by arrival and gives each its cumulative filtered count', async () => {
+    const user = userEvent.setup()
+    const pageOf = (total: number) => ({
+      ok: true,
+      board: {
+        reviews: [],
+        total,
+        page: 1,
+        pageSize: 10,
+        statusCounts: { self_evaluation_in_progress: total },
+      },
+    })
+    render(page())
+    await screen.findByText('Asha Menon')
+
+    await user.click(screen.getByRole('button', { name: 'Search, filter and sort' }))
+    const panel = await screen.findByRole('dialog', { name: 'Search, filter and sort' })
+    // First filter: 19 employees in its section — the table read's total.
+    await user.selectOptions(
+      within(panel).getByRole('combobox', { name: 'Filter by Business unit' }),
+      'Payer Digital',
+    )
+    // The combined view now holds 9, so the board read answers 9 and the
+    // prefix read — the first filter alone — answers 19.
+    fetchReviewBoardMock.mockImplementation((sent: unknown) => {
+      const requested = sent as { businessUnit?: string; designation?: string }
+      return Promise.resolve(
+        requested.businessUnit === 'Payer Digital' && requested.designation !== undefined
+          ? pageOf(9)
+          : pageOf(19),
+      )
+    })
+    await user.selectOptions(
+      within(panel).getByRole('combobox', { name: 'Filter by Designation' }),
+      'Engineer',
+    )
+
+    const bar = await screen.findByRole('list', { name: 'Applied filters' })
+    const chipRows = await within(bar).findAllByRole('listitem')
+    if (chipRows[0] === undefined || chipRows[1] === undefined) {
+      throw new Error('Expected two applied-filter chips, first one ordered by arrival.')
+    }
+    expect(within(chipRows[0]).getByText('Business unit')).toBeInTheDocument()
+    expect(within(chipRows[0]).getByText('19')).toBeInTheDocument()
+    expect(within(chipRows[1]).getByText('Designation')).toBeInTheDocument()
+    expect(within(chipRows[1]).getByText('9')).toBeInTheDocument()
+    // The prefix read asked for the first filter alone — no later word.
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenCalledWith(
+        expect.objectContaining({ businessUnit: 'Payer Digital', designation: undefined }),
+      )
+    })
+  })
+
+  it('narrows by Evaluation status from the column header funnel', async () => {
+    const user = userEvent.setup()
+    render(page())
+    await screen.findByText('Asha Menon')
+
+    await user.click(screen.getByRole('button', { name: 'Filter by Evaluation status' }))
+    const funnel = await screen.findByRole('dialog', { name: 'Filter by Evaluation status' })
+    await user.click(within(funnel).getByRole('button', { name: 'Self-evaluation completed' }))
+
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'self_evaluation_completed' }),
+      )
+    })
+  })
+
+  it('logs one row per notification event, the newest moment first', async () => {
+    // One employee with two events (a scanned mail and a pending promise),
+    // another with their own mail — three rows, ordered newest moment first.
+    // Each row's progress is that event's own frozen snapshot, not the
+    // roster's current number.
+    fetchNotifiedRemindersMock.mockResolvedValue({
+      ok: true,
+      entries: [
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20 },
+        { employee: ASHA, state: 'scheduled', emailedAt: null, sendAt: '2026-12-05T09:00:00.000Z', progressPercent: null },
+        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null, progressPercent: 45 },
+      ],
+    })
+    const { container } = render(page('logs'))
+
+    await screen.findByText(/Scheduled · 5 Dec/)
+    // Asha owns both her events — one row apiece.
+    expect(screen.getAllByText('Asha Menon')).toHaveLength(2)
+    expect(screen.getAllByText('Bilal Khan')).toHaveLength(1)
+
+    const rows = [...container.querySelectorAll('tbody tr')]
+    expect(rows).toHaveLength(3)
+    expect(rows[0]?.textContent).toContain('Scheduled · 5 Dec')
+    // The promise quotes nothing yet — its progress stays bare, never the
+    // roster's 33% sneak in through thejoin.
+    expect(rows[0]?.textContent).not.toContain('33%')
+    expect(rows[1]?.textContent).toContain('Emailed · 30 Nov')
+    expect(within(rows[1] as HTMLElement).getByText('20%')).toBeInTheDocument()
+    expect(rows[2]?.textContent).toContain('Emailed · 28 Nov')
+    expect(within(rows[2] as HTMLElement).getByText('45%')).toBeInTheDocument()
+  })
+
+  it('never lets the roster\'s current progress stand in for an old log row', async () => {
+    // A receipt written before the snapshot column existed carries no
+    // progress; the row shows bare — the roster's 33% is today's number,
+    // not what the log can vouch for.
+    fetchNotifiedRemindersMock.mockResolvedValue({
+      ok: true,
+      entries: [
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: null },
+      ],
+    })
+    render(page('logs'))
+
+    await screen.findByText(/Emailed · 30 Nov/)
+    expect(within(rowOf('Asha Menon')).queryByText('33%')).not.toBeInTheDocument()
+  })
+
+  it('lets the Notification header open an order menu with newest and oldest', async () => {
+    const user = userEvent.setup()
+    fetchNotifiedRemindersMock.mockResolvedValue({
+      ok: true,
+      entries: [
+        { employee: ASHA, state: 'scheduled', emailedAt: null, sendAt: '2026-12-05T09:00:00.000Z' },
+        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null },
+      ],
+    })
+    const { container } = render(page('logs'))
+
+    // The page opens newest first — the December promise on top, the header
+    // wearing the descending arrow.
+    await screen.findByText(/Scheduled · 5 Dec/)
+    const header = screen.getByRole('button', { name: 'Sort by Notification' })
+    expect(header.closest('th')).toHaveAttribute('aria-sort', 'descending')
+
+    await user.click(header)
+    const menu = await screen.findByRole('dialog', { name: 'Sort by Notification' })
+    expect(within(menu).getByRole('button', { name: 'Newest first' }).className).toContain('chosen')
+
+    // Choosing oldest through the menu flips the rows.
+    await user.click(within(menu).getByRole('button', { name: 'Oldest first' }))
+    const rows = [...container.querySelectorAll('tbody tr')]
+    expect(rows[0]?.textContent).toContain('Emailed · 28 Nov')
+    expect(rows[1]?.textContent).toContain('Scheduled · 5 Dec')
+    expect(screen.getByRole('button', { name: 'Sort by Notification' }).closest('th')).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    )
+  })
+
+  it('the Logs ledger keeps polling so new mail lands without a reload', async () => {
+    vi.useFakeTimers()
+    try {
+      fetchNotifiedRemindersMock.mockResolvedValue({ ok: true, entries: [] })
+      render(page('logs'))
+      // The mount read, then the poll's first beat and the next: three
+      // ledger reads without any user action.
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fetchNotifiedRemindersMock).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(fetchNotifiedRemindersMock).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(fetchNotifiedRemindersMock).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('the Logs variant lists to whom and when a reminder went, without the send toolbar', async () => {
+    fetchNotifiedRemindersMock.mockResolvedValue({
+      ok: true,
+      entries: [
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null },
+        { employee: BILAL, state: 'scheduled', emailedAt: null, sendAt: '2026-12-05T09:00:00.000Z' },
+      ],
+    })
+    render(page('logs'))
+
+    // The ledger page's own heading, and nothing that sends.
+    expect(await screen.findByRole('heading', { name: 'Notify · Logs', level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send reminders' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+
+    // Asha's scanned mail reads Emailed with the moment it left; Bilal's
+    // pending promise reads Scheduled with the moment it will leave. The
+    // machine's zone sets the clock part, so only the day is pinned.
+    expect(within(rowOf('Asha Menon')).getByText(/Emailed · 30 Nov/)).toBeInTheDocument()
+    expect(within(rowOf('Bilal Khan')).getByText(/Scheduled · 5 Dec/)).toBeInTheDocument()
   })
 
   it('claims individual rows through their checkboxes and counts them', async () => {
