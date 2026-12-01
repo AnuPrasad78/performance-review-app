@@ -30,11 +30,14 @@ export interface Employee {
 export interface CycleSettings {
   reviewYear: number
   submissionDeadline: string
+  /** The day the forward-commitments section locks for every employee —
+      goal setting rides past each employee's own submission by design. */
+  goalSubmissionDeadline: string
   managerReviewStart: string
   managerReviewEnd: string
   hrApprovalReleaseBy: string
-  /** The optional joining-date cutoff ('' = no restriction) — employees
-      whose Date of Joining comes after it cannot access this cycle's form. */
+  /** The joining-date cutoff — employees whose Date of Joining comes after
+      it cannot access this cycle's form (they see the next-cycle welcome). */
   employeeEligibilityDate: string
 }
 
@@ -45,6 +48,7 @@ export interface CycleSettingsDraft {
   reviewYear: string
   deadlineDate: string
   deadlineTime: string
+  goalDeadline: string
   managerReviewStart: string
   managerReviewEnd: string
   hrApprovalReleaseBy: string
@@ -166,6 +170,7 @@ export type CycleSettingsFieldErrors = {
   reviewYear: string | null
   deadlineDate: string | null
   deadlineTime: string | null
+  goalDeadline: string | null
   managerReviewStart: string | null
   managerReviewEnd: string | null
   hrApprovalReleaseBy: string | null

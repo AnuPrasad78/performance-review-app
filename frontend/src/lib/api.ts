@@ -798,6 +798,7 @@ export async function submitSelfEvaluation(): Promise<SelfEvaluationApiResult> {
 
 const CYCLE_DATE_KEYS = [
   'submissionDeadline',
+  'goalSubmissionDeadline',
   'managerReviewStart',
   'managerReviewEnd',
   'hrApprovalReleaseBy',
@@ -811,13 +812,14 @@ function cycleSettingsFrom(value: unknown): CycleSettings | null {
   if (CYCLE_DATE_KEYS.some((key) => dateField(key) === '')) return null
   const submissionDeadline = dateField('submissionDeadline')
   if (!isIsoInstant(submissionDeadline)) return null
-  // The eligibility date is optional: absent or null on the wire reads as ''
-  // (no restriction), any string rides verbatim for the form's date input.
+  // The eligibility date is required on the PUT; a GET payload absent it
+  // only for a legacy null row, which reads '' so the admin fills it in.
   const eligibility =
     typeof value.employeeEligibilityDate === 'string' ? value.employeeEligibilityDate : ''
   return {
     reviewYear: value.reviewYear,
     submissionDeadline,
+    goalSubmissionDeadline: dateField('goalSubmissionDeadline'),
     managerReviewStart: dateField('managerReviewStart'),
     managerReviewEnd: dateField('managerReviewEnd'),
     hrApprovalReleaseBy: dateField('hrApprovalReleaseBy'),

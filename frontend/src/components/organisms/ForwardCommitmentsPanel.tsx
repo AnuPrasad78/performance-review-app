@@ -31,8 +31,8 @@ export function ForwardCommitmentsPanel({
     <Card>
       <div className="commitments">
         <p className="commitments__hint">
-          If you have no prior commitments to report, please enter N/A (Not Applicable) in the
-          relevant field.
+          The three rows below are mandatory and start filled with N/A (Not Applicable).
+          Overwrite them with your prior commitments, or keep N/A where there is nothing to report.
         </p>
         <div className="commitments__row commitments__header">
           <span className="field__label">

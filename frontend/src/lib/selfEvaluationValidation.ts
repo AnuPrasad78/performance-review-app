@@ -18,13 +18,14 @@ export function validateSelfEvaluation(draft: SelfEvaluationDraft): SelfEvaluati
     draft.overallRating === null ? 'Mandatory field — choose your overall self-rating.' : null
   const overallSummary =
     draft.overallSummary.trim() === '' ? 'Mandatory field — write your overall summary comment.' : null
-  // The form's three permanent rows are mandatory; N/A counts, a blank row
-  // does not (the same verdict the backend's submission check renders).
+  // The form's three permanent rows are mandatory and both of their cells
+  // answer to it: N/A is the admitted no-report and is prefilled, a blank
+  // cell is not (the same verdict the backend's submission check renders).
   const commitments =
     draft.commitments.slice(0, 3).some(
-      (commitment) => commitment.commitment.trim() === '' && commitment.support.trim() === '',
+      (commitment) => commitment.commitment.trim() === '' || commitment.support.trim() === '',
     )
-      ? 'Fill the three commitment rows — enter N/A (Not Applicable) if there is nothing to report.'
+      ? 'Fill both the commitment and its agreed support — keep N/A (Not Applicable) where there is nothing to report.'
       : null
 
   return {

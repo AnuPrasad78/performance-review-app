@@ -412,7 +412,7 @@ export function EmployeeDashboardPage() {
   const baselineRows = draft.commitments.slice(0, 3)
   const commitmentDone =
     baselineRows.length >= 3 &&
-    baselineRows.every((row) => row.commitment.trim() !== '' || row.support.trim() !== '')
+    baselineRows.every((row) => row.commitment.trim() !== '' && row.support.trim() !== '')
   const sectionsTotal = 4
   const signed = record.employeeSignedAt !== null
   const sectionsDone =
@@ -544,7 +544,7 @@ export function EmployeeDashboardPage() {
                 <Card caption="Submitted — commitments stay open" captionAccent>
                   <p className="muted">
                     Your self-evaluation is read-only now. The forward commitments stay
-                    editable until the manager review window closes.
+                    editable until the goal submission deadline.
                   </p>
                 </Card>
               ) : (

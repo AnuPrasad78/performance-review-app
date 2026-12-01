@@ -30,12 +30,15 @@ STATUS_RANK = {
     "manager_evaluation_completed": 5,
 }
 
-#: The open window: everything (submit deadline, manager window) in the future.
-#: The deadline is an aware UTC instant — late on its day, so real now()
-#: decides openness; tests never freeze the clock.
+#: The open window: everything (submit deadline, goal deadline, manager
+#: window) in the future. The deadline is an aware UTC instant — late on its
+#: day, so real now() decides openness; tests never freeze the clock.
+#: The goal deadline sits on the manager end (the pre-A9 behavior), so the
+#: rule tests below pin the goal date itself when they need finer windows.
 CYCLE = ReviewCycle(
     review_year=2026,
     submission_deadline=datetime.datetime(2027, 1, 15, 23, 59, tzinfo=datetime.UTC),
+    goal_submission_deadline=datetime.date(2027, 2, 15),
     manager_review_start=datetime.date(2027, 1, 16),
     manager_review_end=datetime.date(2027, 2, 15),
     hr_approval_release_by=datetime.date(2027, 3, 1),
@@ -45,9 +48,21 @@ CYCLE = ReviewCycle(
 PASSED_CYCLE = ReviewCycle(
     review_year=2026,
     submission_deadline=datetime.datetime(2026, 1, 31, 23, 59, tzinfo=datetime.UTC),
+    goal_submission_deadline=datetime.date(2026, 2, 28),
     manager_review_start=datetime.date(2026, 2, 1),
     manager_review_end=datetime.date(2026, 2, 28),
     hr_approval_release_by=datetime.date(2026, 3, 1),
+)
+
+#: The goal deadline passed on its own: manager window still open, commitments
+#: locked anyway — proves the goal date governs, not the manager window.
+GOAL_PASSED_CYCLE = ReviewCycle(
+    review_year=2026,
+    submission_deadline=datetime.datetime(2026, 1, 31, 23, 59, tzinfo=datetime.UTC),
+    goal_submission_deadline=datetime.date(2026, 3, 1),
+    manager_review_start=datetime.date(2026, 2, 1),
+    manager_review_end=datetime.date(2027, 12, 31),
+    hr_approval_release_by=datetime.date(2028, 1, 1),
 )
 
 def roster_employee(employee_id: str = "EMP-V001", name: str = "Asha Menon") -> Employee:

@@ -4,7 +4,7 @@
     own — except the wizard's resume position, which is pure client-side UI
     state and never belongs in the record the server keeps. */
 
-import { EMPTY_COMMITMENTS, REVIEW_QUESTIONS } from './selfEvaluationContent'
+import { BASELINE_COMMITMENTS, REVIEW_QUESTIONS } from './selfEvaluationContent'
 import type {
   ForwardCommitment,
   RatingValue,
@@ -77,7 +77,7 @@ export function buildFreshDraft(employee: SelfEvaluationEmployee): SelfEvaluatio
     questions: REVIEW_QUESTIONS.map((question) => ({ ...question, employeeResponse: '' })),
     overallRating: null,
     overallSummary: '',
-    commitments: EMPTY_COMMITMENTS.map((commitment) => ({ ...commitment })),
+    commitments: BASELINE_COMMITMENTS.map((commitment) => ({ ...commitment })),
     acknowledged: false,
   }
 }
@@ -90,9 +90,9 @@ function commitmentsFromApi(values: readonly { commitment: string; support: stri
   // Positional ids only: the wire list is authoritative and the ids exist so
   // the form's React keys and change handlers can address a row. Rows are
   // padded up to the baseline so the form never shows fewer than the form's
-  // three slots; blank padding is filtered out of any rendered preview.
+  // three slots; the N/A padding counts as the baseline's no-report.
   const rows = values.map((entry, index) => ({ ...entry, id: index + 1 }))
-  return rows.concat(EMPTY_COMMITMENTS.slice(Math.min(rows.length, EMPTY_COMMITMENTS.length)))
+  return rows.concat(BASELINE_COMMITMENTS.slice(Math.min(rows.length, BASELINE_COMMITMENTS.length)))
 }
 
 function managerCommentOf(value: string): string | null {

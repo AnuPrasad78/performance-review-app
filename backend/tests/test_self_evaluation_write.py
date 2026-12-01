@@ -2,12 +2,15 @@
 presence-shaped partial saves, the freeze rules, submission completeness, and
 the deadline guard. Repositories are stubbed, so no database is involved."""
 
+import datetime
+
 import pytest
 
 from app.core.config import Settings
 from app.services import mail
 from tests.evaluation_fixtures import (
     CYCLE,
+    GOAL_PASSED_CYCLE,
     IDENTITY,
     PASSED_CYCLE,
     evaluation,
@@ -40,8 +43,8 @@ def complete_row() -> object:
         employee_overall_comments="Strong year.",
         forward_commitments=[
             {"commitment": "Own the intake rewrite", "support": "Lead mentoring"},
-            {"commitment": "N/A (Not Applicable)", "support": ""},
-            {"commitment": "", "support": "N/A (Not Applicable)"},
+            {"commitment": "N/A (Not Applicable)", "support": "N/A (Not Applicable)"},
+            {"commitment": "N/A (Not Applicable)", "support": "N/A (Not Applicable)"},
         ],
     )
 
@@ -134,7 +137,7 @@ def test_manager_phase_rows_stay_frozen_for_the_employee() -> None:
         assert response.json()["code"] == "review_frozen", word
 
 
-def test_commitments_stay_editable_inside_the_manager_window() -> None:
+def test_commitments_stay_editable_until_the_goal_deadline() -> None:
     client, evaluations = make_client(
         evaluation_row=evaluation("SELF_EVALUATION_COMPLETED")
     )
@@ -156,6 +159,19 @@ def test_commitments_stay_editable_inside_the_manager_window() -> None:
 def test_commitments_lock_after_the_manager_window() -> None:
     client, _ = make_client(
         cycle=PASSED_CYCLE,
+        evaluation_row=evaluation("MANAGER_EVALUATION_COMPLETED"),
+    )
+    response = save(
+        client,
+        {"forwardCommitments": [{"commitment": "Late change", "support": ""}]},
+    )
+    assert response.status_code == 409
+    assert response.json()["code"] == "commitments_locked"
+
+
+def test_commitments_lock_on_the_goal_deadline_while_the_manager_window_stays_open() -> None:
+    client, _ = make_client(
+        cycle=GOAL_PASSED_CYCLE,
         evaluation_row=evaluation("MANAGER_EVALUATION_COMPLETED"),
     )
     response = save(
@@ -220,8 +236,8 @@ def test_submit_requires_every_piece() -> None:
 
 
 def test_submit_requires_the_three_baseline_commitment_rows() -> None:
-    # The baseline is only mandatory at the boundary: N/A anywhere in the row
-    # is a complete answer, one blank slot among the first three is not.
+    # The baseline is mandatory at the boundary and each of its cells too:
+    # N/A is the admitted no-report anywhere in the row, a blank cell is not.
     client, _ = make_client(
         evaluation_row=complete_row(),
     )
@@ -237,6 +253,32 @@ def test_submit_requires_the_three_baseline_commitment_rows() -> None:
     response = save(client, body)
     assert response.status_code == 200
 
+    response = submit(client)
+    assert response.status_code == 400
+    assert "forward commitments" in response.json()["detail"]
+
+
+def test_submit_requires_both_cells_of_a_baseline_row() -> None:
+    # The newer rule every baseline cell answers to: one filled cell beside a
+    # blank one is an incomplete row, not an N/A report.
+    client, _ = make_client(
+        evaluation_row=evaluation(
+            "SELF_EVALUATION_IN_PROGRESS",
+            **{
+                "q1_employee_response": "Delivered the intake rewrite.",
+                "q2_employee_response": "Filled response.",
+                "q3_employee_response": "Filled response.",
+                "q4_employee_response": "Filled response.",
+                "self_rating": 4,
+                "employee_overall_comments": "Strong year.",
+                "forward_commitments": [
+                    {"commitment": "Own the intake rewrite", "support": "Lead mentoring"},
+                    {"commitment": "N/A (Not Applicable)", "support": ""},
+                    {"commitment": "N/A (Not Applicable)", "support": "N/A (Not Applicable)"},
+                ],
+            },
+        ),
+    )
     response = submit(client)
     assert response.status_code == 400
     assert "forward commitments" in response.json()["detail"]
@@ -368,3 +410,8 @@ def test_cycle_reference_stays_shared() -> None:
     # The window variants come from one source so the rule tests and read
     # tests cannot drift apart.
     assert PASSED_CYCLE.manager_review_end < CYCLE.manager_review_end
+    # The goal-past variant isolates the goal date: its manager window is
+    # still open while the goal deadline is already gone.
+    assert GOAL_PASSED_CYCLE.goal_submission_deadline < datetime.date.today()
+    assert datetime.date.today() < GOAL_PASSED_CYCLE.manager_review_end
+    assert PASSED_CYCLE.goal_submission_deadline < CYCLE.goal_submission_deadline
