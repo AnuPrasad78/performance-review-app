@@ -21,7 +21,7 @@ the admin board:
 - Freeze rules (the workflow): once the evaluation leaves the active pair
   (NOT_STARTED / SELF_EVALUATION_IN_PROGRESS) the employee's answers, rating, and
   overall comments are locked; forward commitments alone stay editable until
-  the manager review window closes — they are the 2027 goal-setting input
+  the cycle's goal_submission_deadline — they are the 2027 goal-setting input
   and are amended after the discussion by design. Overall comments never
   unlock again.
 """
@@ -155,9 +155,11 @@ def _commitments_editable(evaluation: Evaluation | None, cycle: ReviewCycle) -> 
     if evaluation is None or evaluation.status in _SELF_EVAL_ACTIVE:
         # The open review's commitments live inside the submission window:
         # once the deadline passes, the PATCH guard refuses them all, so the
-        # flag must say the same thing.
+        # flag must say the same thing. The goal deadline cannot close them
+        # earlier — the cycle's date-order constraints pin it on or after
+        # the submission deadline's day.
         return not deadline_passed(cycle)
-    return cycle.manager_review_end >= datetime.date.today()
+    return cycle.goal_submission_deadline >= datetime.date.today()
 
 
 def render_document(
@@ -318,7 +320,7 @@ async def save_self_evaluation(
         evaluation, cycle
     ):
         raise AppError(
-            "Forward commitments close after the manager review window.",
+            "Forward commitments closed on the goal submission deadline.",
             code="commitments_locked",
             status_code=409,
         )
@@ -352,12 +354,13 @@ def _submission_missing_parts(evaluation: Evaluation) -> list[str]:
         parts.append("self rating")
     if (evaluation.employee_overall_comments or "") == "":
         parts.append("overall comments")
-    # The first three rows are the form's mandatory slots; an employee with
-    # nothing to report keeps them filled with N/A, and any non-blank entry
-    # counts. The frontend's validateSelfEvaluation mirrors this check.
+    # The first three rows are the form's mandatory slots and both of their
+    # cells are required: an employee with nothing to report keeps them filled
+    # with N/A (the form's prefilled default), never blank. The frontend's
+    # validateSelfEvaluation mirrors this check.
     baseline = evaluation.forward_commitments or []
     if len(baseline) < 3 or any(
-        ((row.get("commitment") or "") == "" and (row.get("support") or "") == "")
+        (row.get("commitment") or "") == "" or (row.get("support") or "") == ""
         for row in baseline[:3]
     ):
         parts.append("forward commitments")

@@ -45,10 +45,14 @@ export const REVIEW_QUESTIONS: readonly AssessmentQuestion[] = [
   },
 ]
 
-export const EMPTY_COMMITMENTS: readonly ForwardCommitment[] = [
-  { id: 1, commitment: '', support: '' },
-  { id: 2, commitment: '', support: '' },
-  { id: 3, commitment: '', support: '' },
+/** The form's three permanent commitment rows, prefilled with the admitted
+    no-report: both cells of each row are mandatory, so an employee with
+    nothing to report simply keeps the N/A default the backend's submission
+    check counts as complete. */
+export const BASELINE_COMMITMENTS: readonly ForwardCommitment[] = [
+  { id: 1, commitment: 'N/A (Not Applicable)', support: 'N/A (Not Applicable)' },
+  { id: 2, commitment: 'N/A (Not Applicable)', support: 'N/A (Not Applicable)' },
+  { id: 3, commitment: 'N/A (Not Applicable)', support: 'N/A (Not Applicable)' },
 ]
 
 /** The 2026 form's contractual due date, used until the admin publishes cycle settings. */

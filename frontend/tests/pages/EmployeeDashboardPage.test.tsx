@@ -83,8 +83,8 @@ function openWire(overrides: Record<string, unknown> = {}): Record<string, unkno
     overallSummary: 'Strong year.',
     forwardCommitments: [
       { commitment: 'Own the intake rewrite', support: 'Lead mentoring' },
-      { commitment: 'N/A (Not Applicable)', support: '' },
-      { commitment: '', support: 'N/A (Not Applicable)' },
+      { commitment: 'N/A (Not Applicable)', support: 'N/A (Not Applicable)' },
+      { commitment: 'N/A (Not Applicable)', support: 'N/A (Not Applicable)' },
     ],
     commitmentsEditable: true,
     lastSavedAt: '2026-11-24T16:05:00Z',

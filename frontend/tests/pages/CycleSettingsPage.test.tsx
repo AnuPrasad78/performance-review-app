@@ -10,9 +10,11 @@ import { CycleSettingsPage } from '../../src/pages/CycleSettingsPage'
 const SETTINGS_WIRE = {
   reviewYear: 2026,
   submissionDeadline: '2027-01-15T10:00:00+00:00',
+  goalSubmissionDeadline: '2027-01-25',
   managerReviewStart: '2027-01-16',
   managerReviewEnd: '2027-02-15',
   hrApprovalReleaseBy: '2027-03-01',
+  employeeEligibilityDate: '2026-09-30',
 }
 
 interface TrackedCall {
@@ -64,8 +66,10 @@ async function fillCompleteForm(): Promise<void> {
   setField('date', 0, '2027-01-15')
   setField('time', 0, '10:00')
   setField('date', 1, '2027-01-20')
-  setField('date', 2, '2027-02-10')
-  setField('date', 3, '2027-02-20')
+  setField('date', 2, '2027-01-25')
+  setField('date', 3, '2027-02-10')
+  setField('date', 4, '2027-02-20')
+  setField('date', 5, '2026-06-30')
   const yearInput = document.querySelector<HTMLInputElement>('input[type="number"]')
   if (yearInput === null) throw new Error('review year input not found')
   fireEvent.change(yearInput, { target: { value: '2026' } })
@@ -80,8 +84,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-// Input order: deadline date + UTC time (two fields), manager window start
-// and end, HR release date, and the year field beside them.
+// Input order: deadline date + UTC time (two fields), goal submission
+// deadline, manager window start and end, HR release date, and the year
+// field beside them.
 
 describe('CycleSettingsPage — client validation', () => {
   it('blocks save while the HR release date is missing', async () => {
@@ -89,7 +94,7 @@ describe('CycleSettingsPage — client validation', () => {
 
     render(page())
     await fillCompleteForm()
-    setField('date', 3, '')
+    setField('date', 4, '')
 
     expect(screen.getByText('Choose the HR approval and release date.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save cycle settings' })).toBeDisabled()
@@ -100,10 +105,58 @@ describe('CycleSettingsPage — client validation', () => {
 
     render(page())
     await fillCompleteForm()
-    setField('date', 3, '2027-02-05')
+    setField('date', 4, '2027-02-05')
 
     expect(
       screen.getByText('HR approval and release date must come on or after the manager review end date.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save cycle settings' })).toBeDisabled()
+  })
+
+  it('blocks save while the employee eligibility date is missing', async () => {
+    vi.stubGlobal('fetch', apiReturning(SETTINGS_WIRE))
+
+    render(page())
+    await fillCompleteForm()
+    setField('date', 5, '')
+
+    expect(screen.getByText('Choose the employee eligibility date.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save cycle settings' })).toBeDisabled()
+  })
+
+  it('blocks save while the goal submission deadline is missing', async () => {
+    vi.stubGlobal('fetch', apiReturning(SETTINGS_WIRE))
+
+    render(page())
+    await fillCompleteForm()
+    setField('date', 1, '')
+
+    expect(screen.getByText('Choose the goal submission deadline date.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save cycle settings' })).toBeDisabled()
+  })
+
+  it('shows the date-range error when the goal deadline lands after the manager review end', async () => {
+    vi.stubGlobal('fetch', apiReturning(SETTINGS_WIRE))
+
+    render(page())
+    await fillCompleteForm()
+    setField('date', 1, '2027-02-16')
+
+    expect(
+      screen.getByText('The goal submission deadline must come on or before the manager review end date.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save cycle settings' })).toBeDisabled()
+  })
+
+  it('shows the date-range error when the goal deadline precedes the submission deadline', async () => {
+    vi.stubGlobal('fetch', apiReturning(SETTINGS_WIRE))
+
+    render(page())
+    await fillCompleteForm()
+    setField('date', 1, '2027-01-14')
+
+    expect(
+      screen.getByText('The goal submission deadline must come on or after the submission deadline.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save cycle settings' })).toBeDisabled()
   })
@@ -119,8 +172,9 @@ describe('CycleSettingsPage — client validation', () => {
     await screen.findByText('Self-evaluation submission deadline (UTC)')
     setField('date', 0, '2027-01-15')
     setField('date', 1, '2027-01-20')
-    setField('date', 2, '2027-02-10')
-    setField('date', 3, '2027-02-20')
+    setField('date', 2, '2027-01-25')
+    setField('date', 3, '2027-02-10')
+    setField('date', 4, '2027-02-20')
     const yearInput = document.querySelector<HTMLInputElement>('input[type="number"]')
     if (yearInput === null) throw new Error('review year input not found')
     fireEvent.change(yearInput, { target: { value: '2026' } })
@@ -154,10 +208,11 @@ describe('CycleSettingsPage — the admin API contract', () => {
     expect(putCall?.body).toEqual({
       reviewYear: 2026,
       submissionDeadline: '2027-01-15T10:00:00Z',
-      managerReviewStart: '2027-01-20',
+      goalSubmissionDeadline: '2027-01-20',
+      managerReviewStart: '2027-01-25',
       managerReviewEnd: '2027-02-10',
       hrApprovalReleaseBy: '2027-02-20',
-      employeeEligibilityDate: '',
+      employeeEligibilityDate: '2026-06-30',
     })
   })
 

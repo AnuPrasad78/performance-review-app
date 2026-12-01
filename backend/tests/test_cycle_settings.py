@@ -22,9 +22,11 @@ EMPLOYEE = {"X-Stub-User": "asha_menon@emids.com"}
 VALID_SETTINGS = {
     "reviewYear": 2026,
     "submissionDeadline": "2027-01-15T10:00:00+00:00",
+    "goalSubmissionDeadline": "2027-01-25",
     "managerReviewStart": "2027-01-16",
     "managerReviewEnd": "2027-02-15",
     "hrApprovalReleaseBy": "2027-03-01",
+    "employeeEligibilityDate": "2026-09-30",
 }
 
 
@@ -36,6 +38,7 @@ def stored_cycle(
     return ReviewCycle(
         review_year=review_year,
         submission_deadline=deadline,
+        goal_submission_deadline=deadline.date() + datetime.timedelta(days=10),
         manager_review_start=deadline.date() + datetime.timedelta(days=1),
         manager_review_end=deadline.date() + datetime.timedelta(days=30),
         hr_approval_release_by=deadline.date() + datetime.timedelta(days=45),
@@ -126,24 +129,27 @@ def test_get_serves_the_eligibility_date_verbatim_and_null_when_unset() -> None:
     ] is None
 
 
-def test_put_writes_the_eligibility_date_and_blank_clears_it() -> None:
+def test_put_writes_the_eligibility_date_and_refuses_the_blank() -> None:
     client, cycles = make_client(
         [stored_cycle(2026, datetime.datetime(2027, 1, 1, 10, 0, tzinfo=UTC))]
     )
 
     response = client.put(
-        "/api/cycle-settings", json=dict(VALID_SETTINGS, employeeEligibilityDate="2026-06-30"),
+        "/api/cycle-settings",
+        json=dict(VALID_SETTINGS, employeeEligibilityDate="2026-06-30"),
         headers=ADMIN,
     )
     assert response.status_code == 200
     assert response.json()["employeeEligibilityDate"] == "2026-06-30"
     assert cycles.cycles[0].employee_eligibility_date == datetime.date(2026, 6, 30)
 
-    cleared = dict(VALID_SETTINGS, employeeEligibilityDate="")
-    cleared_response = client.put("/api/cycle-settings", json=cleared, headers=ADMIN)
-    assert cleared_response.status_code == 200
-    assert cleared_response.json()["employeeEligibilityDate"] is None
-    assert cycles.cycles[0].employee_eligibility_date is None
+    # Required: a blank member is an unmade decision, not a restriction lift.
+    blank_response = client.put(
+        "/api/cycle-settings", json=dict(VALID_SETTINGS, employeeEligibilityDate=""),
+        headers=ADMIN,
+    )
+    assert blank_response.status_code == 422
+    assert cycles.cycles[0].employee_eligibility_date == datetime.date(2026, 6, 30)
 
 
 def test_put_updates_the_existing_year_in_place() -> None:
@@ -181,6 +187,37 @@ def test_put_rejects_the_deadline_after_the_manager_window_opens() -> None:
     assert "manager review start" in response.json()["detail"]
     # Nothing half-written: the stored row keeps its original deadline.
     assert cycles.cycles[0].submission_deadline == datetime.datetime(2027, 1, 1, 10, 0, tzinfo=UTC)
+
+
+def test_get_serves_the_goal_submission_deadline() -> None:
+    client, _ = make_client([stored_cycle(2026, datetime.datetime(2027, 1, 15, 10, 0, tzinfo=UTC))])
+
+    response = client.get("/api/cycle-settings", headers=ADMIN)
+
+    assert response.json()["goalSubmissionDeadline"] == "2027-01-25"
+
+
+def test_put_rejects_the_goal_deadline_after_the_manager_window_ends() -> None:
+    late_goal = dict(VALID_SETTINGS, goalSubmissionDeadline="2027-02-16")
+    client, cycles = make_client([stored_cycle(2026, datetime.datetime(2027, 1, 1, 10, 0, tzinfo=UTC))])
+
+    response = client.put("/api/cycle-settings", json=late_goal, headers=ADMIN)
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "date_order_error"
+    assert "goal submission deadline" in response.json()["detail"]
+    assert cycles.cycles[0].goal_submission_deadline == datetime.date(2027, 1, 1) + datetime.timedelta(days=10)
+
+
+def test_put_rejects_the_goal_deadline_before_the_submission_deadline() -> None:
+    early_goal = dict(VALID_SETTINGS, goalSubmissionDeadline="2027-01-14")
+    client, cycles = make_client([stored_cycle(2026, datetime.datetime(2027, 1, 1, 10, 0, tzinfo=UTC))])
+
+    response = client.put("/api/cycle-settings", json=early_goal, headers=ADMIN)
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "date_order_error"
+    assert "on or after the submission deadline" in response.json()["detail"]
 
 
 def test_put_requires_a_deadline_with_an_offset() -> None:

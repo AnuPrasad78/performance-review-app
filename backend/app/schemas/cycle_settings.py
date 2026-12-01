@@ -17,6 +17,7 @@ from app.schemas.base import ApiModel
 class CycleSettingsOut(ApiModel):
     review_year: int
     submission_deadline: datetime.datetime
+    goal_submission_deadline: datetime.date
     manager_review_start: datetime.date
     manager_review_end: datetime.date
     hr_approval_release_by: datetime.date
@@ -26,19 +27,21 @@ class CycleSettingsOut(ApiModel):
 class CycleSettingsPut(ApiModel):
     review_year: int
     submission_deadline: datetime.datetime
+    goal_submission_deadline: datetime.date
     manager_review_start: datetime.date
     manager_review_end: datetime.date
     hr_approval_release_by: datetime.date
-    employee_eligibility_date: datetime.date | None = None
+    #: Required: a cycle always names the joining-date cutoff on or after
+    #: which employees get the next-cycle welcome instead of this form.
+    employee_eligibility_date: datetime.date
 
     @field_validator("employee_eligibility_date", mode="before")
     @classmethod
-    def blank_means_cleared(cls, value: object) -> object:
-        """An empty string is the admin's explicit clear — the wire carries
-        "" rather than omitting the member, so a put keeps writing a complete
-        configuration. Pydantic would fail the date parse; convert first."""
+    def eligibility_carries_a_date(cls, value: object) -> object:
+        """A blank member means the admin never chose — refuse the parse with
+        the schema's 422 rather than silently saving a restriction-free row."""
         if isinstance(value, str) and value == "":
-            return None
+            raise ValueError("The employee eligibility date is required.")
         return value
 
     @field_validator("submission_deadline")

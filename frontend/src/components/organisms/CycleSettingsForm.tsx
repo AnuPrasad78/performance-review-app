@@ -101,6 +101,20 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
           </div>
           <div className="form-row form-row--2">
             <FormField
+              id="goal-submission-deadline"
+              label="Goal submission deadline"
+              required
+              error={validation.fieldErrors.goalDeadline}
+            >
+              <Input
+                id="goal-submission-deadline"
+                type="date"
+                value={draft.goalDeadline}
+                onChange={(event) => update('goalDeadline', event.target.value)}
+                onClick={openDatePicker}
+              />
+            </FormField>
+            <FormField
               id="manager-review-start"
               label="Manager review start"
               required
@@ -114,6 +128,13 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
                 onClick={openDatePicker}
               />
             </FormField>
+          </div>
+          <p className="muted">
+            After the goal submission deadline employees can no longer add or edit their
+            forward commitments — even after submitting the self-evaluation, goal setting
+            stays editable only up to this day.
+          </p>
+          <div className="form-row form-row--2">
             <FormField
               id="manager-review-end"
               label="Manager review end"
@@ -128,13 +149,6 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
                 onClick={openDatePicker}
               />
             </FormField>
-            {validation.dateError ? (
-              <span className="form-date-error" role="alert">
-                {validation.dateError}
-              </span>
-            ) : null}
-          </div>
-          <div className="form-row">
             <FormField
               id="hr-approval-release-by"
               label="HR approval & release by"
@@ -149,11 +163,17 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
                 onClick={openDatePicker}
               />
             </FormField>
+            {validation.dateError ? (
+              <span className="form-date-error" role="alert">
+                {validation.dateError}
+              </span>
+            ) : null}
           </div>
           <div className="form-row">
             <FormField
               id="employee-eligibility-date"
               label="Employee eligibility date"
+              required
               error={validation.fieldErrors.eligibilityDate}
             >
               <Input
@@ -166,8 +186,7 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
             </FormField>
             <p className="muted">
               Employees whose Date of Joining comes after this date cannot access
-              this review cycle — they will instead see the next-cycle welcome. Leave
-              the field empty when there is no joining-date restriction.
+              this review cycle — they will instead see the next-cycle welcome.
             </p>
           </div>
           {serverError ? (

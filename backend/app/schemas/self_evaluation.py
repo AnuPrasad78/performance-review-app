@@ -60,9 +60,9 @@ class SelfEvaluationOut(ApiModel):
     overall_summary: str
     forward_commitments: list[ForwardCommitmentOut]
     #: The server owns the commit window: commitments are employee-editable
-    #: while the review is open, and — after submission — until the manager
-    #: review window closes. The client renders lock/unlock from this flag
-    #: instead of copying the calendar math.
+    #: while the review is open, and — after submission — until the cycle's
+    #: goal_submission_deadline. The client renders lock/unlock from this
+    #: flag instead of copying the calendar math.
     commitments_editable: bool
     #: The stored row's updated_at — the "last draft saved" stamp the client
     #: shows as "Draft saved at / Auto saved at". None until a row exists;

@@ -110,6 +110,7 @@ def _cycle_row() -> ReviewCycle:
         submission_deadline=datetime.datetime(
             2226, 3, 1, 23, 59, tzinfo=datetime.UTC
         ),
+        goal_submission_deadline=datetime.date(2226, 4, 1),
         manager_review_start=datetime.date(2226, 3, 2),
         manager_review_end=datetime.date(2226, 4, 1),
         hr_approval_release_by=datetime.date(2226, 5, 1),
