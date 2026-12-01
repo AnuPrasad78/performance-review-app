@@ -83,6 +83,7 @@ const FACETS: RosterFacets = {
 const SETTINGS: CycleSettings = {
   reviewYear: 2026,
   submissionDeadline: '2027-01-15T23:59:00+00:00',
+  goalSubmissionDeadline: '2027-02-15',
   managerReviewStart: '2027-01-16',
   managerReviewEnd: '2027-02-15',
   hrApprovalReleaseBy: '2027-03-01',

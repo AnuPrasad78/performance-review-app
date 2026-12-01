@@ -264,19 +264,11 @@ def test_submit_requires_both_cells_of_a_baseline_row() -> None:
     client, _ = make_client(
         evaluation_row=evaluation(
             "SELF_EVALUATION_IN_PROGRESS",
-            **{
-                "q1_employee_response": "Delivered the intake rewrite.",
-                "q2_employee_response": "Filled response.",
-                "q3_employee_response": "Filled response.",
-                "q4_employee_response": "Filled response.",
-                "self_rating": 4,
-                "employee_overall_comments": "Strong year.",
-                "forward_commitments": [
+            q1_employee_response="Delivered the intake rewrite.", q2_employee_response="Filled response.", q3_employee_response="Filled response.", q4_employee_response="Filled response.", self_rating=4, employee_overall_comments="Strong year.", forward_commitments=[
                     {"commitment": "Own the intake rewrite", "support": "Lead mentoring"},
                     {"commitment": "N/A (Not Applicable)", "support": ""},
                     {"commitment": "N/A (Not Applicable)", "support": "N/A (Not Applicable)"},
                 ],
-            },
         ),
     )
     response = submit(client)
