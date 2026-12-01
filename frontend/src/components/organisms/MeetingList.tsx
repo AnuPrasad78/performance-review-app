@@ -1,0 +1,96 @@
+import { useState } from 'react'
+import { Button } from '../atoms/Button'
+import { Card } from '../atoms/Card'
+import { Modal } from '../molecules/Modal'
+import { formatInstant } from '../../lib/dates'
+import type { ManagerMeeting } from '../../lib/types'
+
+export interface MeetingListProps {
+  meetings: readonly ManagerMeeting[]
+  loaded: boolean
+  busy: boolean
+  onCancel: (meetingId: number) => void
+}
+
+const MODE_LABELS: Record<ManagerMeeting['mode'], string> = {
+  ONLINE: 'Online',
+  IN_PERSON: 'In person',
+}
+
+const when = (meeting: ManagerMeeting): string =>
+  `${formatInstant(meeting.startsAt)} – ${new Date(meeting.endsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+
+/** The upcoming half of the meetings tab: the scheduled discussions in
+    order, each with its cancel confirm. Empty state names the next move. */
+export function MeetingList({ meetings, loaded, busy, onCancel }: MeetingListProps) {
+  const [pendingCancel, setPendingCancel] = useState<number | null>(null)
+  return (
+    <>
+      <Card caption="Upcoming meetings" captionAccent>
+        {!loaded ? (
+          <div className="table__empty" role="status">
+            <span aria-hidden="true">Loading your schedule …</span>
+          </div>
+        ) : meetings.length === 0 ? (
+          <div className="table__empty">
+            No meetings scheduled yet. Pick an employee above and book the review
+            discussion.
+          </div>
+        ) : (
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">Employee</th>
+                <th scope="col">When</th>
+                <th scope="col">Mode</th>
+                <th scope="col">Title</th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {meetings.map((meeting) => (
+                <tr key={meeting.meetingId}>
+                  <td>
+                    <strong>{meeting.employee.name}</strong>
+                  </td>
+                  <td>{when(meeting)}</td>
+                  <td>{MODE_LABELS[meeting.mode]}</td>
+                  <td>{meeting.title === '' ? '—' : meeting.title}</td>
+                  <td>
+                    <Button size="sm" variant="ghost" busy={busy} onClick={() => setPendingCancel(meeting.meetingId)}>
+                      Cancel
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+      <Modal
+        open={pendingCancel !== null}
+        label="Cancel this meeting"
+        onClose={() => setPendingCancel(null)}
+      >
+        <div className="modal__body">
+          <p>Cancel this meeting? The slot becomes free again.</p>
+        </div>
+        <div className="modal__actions">
+          <Button variant="ghost" onClick={() => setPendingCancel(null)}>
+            Keep meeting
+          </Button>
+          <Button
+            onClick={() => {
+              setPendingCancel(null)
+              if (pendingCancel !== null) onCancel(pendingCancel)
+            }}
+          >
+            Cancel meeting
+          </Button>
+        </div>
+      </Modal>
+    </>
+  )
+}

@@ -758,6 +758,17 @@ a { color: var(--teal-deep); }
 /* review question panels */
 .question-panel { display: flex; flex-direction: column; gap: 14px; }
 .question-panel__title { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; color: var(--black); line-height: 1.5; }
+/* The manager view's two-column question card: the employee's response and
+   the manager's comments sit side by side; the shared ≤760px media rule
+   already collapses this class with the rest of the stack. */
+.question-panel__columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+.manager-comments__actions { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.manager-comments__saved { color: var(--ink-3); font-size: 11.5px; }
 
 /* rating panel */
 .rating-panel { display: flex; flex-direction: column; gap: 16px; }

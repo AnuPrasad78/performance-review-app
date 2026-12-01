@@ -32,14 +32,14 @@ import { REVIEW_STATUS_WORDS } from './reviewStatusStore'
 
 /** Same-origin /api by default (Vite dev proxy in dev); VITE_API_URL points at
     a direct, absolute API base where the frontend is served separately. */
-const API_BASE = import.meta.env.VITE_API_URL !== undefined ? import.meta.env.VITE_API_URL : ''
+export const API_BASE = import.meta.env.VITE_API_URL !== undefined ? import.meta.env.VITE_API_URL : ''
 
 /** Carries the acting user while the backend runs its stub-identity phase.
     Must match the backend's default stub header (app/core/config.py); with
     SSO enabled the server-side session cookie is what the backend reads,
     which 'include' makes the browser send on every call. */
 const STUB_IDENTITY_HEADER = 'X-Stub-User'
-const CREDENTIALS: RequestCredentials = 'include'
+export const CREDENTIALS: RequestCredentials = 'include'
 
 const UNSUPPORTED_ENV_ERROR = {
   ok: false as const,
@@ -70,16 +70,16 @@ export function setApiIdentity(email: string | null): void {
   identityEmail = email
 }
 
-function identityHeaders(): Record<string, string> {
+export function identityHeaders(): Record<string, string> {
   return identityEmail !== null ? { [STUB_IDENTITY_HEADER]: identityEmail } : {}
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
 /** Cross-shape boundary: the wire payload is only trusted field by field. */
-function employeeFrom(value: unknown): Employee | null {
+export function employeeFrom(value: unknown): Employee | null {
   if (!isRecord(value)) return null
   if (typeof value.employeeId !== 'string' || typeof value.name !== 'string') return null
   if (typeof value.email !== 'string') return null
@@ -136,13 +136,15 @@ function sessionFrom(value: unknown): SessionWire | null {
   }
 }
 
-function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
+export function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
   if (!isRecord(value)) return null
   const employee = employeeFrom(value.employee)
   if (employee === null) return null
   const responses = topicResponsesFrom(value.responses)
   const managerComments = topicResponsesFrom(value.managerComments)
   if (responses === null || managerComments === null) return null
+  if (!(value.managerRating === null || typeof value.managerRating === 'number')) return null
+  if (typeof value.managerOverallComments !== 'string') return null
   if (typeof value.commitmentsEditable !== 'boolean') return null
   if (typeof value.deadlinePassed !== 'boolean') return null
   if (typeof value.reviewYear !== 'number' || typeof value.submissionDeadline !== 'string') {
@@ -163,6 +165,8 @@ function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
     employeeSignedAt: value.employeeSignedAt,
     responses,
     managerComments,
+    managerRating: value.managerRating,
+    managerOverallComments: value.managerOverallComments,
     overallRating: value.overallRating,
     overallSummary: value.overallSummary,
     forwardCommitments: (Array.isArray(value.forwardCommitments) ? value.forwardCommitments : [])
@@ -176,7 +180,7 @@ function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
   }
 }
 
-async function envelopeOf(response: Response): Promise<Record<string, unknown> | null> {
+export async function envelopeOf(response: Response): Promise<Record<string, unknown> | null> {
   let parsed: unknown
   try {
     parsed = await response.json()
@@ -186,7 +190,7 @@ async function envelopeOf(response: Response): Promise<Record<string, unknown> |
   return isRecord(parsed) ? parsed : null
 }
 
-function envelopeFields(parsed: Record<string, unknown>): { detail: string; code: string } {
+export function envelopeFields(parsed: Record<string, unknown>): { detail: string; code: string } {
   return {
     detail: typeof parsed.detail === 'string' ? parsed.detail : 'Request failed.',
     code: typeof parsed.code === 'string' ? parsed.code : 'request_failed',
@@ -219,7 +223,7 @@ function employeeToWire(employee: Employee): Record<string, string | null> {
 /** One parser for every self-evaluation read/write response: the same wire
     schema comes back from GET, PATCH, and POST /submit, so the reviewer
     contract only exists once. */
-async function selfEvaluationResponse(response: Response): Promise<SelfEvaluationApiResult> {
+export async function selfEvaluationResponse(response: Response): Promise<SelfEvaluationApiResult> {
   const parsed = await envelopeOf(response)
   if (parsed === null) {
     return { ok: false, detail: REVIEW_UNAVAILABLE.detail, code: REVIEW_UNAVAILABLE.code }
@@ -334,7 +338,7 @@ export async function applyRosterImport(payload: {
     vocabulary's single ordered list lives once (lib/reviewStatusStore). */
 const BOARD_STATUSES = REVIEW_STATUS_WORDS
 
-function reviewStatusFrom(value: unknown): ReviewStatusWire | null {
+export function reviewStatusFrom(value: unknown): ReviewStatusWire | null {
   if (!isRecord(value)) return null
   const employee = employeeFrom(value.employee)
   if (employee === null) return null

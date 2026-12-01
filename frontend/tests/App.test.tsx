@@ -16,6 +16,8 @@ const {
   fetchSelfEvaluationMock,
   fetchSessionMock,
   fetchCycleSettingsMock,
+  fetchManagerStatusMock,
+  fetchManagerReporteesMock,
   importRosterCsvMock,
   saveSelfEvaluationMock,
   submitSelfEvaluationMock,
@@ -27,9 +29,17 @@ const {
   fetchSelfEvaluationMock: vi.fn(),
   fetchSessionMock: vi.fn(),
   fetchCycleSettingsMock: vi.fn(),
+  fetchManagerStatusMock: vi.fn(),
+  fetchManagerReporteesMock: vi.fn(),
   importRosterCsvMock: vi.fn(),
   saveSelfEvaluationMock: vi.fn(),
   submitSelfEvaluationMock: vi.fn(),
+}))
+
+vi.mock('../src/lib/managerApi', async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetchManagerStatus: fetchManagerStatusMock,
+  fetchManagerReportees: fetchManagerReporteesMock,
 }))
 
 vi.mock('../src/lib/api', async (importOriginal) => ({
@@ -85,6 +95,9 @@ const OPEN_EVALUATION: SelfEvaluationWire = {
   overallSummary: 'Strong year.',
   forwardCommitments: [{ commitment: 'Own the intake rewrite', support: 'Lead mentoring' }],
   commitmentsEditable: true,
+
+    managerRating: null,
+    managerOverallComments: '',
   lastSavedAt: '2026-11-24T16:05:00Z',
 }
 
@@ -241,6 +254,47 @@ describe('App — routed pages', () => {
 
     expect(await screen.findByText('Roster · 1 employee')).toBeInTheDocument()
     expect(screen.getByText('priya.raj@emids.com')).toBeInTheDocument()
+  })
+})
+
+describe('App — the manager view is gated on the roster', () => {
+  beforeEach(() => {
+    fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: false })
+  })
+
+  it('redirects an employee who is not a manager to the dashboard', async () => {
+    render(renderSignedInAsEmployee(['/manager/reviews']))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Annual Performance Review 2026', level: 1 }),
+    ).toBeInTheDocument()
+  })
+
+  it('renders the manager sidebar for a reporting manager', async () => {
+    fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: true })
+    fetchManagerReporteesMock.mockResolvedValue({ ok: true, reportees: [] })
+
+    render(renderSignedInAsEmployee(['/manager/reviews']))
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Open navigation' }))
+
+    const drawer = document.querySelector('.drawer')
+    if (!(drawer instanceof HTMLElement)) throw new Error('drawer not found')
+    const sections = within(drawer).getAllByRole('link')
+    expect(sections.map((link) => link.textContent)).toEqual([
+      'Self-evaluation',
+      'Team submission',
+      'Meeting',
+    ])
+  })
+
+  it('routes /manager to the team submissions tab', async () => {
+    fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: true })
+    fetchManagerReporteesMock.mockResolvedValue({ ok: true, reportees: [] })
+
+    render(renderSignedInAsEmployee(['/manager']))
+
+    expect(await screen.findByRole('button', { name: 'Open navigation' })).toBeInTheDocument()
   })
 })
 

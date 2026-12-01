@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Card } from '../atoms/Card'
 import { FormField } from '../molecules/FormField'
 import { Textarea } from '../atoms/Textarea'
@@ -11,6 +12,9 @@ export interface ReviewQuestionPanelProps {
   error?: string | null
   /** Absent on display-only renders (backend-served answer states). */
   onResponseChange?: (questionId: AssessmentQuestion['id'], value: string) => void
+  /** Optional second column beside the employee response (the manager view's
+      comments field rides in here); the panel lays out identically without it. */
+  aside?: ReactNode
 }
 
 /** The manager's column is deliberately absent here: manager comments exist
@@ -23,35 +27,46 @@ export function ReviewQuestionPanel({
   readOnly,
   error,
   onResponseChange,
+  aside,
 }: ReviewQuestionPanelProps) {
+  const responseField = (
+    <FormField
+      id={`response-${question.id}`}
+      label="Employee response"
+      required
+      error={error ?? null}
+    >
+      {readOnly ? (
+        <Textarea
+          id={`response-${question.id}`}
+          value={question.employeeResponse}
+          disabled
+          readOnly
+          aria-label={`${label} — employee response`}
+        />
+      ) : (
+        <Textarea
+          id={`response-${question.id}`}
+          value={question.employeeResponse}
+          onChange={(event) => onResponseChange?.(question.id, event.target.value)}
+        />
+      )}
+    </FormField>
+  )
   return (
     <Card>
       <div className="question-panel">
         <h3 className="question-panel__title">
           {label}. {question.question}
         </h3>
-        <FormField
-          id={`response-${question.id}`}
-          label="Employee response"
-          required
-          error={error ?? null}
-        >
-          {readOnly ? (
-            <Textarea
-              id={`response-${question.id}`}
-              value={question.employeeResponse}
-              disabled
-              readOnly
-              aria-label={`${label} — employee response`}
-            />
-          ) : (
-            <Textarea
-              id={`response-${question.id}`}
-              value={question.employeeResponse}
-              onChange={(event) => onResponseChange?.(question.id, event.target.value)}
-            />
-          )}
-        </FormField>
+        {aside !== undefined ? (
+          <div className="question-panel__columns">
+            {responseField}
+            {aside}
+          </div>
+        ) : (
+          responseField
+        )}
       </div>
     </Card>
   )

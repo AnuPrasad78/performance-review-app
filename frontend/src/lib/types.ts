@@ -293,6 +293,10 @@ export interface SelfEvaluationWire {
   employeeSignedAt: string | null
   responses: TopicResponses
   managerComments: TopicResponses
+  /** The manager's overall verdict — rides the wire with managerComments
+      (schemas/self_evaluation.py); the manager's comments page edits it. */
+  managerRating: number | null
+  managerOverallComments: string
   overallRating: number | null
   overallSummary: string
   forwardCommitments: { commitment: string; support: string }[]
@@ -398,3 +402,58 @@ export type EmployeePatchResult =
     word — the filter names the stored word itself (backend BoardStatusFilter
     mirrors it verbatim; the old bucket nouns pending/completed are gone). */
 export type StatusFilter = 'all' | ReviewStatus
+
+/** The Manager View's wire contracts — the reportee board reuses ReviewStatusWire,
+    the document read reuses SelfEvaluationWire, so only the writes and the
+    meeting schedule need their own shapes (backend schemas/manager.py). */
+export type ManagerMeetingMode = 'ONLINE' | 'IN_PERSON'
+
+export type ManagerMeetingStatus = 'SCHEDULED' | 'CANCELLED'
+
+export interface ManagerMeeting {
+  meetingId: number
+  employee: Employee
+  startsAt: string
+  endsAt: string
+  mode: ManagerMeetingMode
+  title: string
+  note: string
+  status: ManagerMeetingStatus
+}
+
+export type ManagerMeetingsResult =
+  | { ok: true; meetings: readonly ManagerMeeting[] }
+  | { ok: false; detail: string; code: string }
+
+/** POST /api/manager/meetings — instants carry their timezone offset so the
+    backend's conflict comparison is server-side UTC math. */
+export interface ManagerMeetingDraft {
+  employeeId: string
+  startsAt: string
+  endsAt: string
+  mode: ManagerMeetingMode
+  title: string
+  note: string
+}
+
+export type ManagerMeetingCreateResult =
+  | { ok: true; meeting: ManagerMeeting }
+  | { ok: false; detail: string; code: string }
+
+export type ManagerReporteesResult =
+  | { ok: true; reportees: readonly ReviewStatusWire[] }
+  | { ok: false; detail: string; code: string }
+
+/** GET /api/manager/status — the route-shell gate probe: the roster decides
+    whether the signed-in employee is a reporting manager. */
+export type ManagerStatusResult =
+  | { ok: true; isManager: boolean }
+  | { ok: false; detail: string; code: string }
+
+/** PATCH /api/manager/reportees/{id}/manager-comments — presence-shaped, the
+    manager-owned members only (the mirror of SelfEvaluationPartial). */
+export interface ManagerCommentsPartial {
+  managerComments?: TopicResponses
+  managerRating?: number
+  managerOverallComments?: string
+}

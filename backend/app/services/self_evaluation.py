@@ -175,6 +175,11 @@ def render_document(
         employee_signed_at=_signed_at(evaluation),
         responses=QuestionResponses(**_topic_values(evaluation, column_index=1)),
         manager_comments=QuestionResponses(**_topic_values(evaluation, column_index=2)),
+        manager_rating=evaluation.manager_rating if evaluation is not None else None,
+        manager_overall_comments=(
+            evaluation.manager_overall_comments if evaluation is not None else ""
+        )
+        or "",
         overall_rating=evaluation.self_rating if evaluation is not None else None,
         overall_summary=(
             evaluation.employee_overall_comments if evaluation is not None else ""

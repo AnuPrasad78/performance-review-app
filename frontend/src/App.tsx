@@ -12,6 +12,8 @@ import { UploadPage } from './pages/UploadPage'
 import { ReviewStatusPage } from './pages/ReviewStatusPage'
 import { CycleSettingsPage } from './pages/CycleSettingsPage'
 import { EmployeeDashboardPage } from './pages/EmployeeDashboardPage'
+import { ManagerPage } from './pages/ManagerPage'
+import { useManagerStatus } from './hooks/useManagerStatus'
 import type { AuthRole } from './lib/authUsers'
 
 const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
@@ -19,6 +21,12 @@ const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
   { to: '/upload', label: 'Employee data upload', icon: 'upload' },
   { to: '/users', label: 'Users', icon: 'users' },
   { to: '/cycle-settings', label: 'Cycle settings', icon: 'calendar' },
+]
+
+const MANAGER_NAV_SECTIONS: readonly NavSection[] = [
+  { to: '/dashboard', label: 'Self-evaluation', icon: 'user' },
+  { to: '/manager/reviews', label: 'Team submission', icon: 'chart' },
+  { to: '/manager/meetings', label: 'Meeting', icon: 'calendar' },
 ]
 
 function AdminLayout() {
@@ -37,6 +45,29 @@ function EmployeeLayout() {
       <BrandBar label="Talent & Culture" />
       <Outlet />
     </SessionProfileProvider>
+  )
+}
+
+/** The manager view's chrome: the same sidebar shell the admin console uses,
+    held behind the roster's manager verdict. The gate read answers before
+    anything renders — a non-manager is sent back to the dashboard instead
+    of being shown the shell. */
+function ManagerLayout() {
+  const { isManager, loaded } = useManagerStatus()
+  if (!loaded) {
+    return (
+      <div className="app-boot" role="status" aria-label="Checking the manager view">
+        <Spinner tone="teal" size={24} />
+      </div>
+    )
+  }
+  if (isManager !== true) {
+    return <Navigate to="/dashboard" replace />
+  }
+  return (
+    <AppShell headerTitle="Manager view" navSections={MANAGER_NAV_SECTIONS}>
+      <Outlet />
+    </AppShell>
   )
 }
 
@@ -87,6 +118,13 @@ export function AppRoutes() {
       <Route element={<RequireRole role="employee" />}>
         <Route element={<EmployeeLayout />}>
           <Route path="/dashboard" element={<EmployeeDashboardPage />} />
+        </Route>
+      </Route>
+      <Route element={<RequireRole role="employee" />}>
+        <Route element={<ManagerLayout />}>
+          <Route path="/manager" element={<Navigate to="/manager/reviews" replace />} />
+          <Route path="/manager/reviews" element={<ManagerPage />} />
+          <Route path="/manager/meetings" element={<ManagerPage />} />
         </Route>
       </Route>
       <Route path="/" element={<HomeRedirect />} />

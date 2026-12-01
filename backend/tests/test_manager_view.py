@@ -1,0 +1,401 @@
+"""Manager View contracts: the roster-decided manager gate, the reportee
+board, submitted-only document reads and manager-comment saves, and the
+meeting schedule's conflict rule. Repositories are stubbed, so no database
+is involved."""
+
+import datetime
+
+from app.core.config import Settings, get_settings
+from app.main import create_app
+from app.models.employee import Employee
+from app.models.meeting import Meeting
+from app.repositories.employee_repository import get_employee_repository
+from app.repositories.review_cycle_repository import get_review_cycle_repository
+from app.repositories.meeting_repository import get_meeting_repository
+from fastapi.testclient import TestClient
+from tests.evaluation_fixtures import CYCLE, evaluation, roster_employee
+
+MANAGER = roster_employee("EMP-M001", "Priya Raghavan")
+MANAGER_EMAIL = "priya_raghavan@emids.com"
+# The roster fixture already names Priya Raghavan as ASHA's reporting manager.
+ASHA = roster_employee("EMP-M002", "Asha Menon")
+OLEVIA = roster_employee("EMP-M003", "Olevia Fernandes")
+OLEVIA.reporting_manager = "Priya Raghavan"
+VIKRAM = roster_employee("EMP-M004", "Vikram Shetty")  # reports to someone else
+VIKRAM.reporting_manager = "Devika Menon"
+
+UTC = datetime.timezone.utc
+
+
+class CycleRepository:
+    async def current(self) -> object:
+        return CYCLE
+
+
+class StubRosterRepository:
+    def __init__(self, employees: list[Employee], rows: dict[str, object]) -> None:
+        self._employees = {one.employee_id: one for one in employees}
+        self._rows = rows
+
+    async def get(self, employee_id: str) -> Employee | None:
+        return self._employees.get(employee_id)
+
+    async def get_by_email(self, email: str) -> Employee | None:
+        return next((one for one in self._employees.values() if one.email == email), None)
+
+    async def get_many(self, employee_ids: list[str]) -> dict[str, Employee]:
+        return {
+            one_id: self._employees[one_id]
+            for one_id in employee_ids
+            if one_id in self._employees
+        }
+
+    async def has_direct_reportees(
+        self, manager_name: str, *, exclude_employee_id: str
+    ) -> bool:
+        return any(
+            one.reporting_manager == manager_name
+            and one.employee_id != exclude_employee_id
+            for one in self._employees.values()
+        )
+
+    async def direct_reportees(
+        self, manager_name: str, exclude_employee_id: str, review_year: int
+    ) -> list[tuple[Employee, object | None]]:
+        pairs = [
+            (one, self._rows.get(one.employee_id))
+            for one in self._employees.values()
+            if one.reporting_manager == manager_name
+            and one.employee_id != exclude_employee_id
+        ]
+        return sorted(pairs, key=lambda pair: (pair[0].employee_name, pair[0].employee_id))
+
+
+class StubMeetingRepository:
+    def __init__(self, rows: list[Meeting] | None = None) -> None:
+        self.rows = list(rows or [])
+
+    async def for_pair(self, manager_id, employee_id, starts_at, ends_at):
+        return [
+            row
+            for row in self.rows
+            if row.manager_id == manager_id
+            and row.employee_id == employee_id
+            and row.status == "SCHEDULED"
+            and row.starts_at < ends_at
+            and row.ends_at > starts_at
+        ]
+
+    async def scheduled_for_manager(self, manager_id: str) -> list[Meeting]:
+        scheduled = [
+            row
+            for row in self.rows
+            if row.manager_id == manager_id and row.status == "SCHEDULED"
+        ]
+        return sorted(scheduled, key=lambda row: row.starts_at)
+
+    async def get(self, meeting_id: int) -> Meeting | None:
+        return next((row for row in self.rows if row.meeting_id == meeting_id), None)
+
+    async def add(self, meeting: Meeting) -> Meeting:
+        meeting.meeting_id = len(self.rows) + 1
+        self.rows.append(meeting)
+        return meeting
+
+
+def meeting(**overrides: object) -> Meeting:
+    row = Meeting(
+        meeting_id=1,
+        manager_id="EMP-M001",
+        employee_id=ASHA.employee_id,
+        manager_name="Priya Raghavan",
+        employee_name="Asha Menon",
+        starts_at=datetime.datetime(2027, 2, 3, 10, 0, tzinfo=UTC),
+        ends_at=datetime.datetime(2027, 2, 3, 11, 0, tzinfo=UTC),
+        mode="ONLINE",
+        title="Review discussion",
+        note="",
+        status="SCHEDULED",
+    )
+    for key, value in overrides.items():
+        setattr(row, key, value)
+    return row
+
+
+def make_manager_client(
+    employees: list[Employee],
+    rows: dict[str, object] | None = None,
+    meetings: list[Meeting] | None = None,
+) -> tuple[TestClient, StubMeetingRepository]:
+    settings = Settings(
+        database_url="postgresql+asyncpg://ignored:ignored@localhost:5432/ignored"
+    )
+    app = create_app(settings)
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_employee_repository] = lambda: StubRosterRepository(
+        employees, rows or {}
+    )
+    app.dependency_overrides[get_review_cycle_repository] = lambda: CycleRepository()
+    meetings_repo = StubMeetingRepository(meetings if meetings is not None else [meeting()])
+    app.dependency_overrides[get_meeting_repository] = lambda: meetings_repo
+    return TestClient(app), meetings_repo
+
+
+def headers(email: str) -> dict[str, str]:
+    return {"X-Stub-User": email}
+
+
+ROSTER = [MANAGER, ASHA, OLEVIA, VIKRAM]
+MANAGER_HEADERS = headers(MANAGER_EMAIL)
+VIKRAM_HEADERS = headers("vikram_shetty@emids.com")
+
+
+def test_non_manager_is_refused_by_the_server() -> None:
+    client, _ = make_manager_client(ROSTER)
+
+    response = client.get("/api/manager/reportees", headers=VIKRAM_HEADERS)
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "manager_required"
+
+
+def test_status_flags_a_reporting_manager() -> None:
+    client, _ = make_manager_client(ROSTER)
+
+    response = client.get("/api/manager/status", headers=MANAGER_HEADERS)
+
+    assert response.status_code == 200
+    assert response.json()["isManager"] is True
+
+
+def test_status_marks_an_employee_without_reportees() -> None:
+    client, _ = make_manager_client(ROSTER)
+
+    response = client.get("/api/manager/status", headers=VIKRAM_HEADERS)
+
+    assert response.status_code == 200
+    assert response.json()["isManager"] is False
+
+
+def test_manager_sees_reportees_with_status_words() -> None:
+    rows = {
+        ASHA.employee_id: evaluation("SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id),
+        OLEVIA.employee_id: evaluation("NOT_STARTED", employee_id=OLEVIA.employee_id),
+    }
+    client, _ = make_manager_client(ROSTER, rows=rows)
+
+    response = client.get("/api/manager/reportees", headers=MANAGER_HEADERS)
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert [one["employee"]["employeeId"] for one in payload["reportees"]] == [
+        ASHA.employee_id,
+        OLEVIA.employee_id,
+    ]
+    assert payload["reportees"][0]["status"] == "self_evaluation_completed"
+    assert payload["reportees"][1]["status"] == "not_started"
+
+
+def test_reportee_document_read_serves_submitted_only() -> None:
+    rows = {ASHA.employee_id: evaluation("SELF_EVALUATION_IN_PROGRESS", employee_id=ASHA.employee_id)}
+    client, _ = make_manager_client(ROSTER, rows=rows)
+
+    response = client.get(
+        f"/api/manager/reportees/{ASHA.employee_id}/evaluation", headers=MANAGER_HEADERS
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "review_not_completed"
+
+
+def test_reportee_document_read_rejects_non_reportees() -> None:
+    client, _ = make_manager_client(ROSTER)
+
+    response = client.get(
+        f"/api/manager/reportees/{VIKRAM.employee_id}/evaluation", headers=MANAGER_HEADERS
+    )
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "not_a_direct_reportee"
+
+
+def test_manager_comments_save_writes_question_columns() -> None:
+    rows = {ASHA.employee_id: evaluation("SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id)}
+    client, _ = make_manager_client(ROSTER, rows=rows)
+
+    response = client.patch(
+        f"/api/manager/reportees/{ASHA.employee_id}/manager-comments",
+        json={
+            "managerComments": {
+                "contribution": "Led the intake rewrite.",
+                "strengths": "",
+                "development": "",
+                "support": "",
+            },
+            "managerRating": 4,
+        },
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["managerComments"]["contribution"] == "Led the intake rewrite."
+    assert rows[ASHA.employee_id].q1_manager_comments == "Led the intake rewrite."
+    assert rows[ASHA.employee_id].manager_rating == 4
+    assert rows[ASHA.employee_id].manager_started_at is not None
+
+
+def test_manager_comments_save_rejects_out_of_range_rating() -> None:
+    rows = {ASHA.employee_id: evaluation("SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id)}
+    client, _ = make_manager_client(ROSTER, rows=rows)
+
+    response = client.patch(
+        f"/api/manager/reportees/{ASHA.employee_id}/manager-comments",
+        json={"managerRating": 6},
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "manager_rating_range"
+
+
+def test_manager_comments_save_requires_a_submitted_review() -> None:
+    rows = {ASHA.employee_id: evaluation("SELF_EVALUATION_IN_PROGRESS", employee_id=ASHA.employee_id)}
+    client, _ = make_manager_client(ROSTER, rows=rows)
+
+    response = client.patch(
+        f"/api/manager/reportees/{ASHA.employee_id}/manager-comments",
+        json={
+            "managerComments": {
+                "contribution": "x",
+                "strengths": "",
+                "development": "",
+                "support": "",
+            }
+        },
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "review_not_completed"
+
+
+def test_meeting_calendar_lists_scheduled_owned_meetings() -> None:
+    client, _ = make_manager_client(ROSTER)
+    response = client.get("/api/manager/meetings", headers=MANAGER_HEADERS)
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert [one["employee"]["employeeId"] for one in payload["meetings"]] == [ASHA.employee_id]
+    assert payload["meetings"][0]["startsAt"].startswith("2027-02-03")
+
+
+def test_overlapping_same_pair_meeting_is_refused_with_conflict_detail() -> None:
+    client, _ = make_manager_client(ROSTER)
+
+    response = client.post(
+        "/api/manager/meetings",
+        json={
+            "employeeId": ASHA.employee_id,
+            "startsAt": "2027-02-03T15:30:00+05:30",
+            "endsAt": "2027-02-03T16:30:00+05:30",
+            "mode": "IN_PERSON",
+            "title": "Rebooking",
+        },
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 409
+    body = response.json()
+    assert body["code"] == "meeting_conflict"
+    assert "Asha Menon" in body["detail"]
+
+
+def test_parallel_meetings_with_other_reportees_are_allowed() -> None:
+    client, _ = make_manager_client(
+        ROSTER,
+        meetings=[meeting(employee_id=OLEVIA.employee_id, employee_name=OLEVIA.employee_name)],
+    )
+
+    response = client.post(
+        "/api/manager/meetings",
+        json={
+            "employeeId": ASHA.employee_id,
+            "startsAt": "2027-02-04T14:30:00+05:30",
+            "endsAt": "2027-02-04T15:30:00+05:30",
+            "mode": "ONLINE",
+        },
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 201
+    assert response.json()["employee"]["employeeId"] == ASHA.employee_id
+
+
+def test_back_to_back_slots_never_conflict() -> None:
+    client, _ = make_manager_client(ROSTER)
+
+    response = client.post(
+        "/api/manager/meetings",
+        json={
+            "employeeId": ASHA.employee_id,
+            "startsAt": "2027-02-03T11:00:00+05:30",
+            "endsAt": "2027-02-03T12:00:00+05:30",
+            "mode": "ONLINE",
+        },
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 201
+
+
+def test_cancel_frees_the_pair_slot() -> None:
+    client, meetings_repo = make_manager_client(ROSTER)
+
+    response = client.post("/api/manager/meetings/1/cancel", headers=MANAGER_HEADERS)
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "CANCELLED"
+    assert all(row.status == "CANCELLED" for row in meetings_repo.rows)
+
+    retry = client.post(
+        "/api/manager/meetings",
+        json={
+            "employeeId": ASHA.employee_id,
+            "startsAt": "2027-02-03T10:30:00+05:30",
+            "endsAt": "2027-02-03T11:30:00+05:30",
+            "mode": "ONLINE",
+        },
+        headers=MANAGER_HEADERS,
+    )
+    assert retry.status_code == 201
+
+
+def test_cancel_refuses_another_manager_s_meeting() -> None:
+    client, _ = make_manager_client(
+        ROSTER,
+        meetings=[meeting(manager_id="EMP-OTHER", manager_name="Someone Else")],
+    )
+
+    response = client.post("/api/manager/meetings/1/cancel", headers=MANAGER_HEADERS)
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "not_meeting_owner"
+
+
+def test_meeting_create_rejects_a_window_that_runs_backwards() -> None:
+    client, _ = make_manager_client(ROSTER)
+
+    response = client.post(
+        "/api/manager/meetings",
+        json={
+            "employeeId": ASHA.employee_id,
+            "startsAt": "2027-02-03T15:00:00+05:30",
+            "endsAt": "2027-02-03T14:00:00+05:30",
+            "mode": "ONLINE",
+        },
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "meeting_window_invalid"
