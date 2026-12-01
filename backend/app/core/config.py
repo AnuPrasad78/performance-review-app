@@ -75,6 +75,20 @@ class Settings(BaseSettings):
     # the notification — same dev-safe pattern as the Entra endpoints above.
     mail_sender_address: str = ""
 
+    portal_url: str = ""
+
+    # The reminder dispatch's one credential (PR_DISPATCH_TOKEN): the server
+    # cron presents it on POST /api/notifications/self-eval-reminders/dispatch
+    # so due scheduled sends can fire when nobody is signed in. Empty keeps
+    # the dispatch disabled — the same dev-safe pattern as the sender
+    # address, and prod cron environments set it in the Key Vault.
+    dispatch_token: str = ""
+
+    # The in-process dispatch heartbeat (PR_DISPATCH_INTERVAL, seconds): with
+    # the dispatch token set, the api process itself checks for due scheduled
+    # reminders this often — the admin session's lifetime plays no part.
+    dispatch_interval_seconds: int = 120
+
     # Stub-auth phase: emails hold the admin console role while roles live in
     # settings (user_accounts.auth_role arrives with migration A5). Env syntax:
     #   PR_STUB_ADMIN_EMAILS='["boss@emids.com"]'

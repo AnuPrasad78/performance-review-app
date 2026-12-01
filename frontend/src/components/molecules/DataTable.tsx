@@ -10,6 +10,23 @@ export interface DataTableSort {
   onChange: (sortKey: string) => void
 }
 
+/** Checkbox row selection the table prepends itself — one narrow column
+    the callers never hand-roll cells for. The owner holds the key set;
+    "select all" covers exactly the rows this table renders right now (the
+    filtered page slice), never what the server would have shown. */
+export interface DataTableSelection<Row> {
+  selectedKeys: ReadonlySet<string>
+  toggleRow: (row: Row) => void
+  toggleAll: (rows: readonly Row[]) => void
+  /** Veto: renders no checkbox at all — a row visible but not claimable
+      (the reminder never goes to someone already submitted). */
+  isSelectable?: (row: Row) => boolean
+  /** Each checkbox carries its own name as its label ("Select Asha Menon"). */
+  ariaLabel: (row: Row) => string
+  /** The header's select-all label ("Select all listed employees"). */
+  allLabel: string
+}
+
 export interface DataTableColumn<Row> {
   key: string
   header: string
@@ -58,6 +75,10 @@ export interface DataTableProps<Row> {
       labels the swipe that reveals the rest (off by default — a hint on a
       table that already fits is noise). */
   mobileScrollHint?: boolean
+  /** Present = prepend a checkbox selection column (see DataTableSelection).
+      Toggling stays in the checkboxes only — a table carrying both this and
+      `onRowClick` keeps those two gestures separate by design. */
+  selection?: DataTableSelection<Row>
 }
 
 export function DataTable<Row>({
@@ -71,6 +92,7 @@ export function DataTable<Row>({
   headerAdornments,
   mobileScrollHint = false,
   centered = false,
+  selection,
 }: DataTableProps<Row>) {
   const selectable = onRowClick !== undefined
 
@@ -80,6 +102,13 @@ export function DataTable<Row>({
       onRowClick?.(row)
     }
   }
+
+  const { selectedKeys, isSelectable } = selection ?? {}
+  const selectableRows = isSelectable === undefined ? rows : rows.filter(isSelectable)
+  const selectedCount = selectedKeys === undefined ? 0 : selectableRows.filter((row) => selectedKeys.has(rowKey(row))).length
+  const allSelected = selectedCount === selectableRows.length
+  const someSelected = selectedCount > 0 && !allSelected
+  const columnCount = selection === undefined ? columns.length : columns.length + 1
 
   return (
     <>
@@ -92,6 +121,22 @@ export function DataTable<Row>({
         <table className={centered ? 'table table--center' : 'table'}>
         <thead>
           <tr>
+            {selection !== undefined ? (
+              <th scope="col" className="table__check-cell">
+                <input
+                  type="checkbox"
+                  className="table__check"
+                  disabled={selectableRows.length === 0}
+                  checked={allSelected && selectableRows.length > 0}
+                  onChange={() => selection.toggleAll(selectableRows)}
+                  aria-checked={someSelected ? 'mixed' : allSelected ? 'true' : 'false'}
+                  aria-label={selection.allLabel}
+                  ref={(node) => {
+                    if (node !== null) node.indeterminate = someSelected
+                  }}
+                />
+              </th>
+            ) : null}
             {columns.map((column) => {
             const sortable = sort !== undefined && column.sortKey !== undefined
             const active = sortable && sort.sortBy === column.sortKey
@@ -127,7 +172,7 @@ export function DataTable<Row>({
       <tbody>
         {rows.length === 0 ? (
           <tr>
-            <td colSpan={columns.length} className="table__empty">
+            <td colSpan={columnCount} className="table__empty">
               {emptyMessage}
             </td>
           </tr>
@@ -148,6 +193,26 @@ export function DataTable<Row>({
                 onClick={selectable ? () => onRowClick?.(row) : undefined}
                 onKeyDown={selectable ? (event) => activate(event, row) : undefined}
               >
+                {selection !== undefined ? (
+                  <td className="table__check-cell">
+                    {/* Every row owns its check cell even when the row is
+                        not claimable — dropping the cell would shift the
+                        whole row one column left of its header. */}
+                    {selection.isSelectable === undefined || selection.isSelectable(row) ? (
+                      <input
+                        type="checkbox"
+                        className="table__check"
+                        checked={selection.selectedKeys.has(key)}
+                        onChange={(event) => {
+                          event.stopPropagation()
+                          selection.toggleRow(row)
+                        }}
+                        onClick={(event) => event.stopPropagation()}
+                        aria-label={selection.ariaLabel(row)}
+                      />
+                    ) : null}
+                  </td>
+                ) : null}
                 {columns.map((column) => (
                   <td key={column.key} className={cellClass(column)}>
                     {column.cell(row)}

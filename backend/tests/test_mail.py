@@ -105,3 +105,158 @@ async def test_receipt_uses_the_configured_sender_mailbox(monkeypatch) -> None:
     message = captured["payload"]["message"]
     to = message["toRecipients"][0]["emailAddress"]["address"]
     assert to == "asha_menon@emids.com"
+
+# ---------------------------------------------------------------- reminders
+
+
+def reminder(progress: int = 0, days_left: int = 30) -> dict:
+    return mail.reminder_message(roster_employee(), CYCLE, progress, days_left)
+
+
+def test_reminder_subject_carries_the_review_and_the_deadline() -> None:
+    subject = reminder()["message"]["subject"]
+
+    assert subject.startswith("Reminder:")
+    assert "2026 Annual Performance Review" in subject
+    assert "15 January 2027" in subject  # CYCLE.submission_deadline, receipt date style
+
+
+def test_reminder_progress_copy_covers_all_branches() -> None:
+    untouched = reminder(progress=0)["message"]["body"]["content"]
+    draft = reminder(progress=33)["message"]["body"]["content"]
+    nearly = reminder(progress=67)["message"]["body"]["content"]
+    full = reminder(progress=100)["message"]["body"]["content"]
+
+    assert "not yet started" in untouched
+    assert "33% complete" in draft
+    assert "67% complete" in nearly
+    # A fully drafted, unsubmitted form reads as the sign-off pending — the
+    # one step left — never as a bare "100% complete".
+    assert "sign-off" in full
+    assert "is pending" in full
+    assert "100% complete" not in full
+
+
+def test_reminder_report_progress_receives_progress_in_email() -> None:
+    """The plain-text mirror moves with the HTML copy: a real draft never
+    reads as not-started and both channels state the same number."""
+    payload = reminder(progress=50, days_left=12)
+
+    content = payload["message"]["body"]["content"]
+    assert "50% complete" in content and "12 days left" in content
+
+
+def test_reminder_days_left_copy() -> None:
+    last_day = reminder(progress=0, days_left=1)["message"]["body"]["content"]
+    weeks = reminder(progress=10, days_left=14)["message"]["body"]["content"]
+    today = reminder(progress=10, days_left=0)["message"]["body"]["content"]
+    overdue = reminder(progress=40, days_left=-3)["message"]["body"]["content"]
+
+    assert "1 day left" in last_day
+    assert "14 days left" in weeks
+    assert "deadline is today" in today
+    assert "15 January 2027 has passed" in overdue
+    assert "contact your HR team" in overdue
+
+
+def test_reminder_addresses_the_roster_email() -> None:
+    payload = reminder(progress=17, days_left=5)
+
+    recipient = payload["message"]["toRecipients"][0]["emailAddress"]["address"]
+    assert recipient == "asha_menon@emids.com"
+    assert payload["message"]["body"]["contentType"] == "HTML"
+    assert payload["saveToSentItems"] is True
+
+
+PORTAL_URL = "https://ca-perfreview-web-dev.delightfulsand-2bbaf21d.canadacentral.azurecontainerapps.io"
+
+
+def test_reminder_sentences_read_complete() -> None:
+    """The progress and day sentences are whole: no '. for the cycle' splice,
+    no 'That is N days left' filler — the mail is three clean paragraphs."""
+    body = reminder(progress=17, days_left=3)["message"]["body"]["content"]
+
+    assert "Our records show your self-evaluation is <strong>17% complete</strong> for the 2026 Annual Performance Review." in body
+    assert "You have 3 days left to complete it." in body
+    assert "Emids Talent and Culture Team" in body
+    assert "People & Performance" not in body
+
+
+def test_reminder_links_the_configured_portal() -> None:
+    payload = mail.reminder_message(roster_employee(), CYCLE, 0, 9, portal_url=PORTAL_URL)
+
+    html = payload["message"]["body"]["content"]
+    assert (
+        f'<a href="{PORTAL_URL}">the Performance Review Portal</a>' in html
+    )
+    assert html.count(PORTAL_URL) == 2  # the sign-in step and the closing line
+
+
+def test_reminder_without_a_portal_stays_plain() -> None:
+    body = reminder()["message"]["body"]["content"]
+
+    assert "Sign in to the Performance Review Portal." in body
+    assert "<a href" not in body
+
+
+def test_receipt_links_the_configured_portal() -> None:
+    payload = mail.receipt_message(roster_employee(), CYCLE, None, portal_url=PORTAL_URL)
+
+    body = payload["message"]["body"]["content"]
+    assert (
+        f'You can review your submission any time in <a href="{PORTAL_URL}">'
+        "the Performance Review Portal</a>." in body
+    )
+    assert "Emids Talent and Culture Team" in body
+
+
+async def test_reminder_blank_sender_reads_false(monkeypatch) -> None:
+    monkeypatch.setattr(
+        mail,
+        "_fetch_token_sync",
+        lambda _settings: pytest.fail("a blank sender must not touch Graph"),
+    )
+
+    sent = await mail.send_self_eval_reminder(
+        roster_employee(), CYCLE, 0, 30, settings("")
+    )
+
+    assert sent is False
+
+
+async def test_reminder_send_reports_accepted(monkeypatch) -> None:
+    captured: dict = {}
+
+    async def fake_token(_settings: object) -> str:
+        return "token-stub"
+
+    def fake_send(url: str, headers: dict[str, str], payload: dict) -> None:
+        captured["payload"] = payload
+
+    monkeypatch.setattr(mail, "_acquire_token", fake_token)
+    monkeypatch.setattr(mail, "_send_sync", fake_send)
+
+    sent = await mail.send_self_eval_reminder(
+        roster_employee(), CYCLE, 17, 6, settings("no-reply@emids.com")
+    )
+
+    assert sent is True
+    message = captured["payload"]["message"]
+    assert "17% complete" in message["body"]["content"]
+
+
+async def test_reminder_transport_failure_reads_false(monkeypatch) -> None:
+    async def fake_token(_settings: object) -> str:
+        return "token-stub"
+
+    def boom(url: object, headers: object, payload: object) -> None:
+        raise mail.MailDeliveryError("throttled")
+
+    monkeypatch.setattr(mail, "_acquire_token", fake_token)
+    monkeypatch.setattr(mail, "_send_sync", boom)
+
+    sent = await mail.send_self_eval_reminder(
+        roster_employee(), CYCLE, 0, 9, settings("no-reply@emids.com")
+    )
+
+    assert sent is False

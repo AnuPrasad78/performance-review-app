@@ -161,6 +161,31 @@ a { color: var(--teal-deep); }
 /* cells a phone can afford to wrap (an email address beats a scrollbar);
    column defs opt in via `wrap: true` */
 .table td.table__wrap { white-space: normal; overflow-wrap: anywhere; }
+/* the Notify page's pending-schedule strip and its picker field */
+.notify-schedules { display: flex; flex-direction: column; gap: 10px; }
+.notify-schedules__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.notify-schedule-field { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+.notify-schedule-field__label { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; color: var(--teal-deep); }
+/* checkbox selection cells: the touch target is the whole 38px cell pad, the
+   control stays small and sharp — focus is the 2px teal ring, not a shadow */
+.table__check-cell { padding: 0; }
+.table__check {
+  width: 16px;
+  height: 16px;
+  margin: 0 11px;
+  padding: 0;
+  accent-color: var(--teal);
+  cursor: pointer;
+}
+.table__check:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
 /* A pinned leading column (e.g. Name) stays in view while the rest of the
    row scrolls under it. Sticky cells need their own opaque fill, matched to
    the row's hover/active wash; the inset line marks the pinned edge (a
@@ -188,6 +213,10 @@ a { color: var(--teal-deep); }
 }
 .table-head .card__caption { margin-bottom: 0; }
 .table-head .table-toolbar { margin-bottom: 0; }
+/* the count and its two bucket tabs share one lead line; the caption keeps
+   its accent while the tabs sit at its side, wrapping over the panel */
+.table-head__lead { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.table-head__lead .card__caption { margin-bottom: 0; }
 @media (max-width: 600px) {
   /* stretch, not flex-start: the toolbar must span the card so its
      right-anchored Search & Filter panel hangs inside the viewport */
@@ -407,6 +436,10 @@ a { color: var(--teal-deep); }
 .table tbody tr.table__row--active { background: var(--teal-light); }
 .table--center th,
 .table--center td { text-align: center; }
+/* the sort button is inline-flex and does not inherit text-align centering
+   like text does: stretch it across the th so the header lands over its
+   centered cells instead of hugging the column's left edge */
+.table--center .table__sort { width: 100%; justify-content: center; }
 .table__empty { text-align: center; padding: 32px; color: var(--ink-3); }
 @media (max-width: 600px) {
   .table .col-desktop { display: none; }
@@ -1063,3 +1096,7 @@ a { color: var(--teal-deep); }
 .filter-chips__clear:hover {
   background: var(--teal-wash);
 }
+
+/* the Notified tab's timer chip — the mono label voice, teal for the one
+   read that keeps updating while the view stands */
+.notify-countdown { color: var(--teal-deep); font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; }

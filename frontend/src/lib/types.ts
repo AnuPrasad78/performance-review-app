@@ -328,6 +328,10 @@ export interface ReviewStatusWire {
   status: ReviewStatus
   /** The employee's submission stamp, from evaluations.employee_signed_at. */
   submittedAt: string | null
+  /** The server-computed fill percentage of the self-evaluation's required
+      slots — present only while the employee still owns the form; a
+      submitted row reads null and its status pill stands alone. */
+  progressPercent?: number | null
 }
 
 /** One server page of the admin board. `total` counts the rows under the
@@ -343,6 +347,77 @@ export interface ReviewBoardPage {
 
 export type ReviewBoardResult =
   | { ok: true; board: ReviewBoardPage }
+  | { ok: false; detail: string; code: string }
+
+/** One selected employee the reminder skipped — already submitted, gone
+    from the roster, or roster-deactivated (backend ReminderSkipReason). */
+export type ReminderSkipReason = 'already_submitted' | 'not_found' | 'inactive'
+
+export interface ReminderSkip {
+  employeeId: string
+  email: string
+  name: string
+  reason: ReminderSkipReason
+}
+
+/** POST /api/notifications/self-eval-reminders: the send's honest read-back
+    — what went out, what Graph refused, and every skipped selection with
+    its reason, plus the deadline facts the email stated. */
+export interface NotifySummary {
+  reviewYear: number
+  deadline: string
+  sentCount: number
+  failedCount: number
+  skipped: ReminderSkip[]
+}
+
+export type NotifyRemindersResult =
+  | { ok: true; summary: NotifySummary }
+  | { ok: false; detail: string; code: string }
+
+/** One promise the admin scheduled: the moment it fires, who asked, how
+    big the batch is, and — once dispatched — the send's read-back. */
+export interface ScheduledReminder {
+  id: number
+  scheduledAt: string
+  adminEmail: string
+  employeeCount: number
+  status: 'pending' | 'sent' | 'cancelled' | 'failed'
+  sentSummary: SentSummaryWire | null
+}
+
+export interface SentSummaryWire {
+  review_year: number
+  deadline: string
+  sent_count: number
+  failed_count: number
+  skipped: ReminderSkip[]
+}
+
+export type ScheduledReminderListResult =
+  | { ok: true; reminders: ScheduledReminder[] }
+  | { ok: false; detail: string; code: string }
+
+export type ScheduleRemindersResult =
+  | { ok: true; reminder: ScheduledReminder }
+  | { ok: false; detail: string; code: string }
+
+export type CancelScheduledResult =
+  | { ok: true; reminder: ScheduledReminder }
+  | { ok: false; detail: string; code: string }
+
+/** One listed notification event on the Notified tab: a receipt whose mail
+    left (state `sent`, with the moment it left) or a scheduled promise
+    still counting down (state `scheduled`, with its moment). */
+export interface NotifiedEntry {
+  employee: Employee
+  state: 'sent' | 'scheduled'
+  emailedAt: string | null
+  sendAt: string | null
+}
+
+export type NotifiedListResult =
+  | { ok: true; entries: NotifiedEntry[] }
   | { ok: false; detail: string; code: string }
 
 /** GET /api/evaluations/export/count: how many reviews the composed roster
@@ -398,4 +473,4 @@ export type EmployeePatchResult =
 /** The board's form-status filter words: `all` plus one option per lifecycle
     word — the filter names the stored word itself (backend BoardStatusFilter
     mirrors it verbatim; the old bucket nouns pending/completed are gone). */
-export type StatusFilter = 'all' | ReviewStatus
+export type StatusFilter = 'all' | 'self_evaluation_open' | ReviewStatus

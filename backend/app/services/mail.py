@@ -150,8 +150,25 @@ def _format_slot(slot: datetime.datetime | None) -> str:
     return slot.strftime("%d %B %Y at %H:%M UTC")
 
 
+#: The one team signature both mails share — the sign-off is written once
+#: so a team rename can never fall behind one builder.
+_TEAM_SIGN_OFF_HTML = "Warm regards,<br>Emids Talent and Culture Team"
+_TEAM_SIGN_OFF_TEXT = "Warm regards,\nEmids Talent and Culture Team"
+
+
+def _portal_phrase(url: str, html: bool) -> str:
+    """The portal mention — linked once the environment carries its origin,
+    plain words otherwise; every mail points at the same door."""
+    name = "the Performance Review Portal"
+    if url.strip() == "":
+        return name
+    if html:
+        return f'<a href="{url.strip()}">{name}</a>'
+    return f"{name} ({url.strip()})"
+
+
 def _receipt_text(
-    employee: Employee, cycle: ReviewCycle, submitted_at: datetime.datetime | None
+    employee: Employee, cycle: ReviewCycle, submitted_at: datetime.datetime | None, portal_url: str
 ) -> str:
     return (
         f"Hello {employee.employee_name},\n"
@@ -166,17 +183,15 @@ def _receipt_text(
         "- Your forward commitments stay editable until the manager review "
         f"window closes on {cycle.manager_review_end.strftime('%d %B %Y')}.\n"
         "\n"
-        "You can review your submission any time in the Performance Review "
-        "Portal. If you need a correction after this point, contact your "
-        "HR team.\n"
+        f"You can review your submission any time in {_portal_phrase(portal_url, html=False)}.\n"
+        "If you need a correction after this point, contact your HR team.\n"
         "\n"
-        "Warm regards,\n"
-        "Emids People & Performance Team\n"
+        f"{_TEAM_SIGN_OFF_TEXT}\n"
     )
 
 
 def _receipt_html(
-    employee: Employee, cycle: ReviewCycle, submitted_at: datetime.datetime | None
+    employee: Employee, cycle: ReviewCycle, submitted_at: datetime.datetime | None, portal_url: str
 ) -> str:
     return (
         '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;'
@@ -193,11 +208,9 @@ def _receipt_html(
         "<li>Your forward commitments stay editable until the manager review "
         f"window closes on {cycle.manager_review_end.strftime('%d %B %Y')}.</li>"
         "</ul>"
-        "<p>You can review your submission any time in the Performance Review "
-        "Portal. If you need a correction after this point, contact your "
-        "HR team.</p>"
-        "<p style=\"margin-top:32px;\">Warm regards,<br>Emids People &amp; "
-        "Performance Team</p>"
+        f"<p>You can review your submission any time in {_portal_phrase(portal_url, html=True)}. "
+        "If you need a correction after this point, contact your HR team.</p>"
+        f"<p style=\"margin-top:32px;\">{_TEAM_SIGN_OFF_HTML}</p>"
         "</div>"
     )
 
@@ -206,6 +219,8 @@ def receipt_message(
     employee: Employee,
     cycle: ReviewCycle,
     submitted_at: datetime.datetime | None = None,
+    *,
+    portal_url: str = "",
 ) -> dict:
     """The exact Graph sendMail payload this service sends — pure, so the
     composition is testable without any network."""
@@ -218,7 +233,7 @@ def receipt_message(
             "subject": subject,
             "body": {
                 "contentType": "HTML",
-                "content": _receipt_html(employee, cycle, submitted_at),
+                "content": _receipt_html(employee, cycle, submitted_at, portal_url),
             },
             "toRecipients": [
                 {"emailAddress": {"address": employee.email.strip()}}
@@ -241,7 +256,9 @@ async def send_submission_receipt(
         return
     try:
         token = await _acquire_token(settings)
-        payload = receipt_message(employee, cycle, submitted_at)
+        payload = receipt_message(
+            employee, cycle, submitted_at, portal_url=settings.portal_url
+        )
         await asyncio.to_thread(
             _send_sync,
             _graph_sendmail_url(settings),
@@ -257,3 +274,207 @@ async def send_submission_receipt(
         # The inner handlers already logged the transport details; this catch
         # exists so nothing the mail layer can raise reaches the submit.
         logger.warning("Submission-receipt mail did not go out.")
+
+
+def _deadline_day(moment: datetime.datetime) -> str:
+    """The reminder's deadline, written the way the receipt writes dates."""
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=datetime.UTC)
+    return moment.date().strftime("%d %B %Y")
+
+
+def _progress_statement(progress: int) -> str:
+    """The one self-evaluation status sentence both bodies share — it speaks
+    for the whole cycle on its own, so the buyer of the sentence only wraps
+    it in the channel's emphasis. Filled-but-for-the-submit reads as the
+    sign-off pending: the six slots said 100, the form still isn't."""
+    if progress <= 0:
+        return (
+            "Our records show you have not yet started your self-evaluation "
+            "for the cycle's Annual Performance Review."
+        )
+    if progress >= 100:
+        return (
+            "Our records show every part of your self-evaluation for the "
+            "cycle's Annual Performance Review is complete — only the final "
+            "sign-off, submitting your form, is pending."
+        )
+    return (
+        f"Our records show your self-evaluation is {progress}% complete "
+        "for the cycle's Annual Performance Review."
+    )
+
+
+def _progress_statement_html(progress: int, review_year: int) -> str:
+    statement = _progress_statement(progress)
+    year = f"{review_year} Annual Performance Review"
+    year_phrase = "the cycle's Annual Performance Review"
+    if progress <= 0:
+        return statement.replace(
+            "not yet started", "<strong>not yet started</strong>"
+        ).replace(year_phrase, f"the {year}")
+    if progress >= 100:
+        return statement.replace(
+            "final sign-off, submitting your form",
+            "<strong>final sign-off</strong>, submitting your form",
+        ).replace(year_phrase, f"the {year}")
+    return statement.replace(
+        f"{progress}% complete", f"<strong>{progress}% complete</strong>"
+    ).replace(year_phrase, f"the {year}")
+
+
+def _progress_statement_text(progress: int, review_year: int) -> str:
+    return _progress_statement(progress).replace(
+        "the cycle's Annual Performance Review",
+        f"the {review_year} Annual Performance Review",
+    )
+
+
+def _days_statement(days_left: int, deadline: str) -> str:
+    """The calendar pressure line: how long is left, never an invented fact.
+    One copy for both channels — no markup lives in it."""
+    if days_left < 0:
+        return (
+            f"Note: the deadline of {deadline} has passed. Please complete "
+            "your form, and contact your HR team about re-opening it."
+        )
+    if days_left == 0:
+        return "The deadline is today."
+    if days_left == 1:
+        return "You have 1 day left to complete it."
+    return f"You have {days_left} days left to complete it."
+
+
+def _next_steps(portal_url: str) -> tuple[str, str]:
+    html = (
+        "<ul>"
+        f"<li>Sign in to {_portal_phrase(portal_url, html=True)}.</li>"
+        "<li>Open your self-evaluation.</li>"
+        "<li>Complete each section, your self rating, and the overall "
+        "comments.</li>"
+        "<li>Review and submit your form.</li>"
+        "</ul>"
+    )
+    text = (
+        f"- Sign in to {_portal_phrase(portal_url, html=False)}.\n"
+        "- Open your self-evaluation.\n"
+        "- Complete each section, your self rating, and the overall "
+        "comments.\n"
+        "- Review and submit your form."
+    )
+    return html, text
+
+
+def _reminder_html(
+    employee: Employee, cycle: ReviewCycle, progress: int, days_left: int, portal_url: str
+) -> str:
+    deadline = _deadline_day(cycle.submission_deadline)
+    steps_html, _ = _next_steps(portal_url)
+    return (
+        '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;'
+        'color:#25313f;line-height:1.6;max-width:640px;">'
+        f"<p>Hello {employee.employee_name},</p>"
+        f"<p>{_progress_statement_html(progress, cycle.review_year)}</p>"
+        f"<p>Please complete and submit it by <strong>{deadline}</strong>. "
+        f"{_days_statement(days_left, deadline)}</p>"
+        "<p><strong>How to finish</strong></p>"
+        f"{steps_html}"
+        f"<p>You can check your saved answers any time in "
+        f"{_portal_phrase(portal_url, html=True)}. If the portal does not "
+        "show your form, contact your HR team.</p>"
+        f"<p style=\"margin-top:32px;\">{_TEAM_SIGN_OFF_HTML}</p>"
+        "</div>"
+    )
+
+
+def _reminder_text(
+    employee: Employee, cycle: ReviewCycle, progress: int, days_left: int, portal_url: str
+) -> str:
+    deadline = _deadline_day(cycle.submission_deadline)
+    _, steps_text = _next_steps(portal_url)
+    return (
+        f"Hello {employee.employee_name},\n"
+        "\n"
+        f"{_progress_statement_text(progress, cycle.review_year)}\n"
+        "\n"
+        f"Please complete and submit it by {deadline}. "
+        f"{_days_statement(days_left, deadline)}\n"
+        "\n"
+        "How to finish:\n"
+        f"{steps_text}\n"
+        "\n"
+        f"You can check your saved answers any time in "
+        f"{_portal_phrase(portal_url, html=False)}.\n"
+        "If the portal does not show your form, contact your HR team.\n"
+        "\n"
+        f"{_TEAM_SIGN_OFF_TEXT}\n"
+    )
+
+
+def reminder_message(
+    employee: Employee,
+    cycle: ReviewCycle,
+    progress: int,
+    days_left: int,
+    *,
+    portal_url: str = "",
+) -> dict:
+    """The exact Graph sendMail payload a reminder sends — pure, so the
+    composition is testable without any network. Shaped like receipt_message:
+    the same inline styles, and the sign-in door rides on configuration."""
+    subject = (
+        f"Reminder: your {cycle.review_year} Annual Performance Review "
+        f"self-evaluation is due by {_deadline_day(cycle.submission_deadline)}"
+    )
+    return {
+        "message": {
+            "subject": subject,
+            "body": {
+                "contentType": "HTML",
+                "content": _reminder_html(employee, cycle, progress, days_left, portal_url),
+            },
+            "toRecipients": [
+                {"emailAddress": {"address": employee.email.strip()}}
+            ],
+        },
+        "saveToSentItems": True,
+    }
+
+
+async def send_self_eval_reminder(
+    employee: Employee,
+    cycle: ReviewCycle,
+    progress: int,
+    days_left: int,
+    settings: Settings,
+) -> bool:
+    """Email one reminder about an unfinished self-evaluation and say whether
+    Graph accepted it (True), so the batch can report honest counts. A blank
+    sender mailbox disables mail entirely; any transport failure logs and
+    reads False — a reminder is never worth breaking the batch over."""
+    if settings.mail_sender_address.strip() == "":
+        logger.warning(
+            "Reminder mail disabled: no sender address configured (skipping %s).",
+            employee.email,
+        )
+        return False
+    try:
+        token = await _acquire_token(settings)
+        payload = reminder_message(
+            employee, cycle, progress, days_left, portal_url=settings.portal_url
+        )
+        await asyncio.to_thread(
+            _send_sync,
+            _graph_sendmail_url(settings),
+            _graph_sendmail_headers(token),
+            payload,
+        )
+        logger.info(
+            "Self-evaluation reminder mailed to %s for %s.",
+            employee.email,
+            employee.employee_id,
+        )
+        return True
+    except MailDeliveryError:
+        logger.warning("Self-evaluation reminder did not reach %s.", employee.email)
+        return False

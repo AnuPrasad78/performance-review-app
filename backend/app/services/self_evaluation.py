@@ -364,6 +364,44 @@ def _submission_missing_parts(evaluation: Evaluation) -> list[str]:
     return parts
 
 
+#: The required slots the progress number counts: the four topic responses,
+#: the self rating, and the overall comments — the biggest number above
+#: _submission_missing_parts' members, so "0 missing parts" always reads 100%.
+_SELF_EVAL_SLOT_COUNT = len(RESPONSE_TOPICS) + 2
+
+
+def self_eval_progress(evaluation: Evaluation | None) -> int:
+    """Percent of the self-evaluation's required slots filled — the one
+    number the admin reminder states; computed here because the columns are
+    this module's domain and _submission_missing_parts reads the same truth.
+    No row at all = 0: the form starts blank, it never lies. Whitespace-only
+    answers do not count (the submit's emptiness check never let one
+    through, so a saved draft with real text does)."""
+    if evaluation is None:
+        return 0
+    filled = sum(
+        value.strip() != ""
+        for value in _topic_values(evaluation, column_index=1).values()
+    )
+    if evaluation.self_rating is not None:
+        filled += 1
+    if (evaluation.employee_overall_comments or "").strip() != "":
+        filled += 1
+    return round(100 * filled / _SELF_EVAL_SLOT_COUNT)
+
+
+def submission_deadline_facts(cycle: ReviewCycle) -> tuple[int, bool]:
+    """(whole UTC days left, deadline_passed) for the reminder's deadline
+    copy — the calendar delta the email states, negative once the deadline
+    is behind us. Same normalization-as-UTC rule as deadline_passed, which
+    supplies the passed half of the pair."""
+    moment = cycle.submission_deadline
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=datetime.UTC)
+    now = datetime.datetime.now(datetime.UTC)
+    return (moment.date() - now.date()).days, deadline_passed(cycle)
+
+
 async def submit_self_evaluation(
     user: AuthUser,
     employee_repository: EmployeeRepository,
@@ -460,7 +498,22 @@ FILTER_STATUS_WORDS: dict[str, frozenset[str]] = {
     "all": frozenset(),
     **{word.lower(): frozenset({word.lower()}) for word in _ALL_LIFECYCLE_WORDS},
     "self_evaluation_completed": PAST_SUBMISSION_WORDS,
+    # The one bucket noun that is not a lifecycle word: the admin Notify tab's
+    # "not submitted" — the rows the employee still owns, the same pair every
+    # employee-side guard reads (_SELF_EVAL_ACTIVE above).
+    "self_evaluation_open": frozenset(
+        word.lower() for word in _SELF_EVAL_ACTIVE
+    ),
 }
+
+
+def _employee_progress(evaluation: Evaluation | None) -> int | None:
+    """The board row's progress percent — a number only while the employee
+    still owns the form; a submitted row has no unfinished work to measure,
+    so it carries None and its pill stands alone."""
+    if evaluation is not None and evaluation.status not in _SELF_EVAL_ACTIVE:
+        return None
+    return self_eval_progress(evaluation)
 
 
 async def list_review_statuses(
@@ -484,6 +537,7 @@ async def list_review_statuses(
                 employee=to_row(employee),
                 status=_board_status(evaluation),
                 submitted_at=_signed_at(evaluation),
+                progress_percent=_employee_progress(evaluation),
             )
             for employee, evaluation in page_slice.rows
         ],

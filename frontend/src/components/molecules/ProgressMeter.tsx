@@ -3,13 +3,16 @@ export interface ProgressMeterProps {
   /** Completed portion of the whole, shown as a percentage 0–100. */
   percent: number
   valueLabel: string
+  /** A column header or card heading may already name it — a meter nested
+      there would read the word twice and stays bare. */
+  showLabel?: boolean
 }
 
-export function ProgressMeter({ label, percent, valueLabel }: ProgressMeterProps) {
+export function ProgressMeter({ label, percent, valueLabel, showLabel = true }: ProgressMeterProps) {
   const clamped = Math.max(0, Math.min(100, percent))
   return (
     <div className="bar-row">
-      <span className="bar-row__label mono">{label}</span>
+      {showLabel ? <span className="bar-row__label mono">{label}</span> : null}
       <div
         className="bar-row__track"
         role="meter"
