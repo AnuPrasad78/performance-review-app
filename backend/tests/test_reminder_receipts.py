@@ -70,6 +70,29 @@ def test_an_immediate_send_receipts_every_recipient() -> None:
     ]
 
 
+def test_a_receipt_freezes_the_progress_the_email_quoted() -> None:
+    # One employee one-sixth done, another untouched: the receipt's snapshot
+    # reads each one's progress as it stood at the send — the log must be
+    # able to answer "what was the progress when the mail left", whatever
+    # the roster read says later.
+    from app.models.evaluation import RESPONSE_TOPICS
+
+    asha = roster_employee("EMP-V001", "Asha Menon")
+    bilal = roster_employee("EMP-V002", "Bilal Khan")
+    cara = roster_employee("EMP-V003", "Cara Fernandes")
+    draft = evaluation("SELF_EVALUATION_IN_PROGRESS", employee_id="EMP-V001")
+    setattr(draft, RESPONSE_TOPICS[0][1], "Delivered the intake rewrite.")
+    client = make_notify_client([asha, bilal, cara], [draft], admin_emails=[ADMIN])  # type: ignore[arg-type]
+
+    with SendRecorder():
+        notify_reminders(client, ["EMP-V001", "EMP-V003"], ADMIN)
+
+    assert {r.employee_id: r.progress_percent for r in RECEIPT_STUB.rows} == {
+        "EMP-V001": 17,
+        "EMP-V003": 0,
+    }
+
+
 def test_a_cron_send_receipts_under_its_batch() -> None:
     from app.models.scheduled_reminder import ScheduledReminder
 
@@ -123,6 +146,7 @@ def test_the_notified_tab_dockets_promises_then_history() -> None:
             emailed_at=datetime.datetime(
                 2026, 11, 30, 12, 0, tzinfo=datetime.UTC
             ),
+            progress_percent=17,
         )
     )
 
@@ -136,7 +160,11 @@ def test_the_notified_tab_dockets_promises_then_history() -> None:
     assert [entry["state"] for entry in entries] == ["scheduled", "sent"]
     assert entries[0]["sendAt"].startswith("2027-01-10")
     assert entries[0]["employee"]["employeeId"] == "EMP-V002"
+    # A scheduled promise quotes no progress — its mail has not left yet.
+    assert entries[0]["progressPercent"] is None
     assert entries[1]["emailedAt"].startswith("2026-11-30")
     assert entries[1]["employee"]["employeeId"] == "EMP-V001"
+    # The send's own snapshot rides along, not today's roster number.
+    assert entries[1]["progressPercent"] == 17
     # Roster columns ride along at full fidelity.
     assert entries[1]["employee"]["name"] == "Asha Menon"

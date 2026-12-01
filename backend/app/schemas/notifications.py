@@ -65,12 +65,16 @@ class NotifiedEntryOut(ApiModel):
     """One event the Notified tab lists, in full column fidelity: the
     employee as the roster serves them, plus what happened — kind `sent`
     carries the moment the mail left, kind `scheduled` carries the moment
-    it will leave (the tab hangs its countdown on it)."""
+    it will leave (the tab hangs its countdown on it). A sent entry also
+    carries the self-evaluation progress the email quoted — frozen at the
+    send, not today's number; null on receipts written before the column
+    existed, and for promises (nothing has left the building yet)."""
 
     employee: RosterEmployeeOut
     state: Literal["sent", "scheduled"]
     emailed_at: datetime.datetime | None = None
     send_at: datetime.datetime | None = None
+    progress_percent: int | None = None
 
 
 class NotifiedList(ApiModel):
