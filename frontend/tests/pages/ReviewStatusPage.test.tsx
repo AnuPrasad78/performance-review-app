@@ -545,6 +545,54 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     })
   })
 
+  it("the toolbar's Evaluation status dropdown shares the column funnel's word", async () => {
+    render(page())
+    const user = userEvent.setup()
+    await screen.findByRole('table')
+
+    await openPageFilters(user)
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Filter by Evaluation status' }),
+      'self_evaluation_in_progress',
+    )
+
+    // The composed table call carries the chosen lifecycle word.
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({
+        page: 1,
+        status: 'self_evaluation_in_progress',
+      })
+    })
+    // The word surfaces as an applied chip at the table top.
+    expect(
+      within(screen.getByRole('list', { name: 'Applied filters' })).getByText('Evaluation status'),
+    ).toBeInTheDocument()
+
+    // The column funnel reads the same state the dropdown wrote: Escape folds
+    // the toolbar, and the funnel's dialog opens with the choice marked.
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Filter by Evaluation status' }))
+    expect(
+      within(screen.getByRole('dialog', { name: 'Filter by Evaluation status' })).getByRole('button', {
+        name: 'Self-evaluation in progress',
+      }),
+    ).toHaveClass('table-filter-popover__option--chosen')
+  })
+
+  it('narrows the whole page by reporting manager', async () => {
+    render(page())
+    const user = userEvent.setup()
+    await screen.findByRole('table')
+
+    await openPageFilters(user)
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Reporting manager' }), 'Priya Raghavan')
+
+    // Two reads carry the word: the tiles/pie read and the table read.
+    await waitFor(() => {
+      expect(boardCallsWith({ reportingManager: 'Priya Raghavan', status: 'all' })).toHaveLength(2)
+    })
+  })
+
   it('narrows the whole page by business unit', async () => {
     render(page())
     const user = userEvent.setup()
