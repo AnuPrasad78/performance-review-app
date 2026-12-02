@@ -613,7 +613,7 @@
 .drawer__submenu .nav-item--sub {
   padding: 9px 13px;
   font-weight: 500;
-  font-size: 13px;
+  font-size: 11.2px;
   border-left: none;
 }
 .drawer__submenu .nav-item--sub.is-active { color: var(--teal-deep); }
