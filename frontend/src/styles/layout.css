@@ -5,9 +5,6 @@
    is untouched. */
 .admin-scale { zoom: 1.25; }
 
-/* The employee view renders one step smaller than its base scale. */
-.employee-scale { zoom: 0.88; }
-
 .topbar { height: 3.2px; background: var(--grad); flex: none; }
 
 .header {
@@ -78,7 +75,8 @@
   top: 52.8px;
   right: 9.6px;
   z-index: 45;
-  width: 240px;
+  width: 350px;
+  font-family: 'Inter', var(--font);
   background: var(--surface);
   border: 0.8px solid var(--hairline-2);
   border-radius: 8px 0 0 0;
@@ -89,8 +87,8 @@
 }
 @keyframes popover-pop { from { opacity: 0; transform: translateY(-4.8px); } }
 .session-popover__identity { display: flex; gap: 10.4px; align-items: center; margin-bottom: 12.8px; }
-.session-popover__name { font-size: 11.2px; font-weight: 700; color: var(--black); line-height: 1.25; }
-.session-popover__email { font-size: 9.6px; margin-top: 2.4px; display: block; }
+.session-popover__name { font-size: 14px; font-weight: 700; color: var(--black); line-height: 1.25; }
+.session-popover__email { font-size: 12px; margin-top: 2.4px; display: block; }
 .session-popover__grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -101,14 +99,14 @@
 }
 .session-popover__cell { min-width: 0; }
 .session-popover__label {
-  font-size: 7.2px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-3);
 }
 .session-popover__value {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--ink);
   margin-top: 1.6px;
   overflow-wrap: anywhere;
@@ -134,7 +132,13 @@
   white-space: nowrap;
 }
 
-.btn--logout { color: var(--red-deep); border-radius: 6.4px; font-family: 'Inter', var(--font); }
+.btn--logout { color: var(--red-deep); border-radius: 8px; font-family: 'Inter', var(--font); }
+/* the word rides the popover's 12px scale, not the smaller sm treatment */
+.session-popover .btn--logout {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6.4px 12.8px;
+}
 .btn--logout:hover:not(:disabled) { border-color: var(--red-deep); background: var(--red-wash); }
 
 .page { padding: 22.4px 25.6px 38.4px; max-width: 1024px; }
@@ -242,13 +246,16 @@
 }
 /* The hero band and the white card are siblings: the band sits over the page
    backdrop itself (nothing white curtains it), the card below is pure white
-   with square shoulders where the band meets it. */
+   with square shoulders where the band meets it — both share the card's cap
+   so the band never outgrows the sheet. */
 .hero {
-  width: min(92%, 704px);
+  width: min(95%, 948px);
   margin: 16px auto 0;
 }
 .hero-card {
-  width: min(92%, 704px);
+  /* the design caps the sheet at 948 (an 880×258 hero inside 25px padding);
+     a wider band makes the same 40px title read oversized */
+  width: min(95%, 948px);
   margin: 0 auto 51.2px;
   background: #ffffff;
   border-radius: 0 0 6.4px 6.4px;
@@ -260,8 +267,8 @@
 /* mandatory-note: the fill-out wizard's required-fields hint, above the steps rail */
 .mandatory-note {
   font-family: 'Inter', var(--font);
-  font-size: 9.6px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 400;
   line-height: 1.5;
   color: var(--ink-strong);
 }
@@ -271,7 +278,7 @@
   position: sticky;
   top: 0;
   z-index: 40;
-  height: 48px;
+  height: 60px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -286,11 +293,9 @@
 }
 .brand-bar__brand { display: flex; align-items: center; gap: 9.6px; min-width: 0; }
 .brand-bar__logo { height: 17.6px; display: block; }
-.brand-bar__label { font-family: 'Inter', var(--font); font-size: 17.6px; font-weight: 700; line-height: 1; color: var(--teal); white-space: nowrap; }
+.brand-bar__label { font-family: 'Inter', var(--font); font-size: 22px; font-weight: 700; line-height: 1; color: var(--teal); white-space: nowrap; }
 .brand-bar__session { display: flex; align-items: center; }
 .brand-bar .header__session { position: static; }
-.brand-bar .session-chip { padding: 2.4px 11.2px 2.4px 3.2px; }
-.brand-bar .avatar--profile-icon { width: 27.2px; height: 27.2px; }
 
 /* hero band — the lead anchors the left; the announcement/progress cards
    cluster along the right edge. Everything is in flow, so the band is
@@ -327,7 +332,7 @@
    for long names (balanced lines, never truncated). */
 .hero__greeting {
   font-family: 'Inter', var(--font);
-  font-size: 9.6px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1;
   color: var(--green);
@@ -338,7 +343,7 @@
 /* the title holds one line; its size tracks the hero's own width */
 .hero__title {
   font-family: 'Inter', var(--font);
-  font-size: 32px;
+  font-size: 40px;
   font-weight: 500;
   line-height: 1.2;
   color: #ffffff;
@@ -347,7 +352,7 @@
 .hero__title-year { font-weight: 600; }
 .hero__meta {
   font-family: 'Inter', var(--font);
-  font-size: 14.4px;
+  font-size: 18px;
   font-weight: 300;
   line-height: 1.5;
   color: #ffffff;
@@ -404,7 +409,7 @@
 }
 /* countdown chip line styles override the shared .hero__deadline-count above */
 .hero__deadline--open .hero__deadline-count {
-  font-size: 12.8px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.5;
   margin: 0;
@@ -412,7 +417,7 @@
 }
 .hero__deadline--open .hero__deadline-action {
   font-family: 'Inter', var(--font);
-  font-size: 9.6px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.5;
   margin: 0;
@@ -494,17 +499,18 @@
 /* profile chip — profile icon + name + employee id + chevron, matching the header */
 .session-chip {
   min-height: 0;
-  padding: 4px 12.8px 4px 4.8px;
+  height: 46px;
+  padding: 4px 8px;
   background: var(--surface);
-  border: 0.8px solid var(--hairline-2);
-  border-radius: 9.6px;
-  gap: 9.6px;
+  border: 1px solid var(--hairline-2);
+  border-radius: 8px;
+  gap: 16px;
 }
 .avatar--profile-icon {
   color: var(--teal-deep);
   background: var(--teal-wash);
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
@@ -513,11 +519,20 @@
 }
 .session-chip:hover { background: var(--teal-wash); border-color: var(--teal-light); }
 .session-chip__text { display: flex; flex-direction: column; line-height: 1.2; align-items: flex-start; }
-.session-chip__name { font-size: 10.4px; font-weight: 700; color: var(--black); white-space: nowrap; }
+.session-chip__name {
+  font-family: 'Inter', var(--font);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--black);
+  white-space: nowrap;
+}
 .session-chip__id {
-  font-size: 7.6px;
-  letter-spacing: 0.08em;
-  color: var(--ink-2);
+  font-family: 'Inter', var(--font);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--ink-3);
   white-space: nowrap;
 }
 

@@ -73,27 +73,29 @@ a { color: var(--teal-deep); }
 /* sentence-case primary action (the wizard's Next →) */
 .btn--sentence {
   font-family: 'Inter', var(--font);
-  font-size: 12.8px;
+  font-size: 16px;
   font-weight: 600;
+  line-height: 1.5;
   letter-spacing: 0;
   text-transform: none;
   background: var(--teal);
-  border: 0.8px solid var(--teal);
-  border-radius: 6.4px;
-  padding: 6.4px 9.6px 6.4px 12.8px;
+  border: 1px solid var(--teal);
+  border-radius: 8px;
+  padding: 8px 12px 8px 16px;
   color: #ffffff;
 }
 /* sentence-case outlined back action (the wizard's ← Back) */
 .btn--back {
   font-family: 'Inter', var(--font);
-  font-size: 12px;
+  font-size: 16px;
   font-weight: 600;
+  line-height: 1.5;
   letter-spacing: 0;
   text-transform: none;
   color: var(--teal);
-  border-color: var(--teal);
-  border-radius: 6.4px;
-  padding: 6.4px 12.8px 6.4px 9.6px;
+  border: 1px solid var(--teal);
+  border-radius: 8px;
+  padding: 8px 16px 8px 12px;
   background: var(--surface);
 }
 .btn--back:hover:not(:disabled) { background: var(--teal-wash); border-color: var(--teal); color: var(--teal-deep); }
@@ -102,8 +104,9 @@ a { color: var(--teal-deep); }
   background: transparent;
   border: none;
   font-family: 'Inter', var(--font);
-  font-size: 12.8px;
+  font-size: 16px;
   font-weight: 600;
+  line-height: 1.5;
   letter-spacing: 0;
   text-transform: none;
   color: var(--teal);
@@ -135,7 +138,10 @@ a { color: var(--teal-deep); }
   background: var(--surface);
   border: 0.8px solid var(--hairline);
   padding: 8.8px 11.2px;
-  font-size: 11.2px;
+  font-family: 'Inter', var(--font);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
   color: var(--ink);
   border-radius: 6.4px;
   width: 100%;
@@ -665,29 +671,33 @@ a { color: var(--teal-deep); }
   cursor: pointer;
   color: var(--black);
 }
-/* the connector runs at circle mid-height between this circle's edge and
-   the next circle's edge; centered equal columns make the row symmetric */
+/* the connector runs at circle mid-height from this circle's centre through
+   the next circle's centre, tucking under both; centered equal columns make
+   the row symmetric */
 .steps-nav__step:not(:last-child)::after {
   content: '';
   position: absolute;
-  top: calc(12.8px - 1.2px);
+  top: calc(16px - 1.2px);
   height: 2.4px;
-  left: calc(50% + 12.8px);
-  right: calc(12.8px - 50%);
+  left: 50%;
+  right: -50%;
   background: var(--line-grey);
   pointer-events: none;
 }
 /* the opaque circle covers the line where it would pass through */
 .steps-nav__num {
-  width: 25.6px;
-  height: 25.6px;
-  border-radius: 50%;
+  position: relative;
+  z-index: 1;
+  width: 32px;
+  height: 32px;
+  padding: 8px;
+  border-radius: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
   background: var(--surface);
-  border: 0.8px solid var(--line-grey);
+  border: 1px solid var(--line-grey);
   font-family: 'Inter', var(--font);
   font-size: 12.8px;
   font-weight: 900;
@@ -697,7 +707,7 @@ a { color: var(--teal-deep); }
 }
 .steps-nav__label {
   font-family: 'Inter', var(--font);
-  font-size: 12.8px;
+  font-size: 16px;
   font-weight: 400;
   line-height: 1.5;
   color: var(--black);
@@ -818,10 +828,11 @@ a { color: var(--teal-deep); }
   border-radius: 3.2px;
   border-color: #dfdfdf;
   font-family: 'Inter', var(--font);
-  font-size: 14.4px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: 0;
   text-transform: none;
+  line-height: 1;
   color: #0e0e0e;
   display: inline-flex;
   align-items: center;
@@ -831,7 +842,8 @@ a { color: var(--teal-deep); }
 .rating-row .rating-info__trigger { color: var(--teal); }
 .rating-panel__manager-note {
   font-family: 'Inter', var(--font);
-  font-size: 11.2px;
+  font-size: 14px;
+  font-weight: 700;
   font-style: italic;
   line-height: 1.5;
   color: #4c5b6a;
@@ -903,14 +915,14 @@ a { color: var(--teal-deep); }
 .question-panel { display: flex; flex-direction: column; gap: 8px; }
 .question-panel__title {
   font-family: 'Inter', var(--font);
-  font-size: 14.4px;
+  font-size: 18px;
   font-weight: 600;
   line-height: 1.2;
   color: #10202e;
 }
 .question-panel__prompt {
   font-family: 'Inter', var(--font);
-  font-size: 12.8px;
+  font-size: 16px;
   font-weight: 400;
   line-height: 1.5;
   color: #4c5b6a;
@@ -1003,7 +1015,7 @@ a { color: var(--teal-deep); }
   border-radius: 3.2px;
   border-color: rgba(0, 0, 0, 0.1);
 }
-.commitments__note { margin: 0; font-size: 11.2px; color: var(--ink-3); }
+.commitments__note { margin: 0; font-size: 14px; color: var(--ink-3); }
 /* the head overlays the item's right gutter so removable rows never gain an
    extra 24px band that baseline rows lack — max-width: 94% on the row leaves
    that gutter free */
@@ -1028,9 +1040,9 @@ a { color: var(--teal-deep); }
 .commitments__action:active { transform: translateY(0.8px); }
 .commitments__header .field__label { margin: 0 0 4.8px; }
 .commitments__cell { display: flex; flex-direction: column; gap: 4.8px; min-width: 0; }
-.commitments__row { display: grid; grid-template-columns: 1fr 1fr; gap: 14.4px; align-items: start; max-width: 94%; }
+.commitments__row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14.4px; align-items: start; max-width: 94%; }
 .commitments__row .textarea { field-sizing: content; }
-.commitments__add { align-self: flex-start; }
+.commitments__add { align-self: flex-start; width: 110px; height: 42px; }
 
 /* switch atom — knob-only pill; the track carries the state's color */
 .toggle {
@@ -1133,7 +1145,7 @@ a { color: var(--teal-deep); }
   flex-direction: column;
 }
 .modal__bar { height: 3.2px; background: var(--grad); flex: none; border-radius: 8px 8px 0 0; }
-.modal__body { padding: 19.2px; overflow: auto; font-family: 'Inter', var(--font); }
+.modal__body { padding: 19.2px; overflow: auto; font-family: 'Inter', var(--font); font-size: 14px; }
 /* centered body copy — the profile grids keep their own alignment */
 .modal__body p { text-align: center; }
 .modal__actions {
@@ -1237,6 +1249,16 @@ a { color: var(--teal-deep); }
   color: #4c5b6a;
   white-space: pre-wrap;
 }
+/* a blank answer never signs: it names the missing field in the red */
+.review-summary__answer--missing { color: rgba(213, 3, 42, 1); }
+/* the submitted sheet's notice: heavy ink at the design's size, above the
+   editable forward commitments */
+.committed-open-note { margin: 0; font-size: 14px; font-weight: 700; color: rgba(14, 14, 14, 1); }
+.card--commitments-open .card__caption { font-size: 14px; color: #47a2b0; }
+/* the welcome sheet needs no border of its own and reads at the 14px scale */
+.card--welcome { border: none; }
+.card--welcome .card__caption { font-size: 14px; color: #47a2b0; }
+.card--welcome p { font-size: 14px; }
 .review-summary__row {
   margin: 0;
   font-family: 'Inter', var(--font);

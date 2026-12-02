@@ -168,7 +168,7 @@ function renderReviewPdf(
       text(`Commitment ${index + 1}`, 9.5, 'bold')
       text(commitment.commitment, 9.5)
       if (commitment.support.trim() !== '') {
-        text(`Agreed support / conditions: ${commitment.support}`, 9.5)
+        text(`Support required: ${commitment.support}`, 9.5)
       }
       sectionGap()
     }

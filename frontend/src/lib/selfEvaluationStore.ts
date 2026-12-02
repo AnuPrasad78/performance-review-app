@@ -94,15 +94,18 @@ function legacyBlank(cell: string): string {
   return cell.trim() === LEGACY_BASELINE_TEXT ? '' : cell
 }
 
-function commitmentsFromApi(values: readonly { commitment: string; support: string }[]): readonly ForwardCommitment[] {
+function commitmentsFromApi(
+  values: readonly { commitment: string; support: string; managerComment?: string }[],
+): readonly ForwardCommitment[] {
   // Positional ids only: the wire list is authoritative and the ids exist so
   // the form's React keys and change handlers can address a row. Rows are
   // padded up to the baseline so the form never shows fewer than the form's
   // three slots.
-  const rows = values.map((entry, index) => ({
+  const rows: ForwardCommitment[] = values.map((entry, index) => ({
     ...entry,
     commitment: legacyBlank(entry.commitment),
     support: legacyBlank(entry.support),
+    managerComment: entry.managerComment ?? '',
     id: index + 1,
   }))
   return rows.concat(BASELINE_COMMITMENTS.slice(Math.min(rows.length, BASELINE_COMMITMENTS.length)))

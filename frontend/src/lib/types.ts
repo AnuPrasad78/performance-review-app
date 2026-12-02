@@ -228,6 +228,9 @@ export interface ForwardCommitment {
   id: number
   commitment: string
   support: string
+  /** The manager's word on the row — read-only to the employee, and absent
+      until the wire carries it. */
+  managerComment?: string
 }
 
 /** Employee identity is composed from the existing Employee type — never redefined here. */

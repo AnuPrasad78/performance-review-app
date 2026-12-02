@@ -17,6 +17,21 @@ interface SignoffSectionProps {
   children: React.ReactNode
 }
 
+/** A blank review line is not whitespace to sign: it reads as the missing
+    answer, flagged where the eyes are. */
+const MISSING_ANSWER = 'Please complete the required fields before submitting.'
+
+function SummaryAnswer({ value }: { value: string }) {
+  const missing = value.trim() === ''
+  return missing ? (
+    <p className="review-summary__answer review-summary__answer--missing" role="alert">
+      {MISSING_ANSWER}
+    </p>
+  ) : (
+    <p className="review-summary__answer">{value}</p>
+  )
+}
+
 /** One collapsible rung of the sign-off summary; open by default since an
     unpeeked section would hide the content the employee is signing. */
 function SignoffSection({ title, children }: SignoffSectionProps) {
@@ -63,7 +78,7 @@ export function ReviewSignoffPanel({
               <p className="review-summary__prompt">
                 {QUESTION_LABELS[question.id]}. {question.question}
               </p>
-              <p className="review-summary__answer">{question.employeeResponse}</p>
+              <SummaryAnswer value={question.employeeResponse} />
               {hasManagerComment ? (
                 <div className="review-summary__entry">
                   <p className="review-summary__prompt">Manager comment</p>
@@ -85,7 +100,7 @@ export function ReviewSignoffPanel({
         </div>
         <div className="review-summary__entry">
           <p className="review-summary__prompt">Overall comments</p>
-          <p className="review-summary__answer">{draft.overallSummary}</p>
+          <SummaryAnswer value={draft.overallSummary} />
         </div>
       </SignoffSection>
 
@@ -95,7 +110,8 @@ export function ReviewSignoffPanel({
             <thead>
               <tr>
                 <th scope="col">Commitments</th>
-                <th scope="col">Agreed support / conditions</th>
+                <th scope="col">Support required</th>
+                <th scope="col">Manager Comments</th>
               </tr>
             </thead>
             <tbody>
@@ -106,6 +122,7 @@ export function ReviewSignoffPanel({
                     {commitment.commitment.trim() !== '' ? commitment.commitment : 'N/A'}
                   </td>
                   <td>{commitment.support.trim() !== '' ? commitment.support : 'N/A'}</td>
+                  <td>{commitment.managerComment ?? ''}</td>
                 </tr>
               ))}
             </tbody>

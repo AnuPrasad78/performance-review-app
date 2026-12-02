@@ -555,7 +555,7 @@ describe('EmployeeDashboardPage — forward commitments', () => {
     // One shared header pair, not a label per row.
     const header = document.querySelector('.commitments__header')
     expect(header).toHaveTextContent('Commitments')
-    expect(screen.getAllByText('Agreed support / conditions')).toHaveLength(1)
+    expect(screen.getAllByText('Support required')).toHaveLength(1)
     // The baseline rows are permanent.
     expect(screen.queryByRole('button', { name: /^Remove commitment/ })).not.toBeInTheDocument()
 
@@ -576,17 +576,17 @@ describe('EmployeeDashboardPage — forward commitments', () => {
 
     render(page())
     // The frozen state is already in the initial GET: the goals sheet is the
-    // only content, and Submit swaps it for the read-only review preview.
+    // only content, and Update Commitments swaps it for the read-only preview.
     expect(await screen.findByText(/Your self-evaluation is read-only now/)).toBeInTheDocument()
     expect(screen.getByDisplayValue('Own the intake rewrite')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save Draft' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Submit' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Update Commitments' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Download' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Next/ })).not.toBeInTheDocument()
 
-    // Submit opens the preview: the sign-off summary with its Download, and
-    // Edit goals leading back to the sheet.
-    await user.click(screen.getByRole('button', { name: 'Submit' }))
+    // Update Commitments opens the preview: the sign-off summary with its
+    // Download, and Edit goals leading back to the sheet.
+    await user.click(screen.getByRole('button', { name: 'Update Commitments' }))
     expect(screen.getAllByText('Rating').length).toBeGreaterThanOrEqual(2)
     expect(screen.getAllByText('Self-Evaluation').length).toBeGreaterThanOrEqual(2)
     expect(screen.getByRole('button', { name: /^← Edit forward commitments/ })).toBeInTheDocument()
@@ -629,7 +629,7 @@ describe('EmployeeDashboardPage — submission deadline', () => {
 
     render(page())
 
-    expect(await screen.findByText('ops time passed')).toBeInTheDocument()
+    expect(await screen.findByText('Oops! Time passed')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Lets start with your performance' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Next/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument()
@@ -646,7 +646,7 @@ describe('EmployeeDashboardPage — submission deadline', () => {
     render(page())
 
     expect(await screen.findByText(/Your self-evaluation was submitted\. The form is read-only now\./)).toBeInTheDocument()
-    expect(screen.queryByText('ops time passed')).not.toBeInTheDocument()
+    expect(screen.queryByText('Oops! Time passed')).not.toBeInTheDocument()
   })
 })
 

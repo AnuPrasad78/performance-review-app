@@ -37,7 +37,7 @@ import type {
   SelfEvaluationValidation,
 } from '../lib/types'
 
-const RATING_VALUES: readonly RatingValue[] = [1, 2, 3, 4, 5]
+const RATING_VALUES: readonly RatingValue[] = [5, 4, 3, 2, 1]
 const AUTO_SAVE_DELAY_MS = 1200
 
 /** The four numbered review sections of the wizard. */
@@ -168,7 +168,7 @@ export function EmployeeDashboardPage() {
         <HeroHeader greeting={greeting} />
         <div className="hero-card brand-frame">
           <div className="hero-card__body">
-            <Card caption="Welcome to emids" captionAccent>
+            <Card caption="Welcome to emids" captionAccent className="card--welcome">
               <p>{notEligible}</p>
             </Card>
           </div>
@@ -238,7 +238,7 @@ export function EmployeeDashboardPage() {
         <div className="hero-card brand-frame">
           <div className="hero-card__body">
             <Card caption="Submission closed" captionAccent>
-              <p className="deadline-closed">ops time passed</p>
+              <p className="deadline-closed">Oops! Time passed</p>
             </Card>
           </div>
         </div>
@@ -585,8 +585,8 @@ export function EmployeeDashboardPage() {
                     </>
                   ) : (
                     <>
-                      <Card caption="Submitted — commitments stay open" captionAccent>
-                        <p className="muted">
+                      <Card caption="Submitted — commitments stay open" captionAccent className="card--commitments-open">
+                        <p className="committed-open-note">
                           Your self-evaluation is read-only now. The forward commitments stay
                           editable until the goal submission deadline.
                         </p>
@@ -615,7 +615,7 @@ export function EmployeeDashboardPage() {
                               setGoalsPreviewOpen(true)
                             }}
                           >
-                            Submit
+                            Update Commitments
                           </Button>
                         </div>
                       </div>

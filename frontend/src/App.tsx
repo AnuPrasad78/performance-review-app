@@ -44,10 +44,8 @@ function AdminLayout() {
 function EmployeeLayout() {
   return (
     <SessionProfileProvider>
-      <div className="employee-scale">
-        <BrandBar label="Talent & Culture" />
-        <Outlet />
-      </div>
+      <BrandBar label="Talent & Culture" />
+      <Outlet />
     </SessionProfileProvider>
   )
 }

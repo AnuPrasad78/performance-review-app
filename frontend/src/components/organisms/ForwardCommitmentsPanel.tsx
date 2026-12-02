@@ -35,8 +35,9 @@ export function ForwardCommitmentsPanel({
           Commitments<span className="req"> *</span>
         </span>
         <span className="commitments__col-label">
-          Agreed support / conditions<span className="req"> *</span>
+          Support required<span className="req"> *</span>
         </span>
+        <span className="commitments__col-label">Manager Comments</span>
       </div>
       {commitments.map((commitment, index) => (
         <div key={commitment.id} className="commitments__item">
@@ -67,13 +68,21 @@ export function ForwardCommitmentsPanel({
             </div>
             <Textarea
               id={`commitment-support-${commitment.id}`}
-              aria-label="Agreed support / conditions"
+              aria-label="Support required"
               placeholder="N/A"
               value={commitment.support}
               disabled={readOnly}
               onChange={(event) =>
                 onCommitmentChange?.(commitment.id, 'support', event.target.value)
               }
+            />
+            {/* the manager's own word on the row: read-only to the employee,
+                whatever the element the wire someday carries in */}
+            <Textarea
+              id={`commitment-manager-${commitment.id}`}
+              aria-label={`Manager comment ${index + 1}`}
+              value={commitment.managerComment ?? ''}
+              disabled
             />
           </div>
         </div>
