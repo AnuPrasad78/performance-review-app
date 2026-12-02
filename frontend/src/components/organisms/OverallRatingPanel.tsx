@@ -66,8 +66,8 @@ function RatingScaleInfo() {
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
       >
-        {/* the atom scales icons 0.8x; 30 lands at the spec's 24px */}
-        <Icon name="info" size={30} />
+        {/* the atom scales icons 0.8x; 27.5 lands at the 22px the spec asks */}
+        <Icon name="info" size={27.5} />
       </button>
       {open ? (
         <div

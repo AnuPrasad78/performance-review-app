@@ -2,8 +2,10 @@
 
 /* The admin console rides the employee rework's 12.8px base; zoom returns the
    shell's whole subtree to the 16px scale it was drawn at — the employee view
-   is untouched. */
-/* .admin-scale { zoom: 1.25; } */
+   is untouched. The admin zoom itself stays off while the team compares
+   against the design. */
+
+.topbar { height: 3.2px; background: var(--grad); flex: none; }
 
 
 .topbar { height: 3.2px; background: var(--grad); flex: none; }
