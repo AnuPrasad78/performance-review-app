@@ -354,7 +354,7 @@ describe('EmployeeDashboardPage — forward gating', () => {
     await screen.findByDisplayValue('Delivered the intake rewrite.')
     // The steps-nav buttons carry "N <title>" accessible names.
     expect(screen.getByRole('button', { name: /Rating/ })).toBeEnabled()
-    expect(screen.getByRole('button', { name: /Goals/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /Forward Commitments/ })).toBeEnabled()
     expect(screen.getByRole('button', { name: /Review & submit/ })).toBeEnabled()
   })
 
@@ -589,7 +589,7 @@ describe('EmployeeDashboardPage — forward commitments', () => {
     await user.click(screen.getByRole('button', { name: 'Submit' }))
     expect(screen.getAllByText('Rating').length).toBeGreaterThanOrEqual(2)
     expect(screen.getAllByText('Self-Evaluation').length).toBeGreaterThanOrEqual(2)
-    expect(screen.getByRole('button', { name: /^← Edit goals/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^← Edit forward commitments/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save Draft' })).not.toBeInTheDocument()
   })

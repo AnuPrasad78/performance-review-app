@@ -29,7 +29,7 @@ export function ForwardCommitmentsPanel({
 }: ForwardCommitmentsPanelProps) {
   return (
     <div className="commitments">
-      <h3 className="question-panel__title">Goals for year 2027</h3>
+      <h3 className="question-panel__title">Forward commitments for year 2027</h3>
       <div className="commitments__row commitments__header">
         <span className="commitments__col-label">
           Commitments<span className="req"> *</span>

@@ -89,7 +89,7 @@ export function ReviewSignoffPanel({
         </div>
       </SignoffSection>
 
-      <SignoffSection title="Goals">
+      <SignoffSection title="Forward Commitments">
         <div className="review-summary__entry">
           <table className="review-summary__goals">
             <thead>

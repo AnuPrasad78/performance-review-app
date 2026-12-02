@@ -49,7 +49,7 @@ interface WizardStep {
 const STEPS: readonly WizardStep[] = [
   { key: 'questions', title: 'Self-Evaluation' },
   { key: 'overall', title: 'Rating' },
-  { key: 'commitments', title: 'Goals' },
+  { key: 'commitments', title: 'Forward Commitments' },
   { key: 'signoff', title: 'Review & submit' },
 ]
 
@@ -574,7 +574,7 @@ export function EmployeeDashboardPage() {
                       <div className="form-actions wizard-actions form-actions--split">
                         <div>
                           <Button variant="ghost" className="btn--back" onClick={() => setGoalsPreviewOpen(false)}>
-                            ← Edit goals
+                            ← Edit forward commitments
                           </Button>
                         </div>
                         <div>
