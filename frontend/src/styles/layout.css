@@ -5,6 +5,7 @@
    is untouched. */
 .admin-scale { zoom: 1.25; }
 
+
 .topbar { height: 3.2px; background: var(--grad); flex: none; }
 
 .header {
@@ -249,20 +250,21 @@
    with square shoulders where the band meets it — both share the card's cap
    so the band never outgrows the sheet. */
 .hero {
-  width: min(95%, 948px);
+  /* the design's 800×250 main block on a 1440 canvas; smaller windows fall
+     back to the 95% full sheet */
+  width: min(95%, 800px);
   margin: 16px auto 0;
 }
 .hero-card {
-  /* the design caps the sheet at 948 (an 880×258 hero inside 25px padding);
-     a wider band makes the same 40px title read oversized */
-  width: min(95%, 948px);
+  /* both share the band's cap so the sheet never outgrows the band */
+  width: min(95%, 800px);
   margin: 0 auto 51.2px;
   background: #ffffff;
   border-radius: 0 0 6.4px 6.4px;
   overflow: hidden;
   box-shadow: 0 14.4px 38.4px rgba(8, 18, 16, 0.4);
 }
-.hero-card__body { padding: 25.6px; display: flex; flex-direction: column; gap: 16px; }
+.hero-card__body {  padding: 25.6px; display: flex; flex-direction: column; gap: 16px; }
 
 /* mandatory-note: the fill-out wizard's required-fields hint, above the steps rail */
 .mandatory-note {
@@ -298,8 +300,8 @@
 .brand-bar .header__session { position: static; }
 
 /* hero band — the lead anchors the left; the announcement/progress cards
-   cluster along the right edge. Everything is in flow, so the band is
-   exactly as tall as its content, never stretched. */
+   cluster along the right edge. The mock's breathing: ~42px top, ~32px
+   sides, ~52px under the meta before the sheet. */
 .hero {
   position: relative;
   display: flex;
@@ -307,7 +309,7 @@
   justify-content: space-between;
   align-items: flex-start;
   gap: 19.2px;
-  padding: 25.6px;
+  padding: 42px 32px 52px;
   container-type: inline-size;
   color: #ffffff;
   border-radius: 6.4px 6.4px 0 0;
@@ -347,6 +349,9 @@
   font-weight: 500;
   line-height: 1.2;
   color: #ffffff;
+  /* the wrap lands after "Performance" at the mock's proportions, so
+     "Review" keeps its year beside it */
+  max-width: 460px;
   margin: 11.2px 0 0;
 }
 .hero__title-year { font-weight: 600; }
@@ -356,7 +361,7 @@
   font-weight: 300;
   line-height: 1.5;
   color: #ffffff;
-  margin-top: 8px;
+  margin-top: 18px;
 }
 .hero__meta-period { font-weight: 600; }
 
