@@ -474,7 +474,7 @@ describe('EmployeeDashboardPage — submit gate', () => {
     // read-only state.
     const successDialog = await screen.findByRole('dialog', { name: 'Submission complete' })
     expect(
-      within(successDialog).getByText(/was submitted successfully/),
+      within(successDialog).getByText(/has been successfully submitted!/),
     ).toBeInTheDocument()
     await user.click(within(successDialog).getByRole('button', { name: 'OK' }))
     expect(screen.queryByRole('dialog', { name: 'Submission complete' })).not.toBeInTheDocument()
