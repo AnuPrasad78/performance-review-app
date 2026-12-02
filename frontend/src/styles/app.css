@@ -73,7 +73,7 @@ a { color: var(--teal-deep); }
 /* sentence-case primary action (the wizard's Next →) */
 .btn--sentence {
   font-family: 'Inter', var(--font);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.5;
   letter-spacing: 0;
@@ -87,7 +87,7 @@ a { color: var(--teal-deep); }
 /* sentence-case outlined back action (the wizard's ← Back) */
 .btn--back {
   font-family: 'Inter', var(--font);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.5;
   letter-spacing: 0;
@@ -104,7 +104,7 @@ a { color: var(--teal-deep); }
   background: transparent;
   border: none;
   font-family: 'Inter', var(--font);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.5;
   letter-spacing: 0;
@@ -128,7 +128,7 @@ a { color: var(--teal-deep); }
 .req { color: var(--req-red); }
 .field__error {
   color: var(--red-deep);
-  font-size: 9.2px;
+  font-size: 10px;
   font-weight: 600;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -139,7 +139,7 @@ a { color: var(--teal-deep); }
   border: 0.8px solid var(--hairline);
   padding: 8.8px 11.2px;
   font-family: 'Inter', var(--font);
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.5;
   color: var(--ink);
@@ -622,7 +622,7 @@ a { color: var(--teal-deep); }
 /* the wizard's draft-save stamp */
 .save-stamp {
   font-family: 'Inter', var(--font);
-  font-size: 9.6px;
+  font-size: 10px;
   line-height: 1.5;
   color: #4c5b6a;
 }
@@ -707,7 +707,7 @@ a { color: var(--teal-deep); }
 }
 .steps-nav__label {
   font-family: 'Inter', var(--font);
-  font-size: 16px;
+  font-size: 14x;
   font-weight: 400;
   line-height: 1.5;
   color: var(--black);
@@ -828,7 +828,7 @@ a { color: var(--teal-deep); }
   border-radius: 3.2px;
   border-color: #dfdfdf;
   font-family: 'Inter', var(--font);
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: 0;
   text-transform: none;
@@ -842,7 +842,7 @@ a { color: var(--teal-deep); }
 .rating-row .rating-info__trigger { color: var(--teal); }
 .rating-panel__manager-note {
   font-family: 'Inter', var(--font);
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 700;
   font-style: italic;
   line-height: 1.5;
@@ -915,14 +915,14 @@ a { color: var(--teal-deep); }
 .question-panel { display: flex; flex-direction: column; gap: 8px; }
 .question-panel__title {
   font-family: 'Inter', var(--font);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.2;
   color: #10202e;
 }
 .question-panel__prompt {
   font-family: 'Inter', var(--font);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 400;
   line-height: 1.5;
   color: #4c5b6a;
@@ -1015,7 +1015,7 @@ a { color: var(--teal-deep); }
   border-radius: 3.2px;
   border-color: rgba(0, 0, 0, 0.1);
 }
-.commitments__note { margin: 0; font-size: 14px; color: var(--ink-3); }
+.commitments__note { margin: 0; font-size: 12px; color: var(--ink-3); }
 /* the head overlays the item's right gutter so removable rows never gain an
    extra 24px band that baseline rows lack — max-width: 94% on the row leaves
    that gutter free */

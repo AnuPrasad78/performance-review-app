@@ -685,10 +685,10 @@ export function EmployeeDashboardPage() {
         onClose={() => setSubmitOutcome(null)}
       >
         <div className="modal__body">
-          <p>Your self-evaluation was submitted successfully.</p>
-          <p className="muted">Your self-evaluation form is now downloadable.</p>
+          <p>Your self-evaluation has been successfully submitted!</p>
+          <p className="muted">You can now download your submitted self-evaluation form.</p>
           <p className="muted">
-            It is with your manager for the review discussion and sign-off.
+            It has been forwarded to your manager for review, discussion, and sign-off.
           </p>
         </div>
         <div className="modal__actions">

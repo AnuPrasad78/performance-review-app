@@ -3,7 +3,7 @@
 /* The admin console rides the employee rework's 12.8px base; zoom returns the
    shell's whole subtree to the 16px scale it was drawn at — the employee view
    is untouched. */
-.admin-scale { zoom: 1.25; }
+/* .admin-scale { zoom: 1.25; } */
 
 
 .topbar { height: 3.2px; background: var(--grad); flex: none; }
@@ -100,14 +100,14 @@
 }
 .session-popover__cell { min-width: 0; }
 .session-popover__label {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-3);
 }
 .session-popover__value {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--ink);
   margin-top: 1.6px;
   overflow-wrap: anywhere;
@@ -354,10 +354,10 @@
   max-width: 460px;
   margin: 11.2px 0 0;
 }
-.hero__title-year { font-weight: 600; }
+.hero__title-year { font-weight: 800;line-height: 120%; }
 .hero__meta {
   font-family: 'Inter', var(--font);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 300;
   line-height: 1.5;
   color: #ffffff;
@@ -414,7 +414,7 @@
 }
 /* countdown chip line styles override the shared .hero__deadline-count above */
 .hero__deadline--open .hero__deadline-count {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.5;
   margin: 0;
@@ -526,7 +526,7 @@
 .session-chip__text { display: flex; flex-direction: column; line-height: 1.2; align-items: flex-start; }
 .session-chip__name {
   font-family: 'Inter', var(--font);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.5;
   color: var(--black);
@@ -534,7 +534,7 @@
 }
 .session-chip__id {
   font-family: 'Inter', var(--font);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
   line-height: 1.5;
   color: var(--ink-3);

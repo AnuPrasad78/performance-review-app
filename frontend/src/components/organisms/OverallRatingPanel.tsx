@@ -153,7 +153,7 @@ export function OverallRatingPanel({
         </span>
       ) : null}
       <p className="rating-panel__manager-note">
-        <strong>Manager Rating:</strong> Your manager's rating is based on your performance above and the role's responsibilities.
+        <strong>Manager Rating:</strong> Your manager's rating is based on your performance and the role's responsibilities.
       </p>
     </div>
   )
