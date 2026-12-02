@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Card } from '../components/atoms/Card'
 import { Button } from '../components/atoms/Button'
 import { Input } from '../components/atoms/Input'
@@ -203,9 +203,14 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
   /** The applied words in the order they were chosen: the chips read left
       to right by arrival, and the cumulative counts walk that order. */
   const [chipOrder, setChipOrder] = useState<string[]>([])
-  /** The counts the prefix reads brought back, by chip key — every chip but
-      the last carries one. */
-  const [chipCounts, setChipCounts] = useState<Partial<Record<string, number>> | null>(null)
+  /** The counts the prefix reads brought back — carried together with the
+      words (the tag) they were computed for, so a chip can never wear a
+      number the previous filter combination produced: the words move, the
+      counts stand down until the new reads land. */
+  const [chipCounts, setChipCounts] = useState<{
+    tag: string
+    counts: Partial<Record<string, number>>
+  } | null>(null)
   const [facets, setFacets] = useState<RosterFacets | null>(null)
   const [settings, setSettings] = useState<CycleSettings | null>(null)
   const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<string>>(new Set())
@@ -334,7 +339,7 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
     return { ...query, ...dropped, page: 1 }
   }
 
-  /** Column headers carry sorting like the board's: first click ascending,
+  /** The column headers carry sorting like the board's: first click ascending,
       re-click reverses, a new column starts over. */
   /** Clear empties every filter word — search, dropdowns, and the column
       funnel (back to All) — so the button lives up to its name wholesale;
@@ -536,54 +541,61 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
     return map
   }, [isLogs, board])
 
-  /** The event rows the Logs table walks: the ledger's events — newest moment
-      first — filtered by the exact Search & Filter vocabulary on their
-      employee, each paired with its employee's roster row. An employee with
-      several notifications owns a row per event; the table's default sort is
-      the event moment, newest at the top. */
+  /** The Logs table sorts in its own state — the header arrows walk the
+      row order without a new read, so the sort never touches the query. */
   const [logSort, setLogSort] = useState<{ key: string; order: SortOrder }>({
     key: 'notification',
     order: 'desc',
   })
 
-  const logRows = useMemo(() => {
-    if (!isLogs || board === null) return []
-    const term = (query.search ?? '').trim().toLowerCase()
-    const rows: LogEventRow[] = []
-    for (const event of ledger ?? []) {
-      const known = statusByEmployee.get(event.employee.employeeId)
-      if (known === undefined) continue
-      let matched = true
-      if (term !== '') {
-        const name = event.employee.name.toLowerCase()
-        const designation = event.employee.designation.toLowerCase()
-        if (!name.includes(term) && !designation.includes(term)) matched = false
-      }
-      if (matched) {
-        for (const { key } of PAGE_FILTER_KEYS) {
-          const word = query[key]
-          if (word !== undefined && word !== '' && event.employee[key] !== word) {
-            matched = false
-            break
+  /** The event rows the Logs table walks: the ledger's events — newest moment
+      first — filtered by the exact Search & Filter vocabulary on their
+      employee, each paired with its employee's roster row. An employee with
+      several notifications owns a row per event; the table's default sort is
+      the event moment, newest at the top. Built against whatever query the
+      caller hands it — the table passes the full query, the chips pass their
+      own prefix queries, because on Logs the ledger *is* the table and every
+      count walks it in the browser. */
+  const buildLogRows = useCallback(
+    (source: ReviewBoardQuery): LogEventRow[] => {
+      if (!isLogs || board === null) return []
+      const term = (source.search ?? '').trim().toLowerCase()
+      const rows: LogEventRow[] = []
+      for (const event of ledger ?? []) {
+        const known = statusByEmployee.get(event.employee.employeeId)
+        if (known === undefined) continue
+        let matched = true
+        if (term !== '') {
+          const name = event.employee.name.toLowerCase()
+          const designation = event.employee.designation.toLowerCase()
+          if (!name.includes(term) && !designation.includes(term)) matched = false
+        }
+        if (matched) {
+          for (const { key } of PAGE_FILTER_KEYS) {
+            const word = source[key]
+            if (word !== undefined && word !== '' && event.employee[key] !== word) {
+              matched = false
+              break
+            }
           }
         }
+        if (!matched) continue
+        rows.push({
+          ...known,
+          notificationMoment: event.state === 'sent' ? event.emailedAt : event.sendAt,
+          notificationState: event.state,
+          // The progress the row shows is the send's own frozen snapshot —
+          // what the email quoted at that moment, never the roster's current
+          // number. A pre-snapshot receipt (or a pending promise) shows bare.
+          progressPercent: event.progressPercent ?? null,
+        })
       }
-      if (!matched) continue
-      rows.push({
-        ...known,
-        notificationMoment: event.state === 'sent' ? event.emailedAt : event.sendAt,
-        notificationState: event.state,
-        // The progress the row shows is the send's own frozen snapshot —
-        // what the email quoted at that moment, never the roster's current
-        // number. A pre-snapshot receipt (or a pending promise) shows bare.
-        progressPercent: event.progressPercent ?? null,
-      })
-    }
-    return rows
-    // eslint-disable-next-line react-hooks/exhaustive-deps — keys off the
-    // serialized query, the ledger and the roster read, so a filter change
-    // recomposes the rows it matches.
-  }, [isLogs, ledger, statusByEmployee, board, JSON.stringify(query)])
+      return rows
+    },
+    [isLogs, ledger, statusByEmployee, board],
+  )
+
+  const logRows = useMemo(() => buildLogRows(query), [buildLogRows, query])
 
   const sortedLogRows = useMemo(() => {
     const dir = logSort.order === 'asc' ? 1 : -1
@@ -627,16 +639,36 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
     }
   }, [isLogs, query.page, pageCount])
 
+  /** The tag the chip counts answer to: the filter words themselves plus the
+      chips' arrival order — deliberately skipping page and sort, which the
+      counts do not depend on, so paging or reordering never blanks the bar.
+      Any word move changes the tag, and with it every standing count's
+      claim on the chips. */
+  const chipTag = JSON.stringify([
+    query.status,
+    query.search ?? null,
+    ...PAGE_FILTER_KEYS.map((spec) => query[spec.key] ?? null),
+    chipOrder,
+  ])
+  /** The tag the standing counts were computed for. The reads' answers only
+      merge into the state while their tag is still the live one, so a word
+      chosen mid-flight can never adopt another combination's number. */
+  const previousChipTagRef = useRef<string | null>(null)
+
   /** The applied-filter chips under the Search & Filter trigger: one chip per
       word in force, reading left to right in the order the words were
-      chosen. Each chip wears the cumulative count of employees the section
-      through it holds — the first chip counts the section its own filter
-      alone produces, the second counts the first two together — so the
-      counts walk the filtering as it happens. The last chip's count is the
-      table read's own total; the earlier ones ride small extra reads (the
-      effect below). The lifecycle word drops back to "all" (never undefined
-      — the board's status word always travels). */
+      chosen. Each chip wears the cumulative count the section through it
+      holds — the first chip counts the section its own filter produces, the
+      second counts the first two together — so the counts walk the filtering
+      as it happens. The last chip's count is the table read's own total on
+      the Nudge page and the matching event rows' number on Logs. A count
+      never outlives the words it answered to: while the new read is in
+      flight the chips stand bare rather than wearing the old combination's
+      numbers. The lifecycle word drops back to "all" (never undefined — the
+      board's status word always travels). */
   const filterChips: readonly AppliedFilterChip[] = (() => {
+    const liveCounts =
+      chipCounts !== null && chipCounts.tag === chipTag ? chipCounts.counts : null
     const applied = appliedFilters(query)
     const byKey = new Map<string, AppliedFilter>(applied.map((chip) => [chip.key, chip]))
     const orderedKeySet = new Set(chipOrder)
@@ -652,11 +684,20 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
       label,
       value,
       count:
-        index === ordered.length - 1
-          ? board === null
-            ? undefined
-            : board.total
-          : chipCounts?.[key],
+        isLogs
+          ? // The ledger is the table here: every chip — the last one
+            // included — counts the event rows its own prefix query
+            // produces, straight off the rows the table walks.
+            board === null
+              ? undefined
+              : buildLogRows(queryThrough(index)).length
+          : index === ordered.length - 1
+            ? // The table read's own total — held back while that read
+              // loads, so no page wears the previous query's number.
+              busy || board === null
+                ? undefined
+                : board.total
+            : liveCounts?.[key],
       onRemove: () =>
         key === 'status'
           ? updateQuery({ status: 'all' })
@@ -666,27 +707,45 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
 
   // The prefix reads behind the earlier chips' cumulative counts — one small
   // GET per chip before the last, whose own count the table read already
-  // carries. A chip landing late reveals its count when its read returns.
+  // carries. Every count stands tagged to the words it was computed for: a
+  // filter move retires all standing numbers at once (the chips go bare),
+  // then each read feeds its count back under the live tag — a late answer
+  // to an outdated tag is refused. A board refresh under unchanged words
+  // keeps its counts standing, the same tag still answering for them; that
+  // also means a send's refresh blink never blanks the bar. The Logs
+  // variant never runs this — its counts walk the ledger in the browser.
   useEffect(() => {
+    const tag = chipTag
+    const unchanged = previousChipTagRef.current === tag
+    previousChipTagRef.current = tag
+    if (isLogs) return
     if (board === null || filterChips.length <= 1) {
       setChipCounts(null)
+      previousChipTagRef.current = tag
       return
     }
+    // StrictMode's double invoke re-enters on the same tag: the first pass's
+    // reads were cancelled, so only the reset is skipped — the reads re-issue.
+    if (!unchanged) setChipCounts({ tag, counts: {} })
     let cancelled = false
     filterChips.slice(0, -1).forEach((chip, index) => {
       const chipKey = chip.key
       void fetchReviewBoard(queryThrough(index)).then((result) => {
         if (cancelled || !result.ok) return
-        setChipCounts((current) => ({ ...(current ?? {}), [chipKey]: result.board.total }))
+        setChipCounts((current) =>
+          current !== null && current.tag === tag
+            ? { tag, counts: { ...current.counts, [chipKey]: result.board.total } }
+            : current,
+        )
       })
     })
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps — keys off the
-    // serialized query, the words' arrival order and the table read; a
-    // word's change must re-read every count from it on.
-  }, [JSON.stringify(query), JSON.stringify(chipOrder), board])
+    // eslint-disable-next-line react-hooks/exhaustive-deps — the tag carries
+    // the serialized query and the words' arrival order; a word's change
+    // must retire every count and re-read from it on.
+  }, [chipTag, board])
 
   return (
     <AdminTemplate
@@ -743,8 +802,13 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
         <Card>
           <div className="table-head">
             <div className="table-head__lead">
+              {/* Logs counts what its table holds — the event rows — so the
+                  heading answers the same question the chips do; a roster
+                  heading there would say 9 over a table showing 2. */}
               <h2 className="card__caption card__caption--accent">
-                Employees · {board === null ? 'loading' : board.total}
+                {isLogs
+                  ? `Notifications · ${board === null ? 'loading' : logRows.length}`
+                  : `Employees · ${board === null ? 'loading' : board.total}`}
               </h2>
             </div>
             <TableQueryControls
@@ -758,7 +822,7 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
             />
           </div>
           <FilterChipsBar chips={filterChips} onClearAll={clearAllFilters} />
-          {board === null || busy ? (
+          {board === null ? (
             skeletonVisible ? (
               <TableSkeleton
                 columns={[
@@ -772,52 +836,71 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
             ) : null
           ) : (
             <>
-              {isLogs ? (
-                <DataTable<LogEventRow>
-                  centered
-                  mobileScrollHint
-                  columns={columns}
-                  headerAdornments={headerAdornments}
-                  rows={logRowsOnPage}
-                  rowKey={(row) =>
-                    `${row.notificationState}-${row.employee.employeeId}-${row.notificationMoment ?? ''}`
-                  }
-                  sort={{
-                    sortBy: logSort.key,
-                    sortOrder: logSort.order,
-                    onChange: chooseLogSort,
-                    onOrderChoose: (key, order) => setLogSort({ key, order }),
-                  }}
-                  emptyMessage={
-                    sortedLogRows.length === 0
-                      ? 'No notification events match this search or filter.'
-                      : 'No notification events on this page.'
-                  }
-                />
-              ) : (
-                <DataTable<ReviewStatusWire>
-                  centered
-                  mobileScrollHint
-                  columns={rosterColumns}
-                  headerAdornments={headerAdornments}
-                  rows={board.reviews}
-                  rowKey={(row) => row.employee.employeeId}
-                  sort={{
-                    sortBy: query.sortBy ?? 'employeeName',
-                    sortOrder: query.sortOrder ?? 'asc',
-                    onChange: chooseSort,
-                  }}
-                  selection={{
-                    selectedKeys,
-                    toggleRow,
-                    toggleAll,
-                    isSelectable: (row) => !PAST_SUBMISSION.includes(row.status),
-                    ariaLabel: (row) => `Select ${row.employee.name}`,
-                    allLabel: 'Select all listed employees',
-                  }}
-                  emptyMessage="No employees match this search or filter. Empty the Search & Filter panel to see the whole roster."
-                />
-              )}
+              {/* The tables' two loading states: a still-blank table stands
+                  in as skeleton bands, while a fresh read over standing rows
+                  keeps those rows on screen and answers with a live spinner
+                  over the top — refetches never blank the board. */}
+              <div
+                className={
+                  busy ? 'notify-table-wrap notify-table-wrap--busy' : 'notify-table-wrap'
+                }
+              >
+                {isLogs ? (
+                  <DataTable<LogEventRow>
+                    centered
+                    mobileScrollHint
+                    columns={columns}
+                    headerAdornments={headerAdornments}
+                    rows={logRowsOnPage}
+                    rowKey={(row) =>
+                      `${row.notificationState}-${row.employee.employeeId}-${row.notificationMoment ?? ''}`
+                    }
+                    sort={{
+                      sortBy: logSort.key,
+                      sortOrder: logSort.order,
+                      onChange: chooseLogSort,
+                      onOrderChoose: (key, order) => setLogSort({ key, order }),
+                    }}
+                    emptyMessage={
+                      sortedLogRows.length === 0
+                        ? 'No notification events match this search or filter.'
+                        : 'No notification events on this page.'
+                    }
+                  />
+                ) : (
+                  <DataTable<ReviewStatusWire>
+                    centered
+                    mobileScrollHint
+                    columns={rosterColumns}
+                    headerAdornments={headerAdornments}
+                    rows={board.reviews}
+                    rowKey={(row) => row.employee.employeeId}
+                    sort={{
+                      sortBy: query.sortBy ?? 'employeeName',
+                      sortOrder: query.sortOrder ?? 'asc',
+                      onChange: chooseSort,
+                    }}
+                    selection={{
+                      selectedKeys,
+                      toggleRow,
+                      toggleAll,
+                      isSelectable: (row) => !PAST_SUBMISSION.includes(row.status),
+                      ariaLabel: (row) => `Select ${row.employee.name}`,
+                      allLabel: 'Select all listed employees',
+                    }}
+                    emptyMessage="No employees match this search or filter. Empty the Search & Filter panel to see the whole roster."
+                  />
+                )}
+                {busy ? (
+                  <div
+                    className="table-busy"
+                    role="status"
+                    aria-label={isLogs ? 'Loading notifications' : 'Loading employees'}
+                  >
+                    <span className="spinner spinner--teal" />
+                  </div>
+                ) : null}
+              </div>
               <Pager
                 page={query.page}
                 pageCount={pageCount}

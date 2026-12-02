@@ -650,4 +650,193 @@ describe('NotifyPage', () => {
 
     expect(await screen.findByText('Select at least one employee.')).toBeInTheDocument()
   })
+  it('stands every chip count down while its read loads, then answers with the new words', async () => {
+    const user = userEvent.setup()
+    // A filter change fires more than one read — the board read and the
+    // earlier chip's prefix read — and every one of them parks here until
+    // the test releases them together.
+    const releases: ((page: unknown) => void)[] = []
+    render(page())
+    await screen.findByText('Asha Menon')
+
+    await user.click(screen.getByRole('button', { name: 'Search, filter and sort' }))
+    const panel = await screen.findByRole('dialog', { name: 'Search, filter and sort' })
+    await user.selectOptions(
+      within(panel).getByRole('combobox', { name: 'Filter by Designation' }),
+      'Engineer',
+    )
+    const bar = await screen.findByRole('list', { name: 'Applied filters' })
+    const designationRow = (await within(bar).findByText('Designation')).closest(
+      'span.filter-chips__chip',
+    ) as HTMLElement
+    // The single chip wears the table read's own total.
+    expect(within(designationRow).getByText('2')).toBeInTheDocument()
+
+    // The next filter walks into an unread answer: until that read lands,
+    // no chip wears a count — the standing number answered other words.
+    fetchReviewBoardMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releases.push(resolve)
+        }),
+    )
+    await user.selectOptions(
+      within(panel).getByRole('combobox', { name: 'Filter by Business unit' }),
+      'Payer Digital',
+    )
+    const businessRow = (await within(bar).findByText('Business unit')).closest(
+      'span.filter-chips__chip',
+    ) as HTMLElement
+    expect(within(businessRow).getByText('Payer Digital')).toBeInTheDocument()
+    expect(within(businessRow).queryByText('2')).not.toBeInTheDocument()
+    expect(within(designationRow).queryByText('2')).not.toBeInTheDocument()
+
+    // The reads land, and the counts come back speaking the new words.
+    releases.forEach((release) => release(boardPage()))
+    expect(await within(businessRow).findByText('2')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(within(designationRow).getByText('2')).toBeInTheDocument()
+    })
+  })
+
+  it('counts a Logs chip by the ledger events it matches, not the roster section', async () => {
+    const user = userEvent.setup()
+    // The roster read answers 3 employees, the ledger only 2 events — a
+    // chip wearing the roster total would be answering another table.
+    const DEEPAK = employee('EMP-V003', 'Deepak Rao', 'deepak.rao@emids.com')
+    fetchReviewBoardMock.mockResolvedValue(
+      boardPage([
+        boardRow(ASHA, 'self_evaluation_in_progress', 33),
+        boardRow(BILAL, 'self_evaluation_completed', null),
+        boardRow(DEEPAK, 'self_evaluation_in_progress', 10),
+      ]),
+    )
+    fetchNotifiedRemindersMock.mockResolvedValue({
+      ok: true,
+      entries: [
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20 },
+        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null, progressPercent: 45 },
+      ],
+    })
+    render(page('logs'))
+    await screen.findByText(/Emailed · 30 Nov/)
+
+    await user.click(screen.getByRole('button', { name: 'Search, filter and sort' }))
+    const panel = await screen.findByRole('dialog', { name: 'Search, filter and sort' })
+    await user.selectOptions(
+      within(panel).getByRole('combobox', { name: 'Filter by Business unit' }),
+      'Payer Digital',
+    )
+    const bar = await screen.findByRole('list', { name: 'Applied filters' })
+    const businessRow = (await within(bar).findByText('Business unit')).closest(
+      'span.filter-chips__chip',
+    ) as HTMLElement
+    // Two events match, though the roster section holds 3 employees.
+    expect(within(businessRow).getByText('2')).toBeInTheDocument()
+    expect(within(businessRow).queryByText('3')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Notifications · 2' }),
+    ).toBeInTheDocument()
+
+    // A word no event employee carries: the chip answers 0 — the events,
+    // not the roster, are what the count walks.
+    await user.selectOptions(
+      within(panel).getByRole('combobox', { name: 'Filter by Designation' }),
+      'Product Manager',
+    )
+    const designationRow = (await within(bar).findByText('Designation')).closest(
+      'span.filter-chips__chip',
+    ) as HTMLElement
+    await waitFor(() => {
+      expect(within(designationRow).getByText('0')).toBeInTheDocument()
+    })
+    // The earlier chip still counts its own section's events.
+    expect(within(businessRow).getByText('2')).toBeInTheDocument()
+  })
+  it('spins over the standing roster rows while a fresh read loads', async () => {
+    const user = userEvent.setup()
+    // The board read and the prefix read both park here, as they both fire
+    // on one filter change.
+    const releases: ((page: unknown) => void)[] = []
+    render(page())
+    await screen.findByText('Asha Menon')
+
+    // Nothing is loading, so no spinner answers.
+    expect(
+      screen.queryByRole('status', { name: 'Loading employees' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Search, filter and sort' }))
+    const panel = await screen.findByRole('dialog', { name: 'Search, filter and sort' })
+    fetchReviewBoardMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releases.push(resolve)
+        }),
+    )
+    await user.selectOptions(
+      within(panel).getByRole('combobox', { name: 'Filter by Business unit' }),
+      'Payer Digital',
+    )
+    // The read parks over standing rows: they stay on screen and the
+    // spinner answers over them — the table never blanks for a refetch.
+    expect(await screen.findByText('Asha Menon')).toBeInTheDocument()
+    expect(
+      screen.getByRole('status', { name: 'Loading employees' }),
+    ).toBeInTheDocument()
+
+    // The reads land and the spinner stands down without touching the rows.
+    releases.forEach((release) => release(boardPage()))
+    expect(await screen.findByText('Bilal Khan')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('status', { name: 'Loading employees' }),
+      ).not.toBeInTheDocument()
+    })
+  })
+
+  it('spins over the standing log rows while the roster read re-fires', async () => {
+    const user = userEvent.setup()
+    const releases: ((page: unknown) => void)[] = []
+    fetchNotifiedRemindersMock.mockResolvedValue({
+      ok: true,
+      entries: [
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20 },
+      ],
+    })
+    render(page('logs'))
+    await screen.findByText(/Emailed · 30 Nov/)
+
+    // Quiet ledger and settled roster: no spinner.
+    expect(
+      screen.queryByRole('status', { name: 'Loading notifications' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Search, filter and sort' }))
+    const panel = await screen.findByRole('dialog', { name: 'Search, filter and sort' })
+    fetchReviewBoardMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releases.push(resolve)
+        }),
+    )
+    await user.selectOptions(
+      within(panel).getByRole('combobox', { name: 'Filter by Business unit' }),
+      'Payer Digital',
+    )
+    // The roster read parks; the standing log row stays and the spinner
+    // answers — the Logs table says its own word.
+    expect(await screen.findByText(/Emailed · 30 Nov/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('status', { name: 'Loading notifications' }),
+    ).toBeInTheDocument()
+
+    releases.forEach((release) => release(boardPage()))
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('status', { name: 'Loading notifications' }),
+      ).not.toBeInTheDocument()
+    })
+    expect(await screen.findByText(/Emailed · 30 Nov/)).toBeInTheDocument()
+  })
 })
