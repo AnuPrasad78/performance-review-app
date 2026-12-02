@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "pr_0013_reminder_receipts"
-down_revision = "pr_0012_scheduled_self_eval_reminders"
+down_revision = "pr_0012_scheduled_reminders"
 branch_labels = None
 depends_on = None
 

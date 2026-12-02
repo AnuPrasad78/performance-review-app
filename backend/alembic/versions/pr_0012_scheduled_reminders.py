@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from alembic import op
 
-revision = "pr_0012_scheduled_self_eval_reminders"
+revision = "pr_0012_scheduled_reminders"
 down_revision = "fe4418f2117c"
 branch_labels = None
 depends_on = None

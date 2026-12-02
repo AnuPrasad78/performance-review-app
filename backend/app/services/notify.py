@@ -146,7 +146,7 @@ async def send_self_eval_reminders(
     days_left, _passed = submission_deadline_facts(cycle)
     sent = 0
     failed = 0
-    mailed: list[Employee] = []
+    mailed: list[tuple[Employee, int]] = []
     for wave in _waves(candidates):
         results = await asyncio.gather(
             *[
@@ -155,15 +155,17 @@ async def send_self_eval_reminders(
             ]
         )
         mailed.extend(
-            employee
-            for (employee, _progress), accepted in zip(wave, results, strict=True)
+            (employee, progress)
+            for (employee, progress), accepted in zip(wave, results, strict=True)
             if accepted
         )
         sent += sum(1 for accepted in results if accepted)
         failed += sum(1 for accepted in results if not accepted)
 
     # The ledger reads after Graph's acceptance — only mail that left is
-    # receipted, so the Notified tab stays a list of facts.
+    # receipted, so the Notified tab stays a list of facts. Each receipt
+    # freezes the progress the email quoted, so the log can answer "what
+    # was the progress when the mail left" without the roster's hindsight.
     if reminder_receipt_repository is not None and mailed:
         now = datetime.datetime.now(datetime.UTC)
         await reminder_receipt_repository.add_many(
@@ -173,8 +175,9 @@ async def send_self_eval_reminders(
                     notification_kind=notification_kind,
                     scheduled_reminder_id=scheduled_reminder_id,
                     emailed_at=now,
+                    progress_percent=progress,
                 )
-                for employee in mailed
+                for employee, progress in mailed
             ]
         )
 
@@ -378,6 +381,7 @@ async def notified_entries(
                 employee=to_row(employee),
                 state="sent",
                 emailed_at=receipt.emailed_at,
+                progress_percent=receipt.progress_percent,
             )
         )
     return NotifiedList(entries=entries)

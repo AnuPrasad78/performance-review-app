@@ -517,6 +517,22 @@ a { color: var(--teal-deep); }
 }
 .spinner--teal { border: 1.6px solid rgba(42, 118, 130, 0.25); border-top-color: var(--teal-deep); }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* The Notify tables' live loading state: with rows already standing, a
+   fresh read overlays a teal spinner on a thin film instead of swapping
+   to skeleton bands — the rows stay visible, the spinner tells why. */
+.notify-table-wrap { position: relative; }
+.table-busy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(255 255 255 / 0.6);
+  z-index: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .table-busy { background: none; }
+  .table-busy > .spinner { animation: none; }
+}
 
 /* skeleton loading — neutral canvas-band placeholders with a restrained
    shimmer; honors prefers-reduced-motion by going static everywhere */
@@ -1309,6 +1325,15 @@ a { color: var(--teal-deep); }
 .filter-chips__chip-value {
   color: var(--ink);
   font-weight: 600;
+}
+
+.filter-chips__chip-count {
+  padding: 1px 8px;
+  border: 1px solid var(--teal-light);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--teal-deep);
+  font-size: 12px;
 }
 
 .filter-chips__x,

@@ -48,6 +48,7 @@ class ReminderReceipt(Base):
         nullable=True,
     )
     emailed_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+    progress_percent: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

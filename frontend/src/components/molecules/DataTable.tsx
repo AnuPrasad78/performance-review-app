@@ -1,5 +1,7 @@
-import type { KeyboardEvent, ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Icon } from '../atoms/Icon'
+
+export type SortOrder = 'asc' | 'desc'
 
 export interface DataTableSort {
   /** The wire word the read currently sorts by and its direction. */
@@ -8,6 +10,9 @@ export interface DataTableSort {
   /** A sortable header click sends its column's sortKey; the owner decides
       the next room (asc -> desc for the same key, asc for a new one). */
   onChange: (sortKey: string) => void
+  /** A column listing its own orders (sortOptions) reports the choice here
+      instead of riding the toggle — the header opens a small order menu. */
+  onOrderChoose?: (sortKey: string, order: SortOrder) => void
 }
 
 /** Checkbox row selection the table prepends itself — one narrow column
@@ -39,6 +44,9 @@ export interface DataTableColumn<Row> {
   /** The wire sort word this header toggles; the column is sortable only
       while the table carries a `sort` prop. */
   sortKey?: string
+  /** A sortable column whose header opens a small order menu instead of
+      toggling — each option carries its own label and direction. */
+  sortMenu?: readonly { label: string; order: SortOrder }[]
   /** Pins the column to the table's left edge while the rest scroll
       sideways under it — for the leading identity column only. */
   sticky?: boolean
@@ -104,6 +112,35 @@ export function DataTable<Row>({
   }
 
   const { selectedKeys, isSelectable } = selection ?? {}
+  /** The order menu's open column — one at a time, shared with the escape
+      and backdrop-close paths. */
+  const [menuColumn, setMenuColumn] = useState<string | null>(null)
+  /** The open menu's fixed placement under its trigger — flipped to the
+      right edge when the header sits near the viewport's right. */
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const [menuPlacement, setMenuPlacement] = useState<
+    { top: number; left: number } | { top: number; right: number } | null
+  >(null)
+  useEffect(() => {
+    if (menuColumn === null) {
+      setMenuPlacement(null)
+      return
+    }
+    const closeOnEscape = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === 'Escape') setMenuColumn(null)
+    }
+    document.addEventListener('keydown', closeOnEscape)
+    const trigger = menuTriggerRef.current
+    if (trigger !== null) {
+      const rect = trigger.getBoundingClientRect()
+      setMenuPlacement(
+        rect.left + 240 > window.innerWidth
+          ? { top: rect.bottom + 8, right: Math.max(8, window.innerWidth - rect.right) }
+          : { top: rect.bottom + 8, left: rect.left },
+      )
+    }
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [menuColumn])
   const selectableRows = isSelectable === undefined ? rows : rows.filter(isSelectable)
   const selectedCount = selectedKeys === undefined ? 0 : selectableRows.filter((row) => selectedKeys.has(rowKey(row))).length
   const allSelected = selectedCount === selectableRows.length
@@ -149,17 +186,76 @@ export function DataTable<Row>({
                 aria-sort={active ? (sort.sortOrder === 'asc' ? 'ascending' : 'descending') : undefined}
               >
                 {sortable ? (
-                  <button
-                    type="button"
-                    className="table__sort"
-                    aria-label={`Sort by ${column.header}`}
-                    onClick={() => sort.onChange(column.sortKey as string)}
-                  >
-                    {column.header}
-                    {active ? (
-                      <Icon name={sort.sortOrder === 'asc' ? 'chevron-up' : 'chevron-down'} size={11} />
+                  <>
+                    <button
+                      type="button"
+                      className="table__sort"
+                      aria-label={`Sort by ${column.header}`}
+                      aria-expanded={menuColumn === column.key || undefined}
+                      aria-haspopup={column.sortMenu !== undefined ? 'menu' : undefined}
+                      ref={(node) => {
+                        if (node !== null && menuColumn === column.key) menuTriggerRef.current = node
+                      }}
+                      onClick={() => {
+                        if (column.sortMenu !== undefined) {
+                          setMenuColumn(menuColumn === column.key ? null : column.key)
+                          return
+                        }
+                        sort.onChange(column.sortKey as string)
+                      }}
+                    >
+                      {column.header}
+                      {active ? (
+                        <Icon name={sort.sortOrder === 'asc' ? 'chevron-up' : 'chevron-down'} size={11} />
+                      ) : null}
+                    </button>
+                    {column.sortMenu !== undefined && menuColumn === column.key && menuPlacement !== null && sort.onOrderChoose !== undefined ? (
+                      <>
+                        <div
+                          className="popover-backdrop"
+                          role="presentation"
+                          aria-hidden="true"
+                          onClick={() => setMenuColumn(null)}
+                        />
+                        <div
+                          className={
+                            'right' in menuPlacement
+                              ? 'table-filter-popover table-filter-popover--flip'
+                              : 'table-filter-popover'
+                          }
+                          role="dialog"
+                          aria-label={`Sort by ${column.header}`}
+                          style={menuPlacement}
+                        >
+                          <span className="table-filter-popover__heading mono">{column.header}</span>
+                          <ul className="table-filter-popover__list">
+                            {column.sortMenu.map((option) => {
+                              const chosen = active && sort.sortOrder === option.order
+                              return (
+                                <li key={option.order}>
+                                  <button
+                                    type="button"
+                                    className={
+                                      chosen
+                                        ? 'table-filter-popover__option table-filter-popover__option--chosen'
+                                        : 'table-filter-popover__option'
+                                    }
+                                    onClick={() => {
+                                      sort.onOrderChoose?.(column.sortKey as string, option.order)
+                                      setMenuColumn(null)
+                                    }}
+                                  >
+                                    {option.label}
+                                    {chosen ? <Icon name="check" size={12} /> : null}
+                                  </button>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        </div>
+                      </>
                     ) : null}
-                  </button>
+                  </>
                 ) : (
                   column.header
                 )}

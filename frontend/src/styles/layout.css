@@ -597,6 +597,27 @@
 }
 .nav-item__label { flex: 1; }
 
+/* The in-drawer dropdown a grouped nav section (Notify → Nudge · Logs)
+   spreads beneath its own row. */
+.drawer__group { display: flex; flex-direction: column; gap: 2px; }
+.drawer__group .nav-item--group { border-left-color: var(--teal); }
+.nav-item__caret { display: inline-flex; color: var(--ink-3); }
+.drawer__submenu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 16px;
+  border-left: 3px solid var(--teal-light);
+  margin-left: 13px;
+}
+.drawer__submenu .nav-item--sub {
+  padding: 9px 13px;
+  font-weight: 500;
+  font-size: 13px;
+  border-left: none;
+}
+.drawer__submenu .nav-item--sub.is-active { color: var(--teal-deep); }
+
 .page-stack { display: flex; flex-direction: column; gap: 14.4px; }
 
 /* the centered title can crowd into the session chip on narrow desktops:

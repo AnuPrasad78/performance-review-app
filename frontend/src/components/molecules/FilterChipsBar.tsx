@@ -8,6 +8,10 @@ export interface AppliedFilterChip {
   key: string
   label: string
   value: string
+  /** The employees the filtered section currently holds — the table read's
+      own total under the composed query. Absent while no read has landed,
+      and then the chip renders without it. */
+  count?: number
   /** Drops exactly this one word from the composed query. */
   onRemove: () => void
 }
@@ -31,6 +35,11 @@ export function FilterChipsBar({ chips, onClearAll }: FilterChipsBarProps): Reac
         <span className="filter-chips__chip" role="listitem" key={chip.key}>
           <span className="filter-chips__chip-label">{chip.label}</span>
           <span className="filter-chips__chip-value">{chip.value}</span>
+          {chip.count !== undefined ? (
+            <span className="filter-chips__chip-count mono" title={`${chip.count} employee${chip.count === 1 ? '' : 's'} in this filtered view`}>
+              {chip.count}
+            </span>
+          ) : null}
           <button
             type="button"
             className="filter-chips__x"
