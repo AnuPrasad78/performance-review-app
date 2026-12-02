@@ -25,7 +25,7 @@ export function AppShell({ headerTitle, navSections, children }: AppShellProps) 
   const { session } = useAuth()
 
   return (
-    <>
+    <div className="admin-scale">
       <header className="header">
         {hasDrawer ? (
           <button
@@ -88,7 +88,7 @@ export function AppShell({ headerTitle, navSections, children }: AppShellProps) 
           </div>
         </>
       ) : null}
-    </>
+    </div>
   )
 }
 

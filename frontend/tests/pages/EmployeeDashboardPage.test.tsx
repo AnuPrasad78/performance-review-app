@@ -402,8 +402,8 @@ describe('EmployeeDashboardPage — submit gate', () => {
     // The 'Q1'-style item headings are gone; the commitment textareas carry
     // the accessible name instead.
     expect(await screen.findByLabelText('Commitment 1')).toBeInTheDocument()
-    // Navigation is never blocked by content; the three mandatory rows gate
-    // submits and previews instead, with N/A as the admitted no-report.
+    // Navigation is never blocked by content, and neither is submission:
+    // N/A is the sheet's admitted no-report.
     expect(screen.getByRole('button', { name: /^Next/ })).toBeEnabled()
   })
 

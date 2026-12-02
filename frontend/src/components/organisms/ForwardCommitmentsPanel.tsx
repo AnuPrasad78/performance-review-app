@@ -15,14 +15,11 @@ export interface ForwardCommitmentsPanelProps {
   onRemove: (id: number) => void
   /** Absent on display-only renders. */
   onCommitmentChange?: (id: number, field: 'commitment' | 'support', value: string) => void
-  /** The first commitment is required; rendering its error makes that explicit. */
-  error?: string | null
 }
 
 export function ForwardCommitmentsPanel({
   commitments,
   readOnly,
-  error,
   onCommitmentChange,
   onAdd,
   onRemove,
@@ -30,6 +27,9 @@ export function ForwardCommitmentsPanel({
   return (
     <div className="commitments">
       <h3 className="question-panel__title">Forward commitments for year 2027</h3>
+      <p className="commitments__note">
+        Note: This will be documented as part of your goal-setting process
+      </p>
       <div className="commitments__row commitments__header">
         <span className="commitments__col-label">
           Commitments<span className="req"> *</span>
@@ -78,12 +78,6 @@ export function ForwardCommitmentsPanel({
           </div>
         </div>
       ))}
-      {/* The sheet stays one unbroken grid; the verdict sits under its last row. */}
-      {error ? (
-        <p className="field__error" role="alert">
-          {error}
-        </p>
-      ) : null}
       {!readOnly ? (
         <Button
           className="btn--sentence commitments__add"

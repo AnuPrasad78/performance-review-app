@@ -26,7 +26,6 @@ export function HeroHeader({ greeting, deadline, submitted = false, submittedAt 
       <div className="hero__lead">
         {greeting ? <p className="hero__greeting">{greeting}</p> : null}
         <h1 className="hero__title">Annual Performance Review <span className="hero__title-year">2026</span></h1>
-        <p className="hero__subtitle">Employee Self-Evaluation &amp; Manager Assessment</p>
         <p className="hero__meta">Review Period: <span className="hero__meta-period">1-Jan-2026 to 31-Dec-2026</span></p>
       </div>
       {deadline || submitted ? (

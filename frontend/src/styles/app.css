@@ -987,6 +987,7 @@ a { color: var(--teal-deep); }
   border-radius: 3.2px;
   border-color: rgba(0, 0, 0, 0.1);
 }
+.commitments__note { margin: 0; font-size: 11.2px; color: var(--ink-3); }
 /* the head overlays the item's right gutter so removable rows never gain an
    extra 24px band that baseline rows lack — max-width: 94% on the row leaves
    that gutter free */
@@ -1108,14 +1109,17 @@ a { color: var(--teal-deep); }
 .modal {
   background: var(--surface);
   border: 0.8px solid var(--hairline-2);
+  border-radius: 8px;
   width: min(576px, 100%);
   max-height: min(84vh, 576px);
   max-height: min(84dvh, 576px);
   display: flex;
   flex-direction: column;
 }
-.modal__bar { height: 3.2px; background: var(--grad); flex: none; }
-.modal__body { padding: 19.2px; overflow: auto; }
+.modal__bar { height: 3.2px; background: var(--grad); flex: none; border-radius: 8px 8px 0 0; }
+.modal__body { padding: 19.2px; overflow: auto; font-family: 'Inter', var(--font); }
+/* centered body copy — the profile grids keep their own alignment */
+.modal__body p { text-align: center; }
 .modal__actions {
   display: flex;
   flex-wrap: wrap;
@@ -1123,6 +1127,34 @@ a { color: var(--teal-deep); }
   justify-content: flex-end;
   padding: 12.8px 19.2px 19.2px;
 }
+/* the modal speaks the wizard's action language: teal sentence primary,
+   outlined sentence secondary */
+.modal__actions .btn--primary {
+  font-family: 'Inter', var(--font);
+  font-size: 12.8px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  background: var(--teal);
+  border: 0.8px solid var(--teal);
+  border-radius: 6.4px;
+  color: #ffffff;
+}
+.modal__actions .btn--primary:hover:not(:disabled) { background: var(--teal-deep); border-color: var(--teal-deep); }
+.modal__actions .btn--ghost {
+  font-family: 'Inter', var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--teal);
+  border-color: var(--teal);
+  border-radius: 6.4px;
+  background: var(--surface);
+}
+.modal__actions .btn--ghost:hover:not(:disabled) { background: var(--teal-wash); border-color: var(--teal); color: var(--teal-deep); }
+/* two-way dialogs: the cancel word anchors left, the primary stays right */
+.modal__actions--split .btn--ghost:first-child { margin-right: auto; }
 
 /* review preview — read-only full listing of every answered field; the
    panel spells out the app typeface so nothing falls back to a serif */

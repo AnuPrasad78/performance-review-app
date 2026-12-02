@@ -312,8 +312,6 @@ export function EmployeeDashboardPage() {
       outcome.fieldErrors.overallSummary !== null
     ) {
       setSectionIndex(1)
-    } else if (outcome.fieldErrors.commitments !== null) {
-      setSectionIndex(2)
     }
   }
 
@@ -378,26 +376,21 @@ export function EmployeeDashboardPage() {
   }
 
   /** The counter tops out at 4 — the questions, the overall rating, the
-      commitments section, and the commitments' three mandatory rows as the
-      fourth rung: an untouched commitments step still occupies its rung next
-      to two finished sections (that is the 3/4 the reviewer sees), a
-      half-filled row never moves the counter, and only three complete rows
-      light the fourth — the same bar the preview gate holds. Nothing else
-      moves this number: standing on the sign-off step or autosaving there
-      never completes a section by itself. The one exception is the server's
-      own submitted truth — after sign-off the form is complete by
-      definition. The Sign-off row itself stays its own line. */
+      commitments section, and the submitted truth as the fourth rung. The
+      Forward Commitments chip only ticks once the employee typed something
+      in a commitment cell — an untouched sheet shows just 3 — and the
+      server's submitted truth counts as done by definition. The Sign-off
+      row itself stays its own line. */
   const questionsDone = draft.questions.every((q) => q.employeeResponse.trim() !== '')
   const overallDone = draft.overallRating !== null && draft.overallSummary.trim() !== ''
-  const baselineRows = draft.commitments.slice(0, 3)
-  const commitmentDone =
-    baselineRows.length >= 3 &&
-    baselineRows.every((row) => row.commitment.trim() !== '' && row.support.trim() !== '')
+  const commitmentStarted = draft.commitments.some(
+    (row) => row.commitment.trim() !== '' || row.support.trim() !== '',
+  )
   /** The nav's tick means the section is actually filled out, not merely visited. */
   const stepDone: readonly boolean[] = [
     questionsDone,
     overallDone,
-    commitmentDone,
+    commitmentStarted || record.submittedAt !== null,
     record.submittedAt !== null,
   ]
 
@@ -474,7 +467,6 @@ export function EmployeeDashboardPage() {
               <ForwardCommitmentsPanel
                 commitments={draft.commitments}
                 readOnly={!record.commitmentsEditable}
-                error={validation?.fieldErrors.commitments ?? null}
                 onCommitmentChange={(id, field, value) =>
                   updateDraft((current) => updateCommitment(current, id, field, value))
                 }
@@ -602,7 +594,6 @@ export function EmployeeDashboardPage() {
                       <ForwardCommitmentsPanel
                         commitments={draft.commitments}
                         readOnly={false}
-                        error={validation?.fieldErrors.commitments ?? null}
                         onCommitmentChange={(id, field, value) =>
                           updateDraft((current) => updateCommitment(current, id, field, value))
                         }
@@ -674,7 +665,7 @@ export function EmployeeDashboardPage() {
             goes to your manager for the review discussion and sign-off.
           </p>
         </div>
-        <div className="modal__actions">
+        <div className="modal__actions modal__actions--split">
           <Button variant="ghost" onClick={() => setConfirmingSubmit(false)}>
             Cancel
           </Button>

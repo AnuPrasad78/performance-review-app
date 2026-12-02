@@ -232,12 +232,13 @@ def test_submit_requires_every_piece() -> None:
     assert payload["code"] == "submission_incomplete"
     for missing in ["strengths", "development", "support", "self rating", "overall comments"]:
         assert missing in payload["detail"]
-    assert "forward commitments" in payload["detail"]
+    assert "forward commitments" not in payload["detail"]
 
 
-def test_submit_requires_the_three_baseline_commitment_rows() -> None:
-    # The baseline is mandatory at the boundary and each of its cells too:
-    # N/A is the admitted no-report anywhere in the row, a blank cell is not.
+def test_submit_admits_blank_and_na_cells_as_the_no_report() -> None:
+    # N/A is the sheet's admitted no-report — the rows' placeholder itself, and
+    # what the row renders for a blank cell — so a baseline of filled, blank
+    # and placeholder rows submits fine.
     client, _ = make_client(
         evaluation_row=complete_row(),
     )
@@ -254,26 +255,7 @@ def test_submit_requires_the_three_baseline_commitment_rows() -> None:
     assert response.status_code == 200
 
     response = submit(client)
-    assert response.status_code == 400
-    assert "forward commitments" in response.json()["detail"]
-
-
-def test_submit_requires_both_cells_of_a_baseline_row() -> None:
-    # The newer rule every baseline cell answers to: one filled cell beside a
-    # blank one is an incomplete row, not an N/A report.
-    client, _ = make_client(
-        evaluation_row=evaluation(
-            "SELF_EVALUATION_IN_PROGRESS",
-            q1_employee_response="Delivered the intake rewrite.", q2_employee_response="Filled response.", q3_employee_response="Filled response.", q4_employee_response="Filled response.", self_rating=4, employee_overall_comments="Strong year.", forward_commitments=[
-                    {"commitment": "Own the intake rewrite", "support": "Lead mentoring"},
-                    {"commitment": "N/A (Not Applicable)", "support": ""},
-                    {"commitment": "N/A (Not Applicable)", "support": "N/A (Not Applicable)"},
-                ],
-        ),
-    )
-    response = submit(client)
-    assert response.status_code == 400
-    assert "forward commitments" in response.json()["detail"]
+    assert response.status_code == 200
 
 
 def test_submit_completes_the_review() -> None:

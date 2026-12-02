@@ -354,16 +354,11 @@ def _submission_missing_parts(evaluation: Evaluation) -> list[str]:
         parts.append("self rating")
     if (evaluation.employee_overall_comments or "") == "":
         parts.append("overall comments")
-    # The first three rows are the form's mandatory slots and both of their
-    # cells are required: the render-level fallback never signs a blank —
-    # the employee types N/A (the rows' placeholder) where there is nothing to
-    # report. The frontend's validateSelfEvaluation mirrors this check.
-    baseline = evaluation.forward_commitments or []
-    if len(baseline) < 3 or any(
-        (row.get("commitment") or "") == "" or (row.get("support") or "") == ""
-        for row in baseline[:3]
-    ):
-        parts.append("forward commitments")
+    # The commitments sheet asks nothing at submission time: N/A is its
+    # admitted no-report — the rows' placeholder and what the render-level
+    # fallback shows for unset rows — so blank cells and blank rows never
+    # block submission. The frontend's validateSelfEvaluation mirrors this
+    # reading.
     return parts
 
 

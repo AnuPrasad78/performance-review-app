@@ -1,5 +1,13 @@
 /* Page scaffolding — mirrors the approved reference layout.css (docs/ui.md §4.3). */
 
+/* The admin console rides the employee rework's 12.8px base; zoom returns the
+   shell's whole subtree to the 16px scale it was drawn at — the employee view
+   is untouched. */
+.admin-scale { zoom: 1.25; }
+
+/* The employee view renders one step smaller than its base scale. */
+.employee-scale { zoom: 0.88; }
+
 .topbar { height: 3.2px; background: var(--grad); flex: none; }
 
 .header {
@@ -337,13 +345,6 @@
   margin: 11.2px 0 0;
 }
 .hero__title-year { font-weight: 600; }
-.hero__subtitle {
-  font-size: 13.6px;
-  font-weight: 500;
-  line-height: 1.4;
-  color: rgba(255, 255, 255, 0.92);
-  margin-top: 11.2px;
-}
 .hero__meta {
   font-family: 'Inter', var(--font);
   font-size: 14.4px;
