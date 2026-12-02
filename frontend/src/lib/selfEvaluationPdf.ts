@@ -124,7 +124,7 @@ function renderReviewPdf(
     ['Reporting manager', document.employee.reportingManager],
     ['Delivery Head', document.employee.deliveryHead],
     ['Business Partner', document.employee.businessPartner],
-    ['Performance review period', '1-Jan-2026 to 31-Dec-2026'],
+    ['Performance review period', '  1-Jan-2026 to 31-Dec-2026'],
   ]
   for (const [label, value] of identityRows) {
     if (y > PAGE_BOTTOM_MM) {

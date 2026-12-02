@@ -24,7 +24,7 @@ export function TableSkeleton({ columns, rows = 7 }: TableSkeletonProps) {
           <span
             key={index}
             className={column.desktopOnly ? 'skeleton skeleton--cell col-desktop' : 'skeleton skeleton--cell'}
-            style={{ flexGrow: column.weight, flexBasis: 0, height: '9px' }}
+            style={{ flexGrow: column.weight, flexBasis: 0, height: '7.2px' }}
           />
         ))}
       </div>

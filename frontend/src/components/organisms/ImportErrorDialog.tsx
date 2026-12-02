@@ -15,7 +15,7 @@ export function ImportErrorDialog({ open, detail, rowErrors, onDismiss }: Import
   return (
     <Modal open={open} label="Import failed" onClose={onDismiss}>
       <div className="modal__body">
-        <p style={{ marginBottom: '12px' }}>{detail}</p>
+        <p style={{ marginBottom: '9.6px' }}>{detail}</p>
         {rowErrors.length > 0 ? (
           <table className="table">
             <thead>
@@ -36,7 +36,7 @@ export function ImportErrorDialog({ open, detail, rowErrors, onDismiss }: Import
             </tbody>
           </table>
         ) : null}
-        <p style={{ marginTop: '12px', color: 'var(--ink-3)' }}>
+        <p style={{ marginTop: '9.6px', color: 'var(--ink-3)' }}>
           {rowErrors.length > 0
             ? 'Nothing was changed on the Users page — fix the file and upload it again.'
             : 'Nothing was changed on the Users page.'}

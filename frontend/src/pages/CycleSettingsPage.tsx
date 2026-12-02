@@ -60,17 +60,17 @@ export function CycleSettingsPage() {
           <span className="sr-only">Loading the review cycle.</span>
           {skeletonVisible ? (
             <div className="card card--padded">
-              <div className="skeleton-row" style={{ gap: '18px' }}>
-                <Skeleton height="40px" width="220px" />
-                <Skeleton height="40px" width="220px" />
+              <div className="skeleton-row" style={{ gap: '14.4px' }}>
+                <Skeleton height="32px" width="176px" />
+                <Skeleton height="32px" width="176px" />
               </div>
-              <div className="skeleton-row" style={{ gap: '18px' }}>
-                <Skeleton height="40px" width="220px" />
-                <Skeleton height="40px" width="220px" />
+              <div className="skeleton-row" style={{ gap: '14.4px' }}>
+                <Skeleton height="32px" width="176px" />
+                <Skeleton height="32px" width="176px" />
               </div>
-              <div className="skeleton-row" style={{ gap: '18px' }}>
-                <Skeleton height="40px" width="220px" />
-                <Skeleton height="40px" width="120px" />
+              <div className="skeleton-row" style={{ gap: '14.4px' }}>
+                <Skeleton height="32px" width="176px" />
+                <Skeleton height="32px" width="96px" />
               </div>
             </div>
           ) : null}

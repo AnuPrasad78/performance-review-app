@@ -158,7 +158,7 @@ describe('App — routed pages', () => {
     expect(await screen.findByRole('heading', { name: 'Annual Performance Review 2026', level: 1 })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open navigation' })).not.toBeInTheDocument()
     expect(document.querySelector('.drawer')).toBeNull()
-    expect(await screen.findByText(/^Q1\./)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Lets start with your performance' })).toBeInTheDocument()
   })
 
   it('navigates from Users to review status, Notify, the upload page and Cycle settings through the drawer', async () => {

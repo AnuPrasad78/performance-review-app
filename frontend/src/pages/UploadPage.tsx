@@ -72,11 +72,11 @@ export function UploadPage() {
         onFileSelected={(file) => void analyzeFile(file)}
       />
       {!roster.loaded && roster.loading && rosterCountVisible ? (
-        <p className="mono muted" style={{ fontSize: '11px', letterSpacing: '0.08em' }} role="status">
-          <Skeleton height="11px" width="170px" />
+        <p className="mono muted" style={{ fontSize: '8.8px', letterSpacing: '0.08em' }} role="status">
+          <Skeleton height="8.8px" width="136px" />
         </p>
       ) : (
-        <p className="mono muted" style={{ fontSize: '11px', letterSpacing: '0.08em' }}>
+        <p className="mono muted" style={{ fontSize: '8.8px', letterSpacing: '0.08em' }}>
           CURRENT ROSTER · {roster.total} {roster.total === 1 ? 'EMPLOYEE' : 'EMPLOYEES'}
         </p>
       )}
