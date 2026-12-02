@@ -17,7 +17,6 @@ export function BrandBar({ label }: BrandBarProps) {
     <header className="brand-bar">
       <div className="brand-bar__brand">
         <img className="brand-bar__logo" src={logoUrl} alt="Emids" />
-        <span className="brand-bar__divider" aria-hidden="true" />
         <span className="brand-bar__label">{label}</span>
       </div>
       <div className="brand-bar__session">

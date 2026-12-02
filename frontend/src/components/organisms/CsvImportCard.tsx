@@ -19,7 +19,7 @@ export function CsvImportCard({ inFlight, onFileSelected }: CsvImportCardProps) 
 
   return (
     <Card caption="Upload roster" captionAccent>
-      <p className="muted" style={{ fontSize: '13.5px', marginBottom: '16px' }}>
+      <p className="muted" style={{ fontSize: '10.8px', marginBottom: '12.8px' }}>
         {`Load employees from a CSV with the columns ${ROSTER_CSV_HEADERS.join(', ')}. Duplicate emails are skipped.`}
       </p>
       <Button variant="ghost" busy={inFlight} onClick={() => inputRef.current?.click()}>

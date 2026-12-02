@@ -69,7 +69,7 @@ export function ImportConflictDialog({
   return (
     <Modal open={open} label="Employees already exist" onClose={onDismiss}>
       <div className="modal__body">
-        <p style={{ marginBottom: '12px' }}>{importSummary}</p>
+        <p style={{ marginBottom: '9.6px' }}>{importSummary}</p>
         <div className="table-scroll">
           <table className="table">
             <thead>
@@ -87,7 +87,7 @@ export function ImportConflictDialog({
                 <tr key={conflict.email}>
                   <td>
                     <div style={{ fontWeight: 700 }}>{conflict.incoming.name}</div>
-                    <div className="mono" style={{ color: 'var(--ink-3)', fontSize: '10.5px' }}>
+                    <div className="mono" style={{ color: 'var(--ink-3)', fontSize: '8.4px' }}>
                       {conflict.incoming.employeeId}
                     </div>
                   </td>
@@ -130,7 +130,7 @@ export function ImportConflictDialog({
             </tbody>
           </table>
         </div>
-        <p style={{ marginTop: '12px', color: 'var(--ink-3)' }}>
+        <p style={{ marginTop: '9.6px', color: 'var(--ink-3)' }}>
           {conflicts.length === 0
             ? 'Employees whose email already matches stay exactly as they are.'
             : `${conflicts.length - updateCount} ${

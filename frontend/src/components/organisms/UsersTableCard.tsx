@@ -39,7 +39,7 @@ function StatusConfirmModal({
     >
       <div className="modal__body">
         {activating ? null : (
-          <p style={{ marginBottom: '12px' }}>
+          <p style={{ marginBottom: '9.6px' }}>
             This will hide {target.employee.name} from the review roster.
           </p>
         )}

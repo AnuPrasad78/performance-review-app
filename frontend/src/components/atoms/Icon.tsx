@@ -135,12 +135,15 @@ export interface IconProps {
   className?: string
 }
 
+/** Icon sizes are scaled 0.8× at the atom so every icon tracks the stylesheet's
+    0.8-scaled metrics (the 80%-zoom parity pass) without touching call sites. */
 export function Icon({ name, size = 16, className }: IconProps) {
+  const pixelSize = size * 0.8
   return (
     <svg
       className={className !== undefined ? `${className} icon` : 'icon'}
-      width={size}
-      height={size}
+      width={pixelSize}
+      height={pixelSize}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

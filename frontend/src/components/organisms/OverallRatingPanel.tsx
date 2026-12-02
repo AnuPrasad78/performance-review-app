@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Card } from '../atoms/Card'
 import { Icon } from '../atoms/Icon'
-import { FormField } from '../molecules/FormField'
 import { ReviewScoreSelector } from '../molecules/ReviewScoreSelector'
 import { Textarea } from '../atoms/Textarea'
 import { RATING_SCALE_REFERENCE } from '../../lib/selfEvaluationContent'
@@ -29,8 +27,8 @@ const RATING_TOOLTIPS: Record<RatingValue, string> = {
 }
 
 /** The published scale, revealed on hover or keyboard focus beside the
-    "Overall self-rating" label — the table card it replaced took a whole
-    page section for the same five lines. */
+    rating chips — the table card it replaced took a whole page section
+    for the same five lines. */
 function RatingScaleInfo() {
   const [open, setOpen] = useState(false)
   const [offsetLeft, setOffsetLeft] = useState(0)
@@ -68,7 +66,7 @@ function RatingScaleInfo() {
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
       >
-        <Icon name="info" size={14} />
+        <Icon name="info" size={18} />
       </button>
       {open ? (
         <div
@@ -113,42 +111,50 @@ export function OverallRatingPanel({
 }: OverallRatingPanelProps) {
   const tooltips = ratingValues.map((value) => RATING_TOOLTIPS[value])
   return (
-    <Card>
-      <div className="rating-panel">
-        <FormField
-          id="overall-self-rating"
-          label="Overall self-rating"
-          required
-          hint={<RatingScaleInfo />}
-          error={ratingError ?? null}
-        >
-          {readOnly ? (
-            <span className="rating-panel__value mono">{overallRating ?? '—'}</span>
-          ) : (
-            <ReviewScoreSelector
-              values={ratingValues}
-              value={overallRating}
-              disabled={false}
-              onChange={(value) => onRatingSelect?.(value === null ? null : (value as RatingValue))}
-              ariaLabel="Overall self-rating from 5 to 1"
-              tooltips={tooltips}
-            />
-          )}
-        </FormField>
-        <FormField
-          id="overall-summary"
-          label="Overall comments"
-          required
-          error={summaryError ?? null}
-        >
-          <Textarea
-            id="overall-summary"
-            value={overallSummary}
-            disabled={readOnly}
-            onChange={(event) => onSummaryChange?.(event.target.value)}
+    <div className="rating-panel">
+      <h3 className="question-panel__title">Overall self-rating</h3>
+      <p className="question-panel__prompt">
+        Self rate and explain the rating with specific examples from throughout the year,
+        considering the employee's responses and role responsibilities.{' '}
+        <span className="req">*</span>
+      </p>
+      {readOnly ? (
+        <span className="rating-panel__value mono">{overallRating ?? '—'}</span>
+      ) : (
+        <div className="rating-row">
+          <ReviewScoreSelector
+            values={ratingValues}
+            value={overallRating}
+            disabled={false}
+            onChange={(value) => onRatingSelect?.(value === null ? null : (value as RatingValue))}
+            ariaLabel="Overall self-rating from 5 to 1"
+            tooltips={tooltips}
           />
-        </FormField>
-      </div>
-    </Card>
+          <RatingScaleInfo />
+        </div>
+      )}
+      {ratingError ? (
+        <span className="field__error" role="alert">
+          {ratingError}
+        </span>
+      ) : null}
+      <Textarea
+        id="overall-summary"
+        aria-label="Overall comments"
+        placeholder="Share your justification here..."
+        value={overallSummary}
+        disabled={readOnly}
+        onChange={(event) => onSummaryChange?.(event.target.value)}
+      />
+      {summaryError ? (
+        <span className="field__error" role="alert">
+          {summaryError}
+        </span>
+      ) : null}
+      <p className="rating-panel__manager-note">
+        <strong>Manager Rating:</strong> Your manager's rating is based on the responses
+        above and the role's responsibilities.
+      </p>
+    </div>
   )
 }

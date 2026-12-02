@@ -241,8 +241,8 @@ export function UsersPage() {
             {rosterSkeletonVisible ? (
               <>
                 <div className="skeleton-row" style={{ justifyContent: 'flex-end' }}>
-                  <Skeleton height="34px" width="120px" />
-                  <Skeleton height="34px" width="140px" />
+                  <Skeleton height="27.2px" width="96px" />
+                  <Skeleton height="27.2px" width="112px" />
                 </div>
                 <TableSkeleton
                   columns={[
@@ -256,7 +256,7 @@ export function UsersPage() {
                   ]}
                 />
                 <div className="skeleton-row" style={{ justifyContent: 'center' }}>
-                  <Skeleton height="12px" width="88px" />
+                  <Skeleton height="9.6px" width="70.4px" />
                 </div>
               </>
             ) : null}

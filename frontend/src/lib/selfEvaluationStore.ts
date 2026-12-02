@@ -86,12 +86,25 @@ function ratingOf(value: number | null): RatingValue | null {
   return value !== null && value >= 1 && value <= 5 ? (value as RatingValue) : null
 }
 
+/** The pre-placeholder baseline rows were saved with the old N/A default
+    text; reading it back as empty lets the placeholder stand in again. */
+const LEGACY_BASELINE_TEXT = 'N/A (Not Applicable)'
+
+function legacyBlank(cell: string): string {
+  return cell.trim() === LEGACY_BASELINE_TEXT ? '' : cell
+}
+
 function commitmentsFromApi(values: readonly { commitment: string; support: string }[]): readonly ForwardCommitment[] {
   // Positional ids only: the wire list is authoritative and the ids exist so
   // the form's React keys and change handlers can address a row. Rows are
   // padded up to the baseline so the form never shows fewer than the form's
-  // three slots; the N/A padding counts as the baseline's no-report.
-  const rows = values.map((entry, index) => ({ ...entry, id: index + 1 }))
+  // three slots.
+  const rows = values.map((entry, index) => ({
+    ...entry,
+    commitment: legacyBlank(entry.commitment),
+    support: legacyBlank(entry.support),
+    id: index + 1,
+  }))
   return rows.concat(BASELINE_COMMITMENTS.slice(Math.min(rows.length, BASELINE_COMMITMENTS.length)))
 }
 

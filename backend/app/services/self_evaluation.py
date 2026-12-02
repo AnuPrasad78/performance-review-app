@@ -355,9 +355,9 @@ def _submission_missing_parts(evaluation: Evaluation) -> list[str]:
     if (evaluation.employee_overall_comments or "") == "":
         parts.append("overall comments")
     # The first three rows are the form's mandatory slots and both of their
-    # cells are required: an employee with nothing to report keeps them filled
-    # with N/A (the form's prefilled default), never blank. The frontend's
-    # validateSelfEvaluation mirrors this check.
+    # cells are required: the render-level fallback never signs a blank —
+    # the employee types N/A (the rows' placeholder) where there is nothing to
+    # report. The frontend's validateSelfEvaluation mirrors this check.
     baseline = evaluation.forward_commitments or []
     if len(baseline) < 3 or any(
         (row.get("commitment") or "") == "" or (row.get("support") or "") == ""

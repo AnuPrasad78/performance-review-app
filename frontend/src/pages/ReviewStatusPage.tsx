@@ -284,18 +284,18 @@ export function ReviewStatusPage() {
                   <div className="tiles">
                     {Array.from({ length: 4 }).map((_, index) => (
                       <div className="tile board-skeleton__tile" key={index}>
-                        <Skeleton height="10px" width="40%" />
-                        <Skeleton height="26px" width="34%" />
-                        <Skeleton height="11px" width="72%" />
+                        <Skeleton height="8px" width="40%" />
+                        <Skeleton height="20.8px" width="34%" />
+                        <Skeleton height="8.8px" width="72%" />
                       </div>
                     ))}
                   </div>
                   <div className="board-skeleton__pie">
-                    <Skeleton circle height="128px" width="128px" />
+                    <Skeleton circle height="102.4px" width="102.4px" />
                     <div className="board-skeleton__legend">
-                      <Skeleton height="10px" width="96px" />
-                      <Skeleton height="10px" width="80px" />
-                      <Skeleton height="10px" width="104px" />
+                      <Skeleton height="8px" width="76.8px" />
+                      <Skeleton height="8px" width="64px" />
+                      <Skeleton height="8px" width="83.2px" />
                     </div>
                   </div>
                 </div>
