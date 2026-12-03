@@ -38,7 +38,11 @@ import type {
 } from '../lib/types'
 
 const RATING_VALUES: readonly RatingValue[] = [5, 4, 3, 2, 1]
-const AUTO_SAVE_DELAY_MS = 1200
+/** The autosave ceiling, in role since the settle change: the primary save
+    trigger is the field's blur (one PATCH per field left), and this pause
+    timer is only the worst case — an edit that never leaves its field, e.g.
+    typed then the tab was closed without a blur, is still committed. */
+const AUTO_SAVE_DELAY_MS = 9000
 
 /** The four numbered review sections of the wizard. */
 interface WizardStep {
@@ -270,6 +274,9 @@ export function EmployeeDashboardPage() {
   const stepQuestion = draft.questions[questionIndex]
 
   const goToPrevious = (): void => {
+    // Navigation is a boundary: whatever field was open behind the click is
+    // committed here as well — settle is a no-op when blur already saved.
+    autoSave.settle()
     if (!isQuestionsSection) {
       if (sectionIndex === 1) setQuestionIndex(Math.max(0, draft.questions.length - 1))
       setSectionIndex((index) => Math.max(0, index - 1))
@@ -279,7 +286,9 @@ export function EmployeeDashboardPage() {
   }
 
   const goToNext = (): void => {
-    // Navigation is free; only Submit runs the validation rules.
+    // Navigation is free; only Submit runs the validation rules. The field
+    // behind the click is committed on the way out (see goToPrevious).
+    autoSave.settle()
     if (isQuestionsSection) {
       if (questionIndex < draft.questions.length - 1) {
         setQuestionIndex((index) => index + 1)
@@ -292,6 +301,8 @@ export function EmployeeDashboardPage() {
   }
 
   const goToSection = (index: number): void => {
+    // The steps-nav chips jump sections directly; commit the open field.
+    autoSave.settle()
     setSectionIndex(Math.min(Math.max(index, 0), STEPS.length - 1))
   }
 
@@ -408,7 +419,11 @@ export function EmployeeDashboardPage() {
       />
       <div className="hero-card brand-frame">
         <div className="hero-card__body">
-          <div className="page-stack">
+          {/* The boundary save: React's onBlur is delegated focusout, so one
+              handler here catches every field, chip and nav button inside the
+              wizard. settle() is a no-op when no edit is pending, which is
+              what keeps tabbing through untouched fields free. */}
+          <div className="page-stack" onBlur={autoSave.settle}>
             {answersEditable ? (
               <>
                 <p className="mandatory-note">Fields marked with <span className="req">*</span> are mandatory.</p>

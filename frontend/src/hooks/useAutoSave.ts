@@ -16,9 +16,15 @@ The rules that make auto-save safe rather than merely eager:
   save immediately and resolves after any in-flight save finishes, so a
   submit never races its own preamble. Unmounting flushes too as a
   best-effort final save.
-- Every drained save reports its outcome: `flush()` returns the last save's
-  result (null when nothing needed saving), so a caller must not act on the
-  assumption that its preamble save reached the server. */
+- Boundary saves: `settle()` (field blur, section navigation) drains the
+  queue like flush but WITHOUT forcing the dirty flag — the pending check
+  inside `drain()` decides, so tabbing through an untouched field sends
+  nothing. Callers pass `settle` as the blur handler and call it in the
+  navigation handlers too, because focus may already sit elsewhere when
+  navigation runs (keyboard shortcut, synthetic activation).
+- The pause timer is only a CEILING: `requestSave` re-arms it as always, but
+  a settled save clears it, so the timer fires only for edits that never
+  left their field. It is the backstop for "typed, then closed the tab". */
 
 interface AutoSaveOptions {
   delayMs: number
@@ -31,6 +37,9 @@ interface AutoSaveOptions {
 
 export function useAutoSave(options: AutoSaveOptions): {
   requestSave: () => void
+  settle: () => void
+  /** Save now (if anything is pending) and drain any in-flight save;
+      returns the outcome of the last save this flush performed. */
   flush: () => Promise<SelfEvaluationApiResult | null>
   saving: boolean
 } {
@@ -81,11 +90,21 @@ export function useAutoSave(options: AutoSaveOptions): {
     return last
   }
 
-  /** Mark content changed and schedule the pause-window save. */
+  /** Mark content changed and arm the ceiling save. Nothing leaves the
+      field while it keeps focus and no settle/flush point is hit — the
+      timeout is the worst case for an edit that never sees a boundary. */
   const requestSave = (): void => {
     dirty.current = true
     clearTimer()
     if (!inFlight.current) timer.current = setTimeout(() => void queueRun(), delayMs)
+  }
+
+  /** The boundary save: drain whatever is pending, but only if an edit is
+      actually pending — unlike flush() this never forces the dirty flag,
+      so a blur (or a navigation click) over an untouched form sends nothing. */
+  const settle = (): void => {
+    clearTimer()
+    void queueRun()
   }
 
   /** Save now (if anything is pending) and drain any in-flight save;
@@ -107,5 +126,5 @@ export function useAutoSave(options: AutoSaveOptions): {
     }
   }, [])
 
-  return { requestSave, flush, saving }
+  return { requestSave, settle, flush, saving }
 }
