@@ -124,8 +124,8 @@ describe('ManagerSubmissionView', () => {
       />,
     )
 
-    expect(screen.getByLabelText('Q1 — employee response')).toBeDisabled()
-    expect(screen.getByLabelText('Q1 — employee response')).toHaveValue('Led the intake rewrite.')
+    expect(screen.getByLabelText('Q1. Key contributions and achievements — employee response')).toBeDisabled()
+    expect(screen.getByLabelText('Q1. Key contributions and achievements — employee response')).toHaveValue('Led the intake rewrite.')
     expect(screen.getAllByLabelText('Manager comments')).toHaveLength(4)
   })
 
