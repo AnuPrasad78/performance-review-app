@@ -13,6 +13,7 @@ whenever it runs.
 """
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "pr_0011_a9_manager_meetings"

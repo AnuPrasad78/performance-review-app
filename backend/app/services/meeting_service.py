@@ -11,7 +11,6 @@ Manager-wide and employee-wide overlaps are allowed on purpose: a manager
 may hold review meetings with different reportees in parallel slots.
 """
 
-import datetime
 
 from app.core.auth import AuthUser
 from app.core.errors import AppError

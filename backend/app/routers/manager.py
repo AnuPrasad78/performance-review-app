@@ -31,7 +31,7 @@ from app.schemas.manager import (
     MeetingOut,
 )
 from app.schemas.self_evaluation import SelfEvaluationOut
-from app.services import meeting_service, manager_view
+from app.services import manager_view, meeting_service
 from app.services.manager_access import is_manager
 
 router = APIRouter(tags=["manager"])

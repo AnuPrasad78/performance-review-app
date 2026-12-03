@@ -5,14 +5,15 @@ is involved."""
 
 import datetime
 
+from fastapi.testclient import TestClient
+
 from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.models.employee import Employee
 from app.models.meeting import Meeting
 from app.repositories.employee_repository import get_employee_repository
-from app.repositories.review_cycle_repository import get_review_cycle_repository
 from app.repositories.meeting_repository import get_meeting_repository
-from fastapi.testclient import TestClient
+from app.repositories.review_cycle_repository import get_review_cycle_repository
 from tests.evaluation_fixtures import CYCLE, evaluation, roster_employee
 
 MANAGER = roster_employee("EMP-M001", "Priya Raghavan")
@@ -24,7 +25,7 @@ OLEVIA.reporting_manager = "Priya Raghavan"
 VIKRAM = roster_employee("EMP-M004", "Vikram Shetty")  # reports to someone else
 VIKRAM.reporting_manager = "Devika Menon"
 
-UTC = datetime.timezone.utc
+UTC = datetime.UTC
 
 
 class CycleRepository:

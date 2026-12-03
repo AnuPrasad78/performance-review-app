@@ -21,9 +21,8 @@ from app.core.auth import AuthUser
 from app.core.errors import AppError
 from app.models.employee import Employee
 from app.models.evaluation import RESPONSE_TOPICS, Evaluation
-from app.repositories.employee_repository import EmployeeRepository
-from app.repositories.evaluation_repository import EvaluationRepository
 from app.models.review_cycle import ReviewCycle
+from app.repositories.employee_repository import EmployeeRepository
 from app.repositories.review_cycle_repository import ReviewCycleRepository
 from app.schemas.manager import ManagerCommentsPatch, ManagerReporteeList
 from app.schemas.self_evaluation import ReviewStatusEntry, SelfEvaluationOut
@@ -35,6 +34,7 @@ from app.services.self_evaluation import (
     current_cycle,
     render_document,
 )
+
 
 def _not_a_direct_reportee() -> AppError:
     return AppError(
@@ -149,7 +149,7 @@ async def save_manager_comments(
     evaluation = _submitted_evaluation(evaluation)
 
     if evaluation.manager_started_at is None:
-        evaluation.manager_started_at = datetime.datetime.now(datetime.timezone.utc)
+        evaluation.manager_started_at = datetime.datetime.now(datetime.UTC)
     if patch.manager_comments is not None:
         by_id = patch.manager_comments.model_dump()
         for _topic, _employee_column, manager_column in RESPONSE_TOPICS:
