@@ -7,6 +7,7 @@ import { AdminStoreProvider } from './state/AdminContext'
 import { AuthProvider, useAuth } from './state/AuthContext'
 import { SessionProfileProvider } from './state/SessionProfileContext'
 import { LoginPage, ROLE_HOME } from './pages/LoginPage'
+import { NotifyPage } from './pages/NotifyPage'
 import { UsersPage } from './pages/UsersPage'
 import { UploadPage } from './pages/UploadPage'
 import { ReviewStatusPage } from './pages/ReviewStatusPage'
@@ -18,6 +19,15 @@ import type { AuthRole } from './lib/authUsers'
 
 const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
   { to: '/review-status', label: 'Review status', icon: 'chart' },
+  {
+    to: '/notify',
+    label: 'Notify',
+    icon: 'mail',
+    children: [
+      { to: '/notify', label: 'Nudge' },
+      { to: '/notify/logs', label: 'Logs' },
+    ],
+  },
   { to: '/upload', label: 'Employee data upload', icon: 'upload' },
   { to: '/users', label: 'Users', icon: 'users' },
   { to: '/cycle-settings', label: 'Cycle settings', icon: 'calendar' },
@@ -111,6 +121,8 @@ export function AppRoutes() {
         <Route element={<AdminLayout />}>
           <Route path="/users" element={<UsersPage />} />
           <Route path="/review-status" element={<ReviewStatusPage />} />
+          <Route path="/notify" element={<NotifyPage />} />
+          <Route path="/notify/logs" element={<NotifyPage variant="logs" />} />
           <Route path="/upload" element={<UploadPage />} />
           <Route path="/cycle-settings" element={<CycleSettingsPage />} />
         </Route>

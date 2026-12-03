@@ -4,7 +4,7 @@
     own — except the wizard's resume position, which is pure client-side UI
     state and never belongs in the record the server keeps. */
 
-import { EMPTY_COMMITMENTS, REVIEW_QUESTIONS } from './selfEvaluationContent'
+import { BASELINE_COMMITMENTS, REVIEW_QUESTIONS } from './selfEvaluationContent'
 import type {
   ForwardCommitment,
   RatingValue,
@@ -26,7 +26,7 @@ export interface SelfEvaluationRecord {
   deadlinePassed: boolean
   /** Server-owned lock flag: open reviews and post-submit-before-manager-end. */
   commitmentsEditable: boolean
-  /** Server-owned last-save stamp for the "Draft saved at" display. */
+  /** Server-owned last-save stamp for the "Last saved at" display. */
   lastSavedAt: string | null
 }
 
@@ -77,7 +77,7 @@ export function buildFreshDraft(employee: SelfEvaluationEmployee): SelfEvaluatio
     questions: REVIEW_QUESTIONS.map((question) => ({ ...question, employeeResponse: '' })),
     overallRating: null,
     overallSummary: '',
-    commitments: EMPTY_COMMITMENTS.map((commitment) => ({ ...commitment })),
+    commitments: BASELINE_COMMITMENTS.map((commitment) => ({ ...commitment })),
     acknowledged: false,
   }
 }
@@ -86,13 +86,29 @@ function ratingOf(value: number | null): RatingValue | null {
   return value !== null && value >= 1 && value <= 5 ? (value as RatingValue) : null
 }
 
-function commitmentsFromApi(values: readonly { commitment: string; support: string }[]): readonly ForwardCommitment[] {
+/** The pre-placeholder baseline rows were saved with the old N/A default
+    text; reading it back as empty lets the placeholder stand in again. */
+const LEGACY_BASELINE_TEXT = 'N/A (Not Applicable)'
+
+function legacyBlank(cell: string): string {
+  return cell.trim() === LEGACY_BASELINE_TEXT ? '' : cell
+}
+
+function commitmentsFromApi(
+  values: readonly { commitment: string; support: string; managerComment?: string }[],
+): readonly ForwardCommitment[] {
   // Positional ids only: the wire list is authoritative and the ids exist so
   // the form's React keys and change handlers can address a row. Rows are
   // padded up to the baseline so the form never shows fewer than the form's
-  // three slots; blank padding is filtered out of any rendered preview.
-  const rows = values.map((entry, index) => ({ ...entry, id: index + 1 }))
-  return rows.concat(EMPTY_COMMITMENTS.slice(Math.min(rows.length, EMPTY_COMMITMENTS.length)))
+  // three slots.
+  const rows: ForwardCommitment[] = values.map((entry, index) => ({
+    ...entry,
+    commitment: legacyBlank(entry.commitment),
+    support: legacyBlank(entry.support),
+    managerComment: entry.managerComment ?? '',
+    id: index + 1,
+  }))
+  return rows.concat(BASELINE_COMMITMENTS.slice(Math.min(rows.length, BASELINE_COMMITMENTS.length)))
 }
 
 function managerCommentOf(value: string): string | null {

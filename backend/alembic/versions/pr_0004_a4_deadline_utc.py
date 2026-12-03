@@ -14,6 +14,7 @@ that) — only its expression changes.
 """
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "pr_0004_a4_deadline_utc"

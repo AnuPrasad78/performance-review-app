@@ -1,4 +1,4 @@
-import { Card } from '../atoms/Card'
+import { Button } from '../atoms/Button'
 import { Icon } from '../atoms/Icon'
 import { Textarea } from '../atoms/Textarea'
 import type { ForwardCommitment } from '../../lib/types'
@@ -15,79 +15,87 @@ export interface ForwardCommitmentsPanelProps {
   onRemove: (id: number) => void
   /** Absent on display-only renders. */
   onCommitmentChange?: (id: number, field: 'commitment' | 'support', value: string) => void
-  /** The first commitment is required; rendering its error makes that explicit. */
-  error?: string | null
 }
 
 export function ForwardCommitmentsPanel({
   commitments,
   readOnly,
-  error,
   onCommitmentChange,
   onAdd,
   onRemove,
 }: ForwardCommitmentsPanelProps) {
   return (
-    <Card>
-      <div className="commitments">
-        <div className="commitments__row commitments__header">
-          <span className="field__label">Commitment</span>
-          <span className="field__label">Agreed support / conditions</span>
-        </div>
-        {commitments.map((commitment, index) => (
-          <div key={commitment.id} className="commitments__item">
-            {index + 1 > BASELINE_ROWS && !readOnly ? (
-              <div className="commitments__head">
-                <button
-                  type="button"
-                  className="commitments__action"
-                  aria-label={`Remove commitment ${index + 1}`}
-                  onClick={() => onRemove(commitment.id)}
-                >
-                  <Icon name="minus" size={14} />
-                </button>
-              </div>
-            ) : null}
-            <div className="commitments__row">
-              <div className="commitments__cell">
-                <Textarea
-                  id={`commitment-${commitment.id}`}
-                  aria-label={`Commitment ${index + 1}`}
-                  value={commitment.commitment}
-                  disabled={readOnly}
-                  onChange={(event) =>
-                    onCommitmentChange?.(commitment.id, 'commitment', event.target.value)
-                  }
-                />
-                {index === 0 && error ? (
-                  <p className="field__error" role="alert">
-                    {error}
-                  </p>
-                ) : null}
-              </div>
+    <div className="commitments">
+      <h3 className="question-panel__title">Forward commitments for year 2027</h3>
+      <p className="commitments__note">
+        Note: This will be documented as part of your goal-setting process
+      </p>
+      <div className="commitments__row commitments__header">
+        <span className="commitments__col-label">
+          Commitments<span className="req"> *</span>
+        </span>
+        <span className="commitments__col-label">
+          Support required<span className="req"> *</span>
+        </span>
+        <span className="commitments__col-label">Manager Comments</span>
+      </div>
+      {commitments.map((commitment, index) => (
+        <div key={commitment.id} className="commitments__item">
+          {index + 1 > BASELINE_ROWS && !readOnly ? (
+            <div className="commitments__head">
+              <button
+                type="button"
+                className="commitments__action"
+                aria-label={`Remove commitment ${index + 1}`}
+                onClick={() => onRemove(commitment.id)}
+              >
+                <Icon name="minus" size={14} />
+              </button>
+            </div>
+          ) : null}
+          <div className="commitments__row">
+            <div className="commitments__cell">
               <Textarea
-                id={`commitment-support-${commitment.id}`}
-                aria-label="Agreed support / conditions"
-                value={commitment.support}
+                id={`commitment-${commitment.id}`}
+                aria-label={`Commitment ${index + 1}`}
+                placeholder="N/A"
+                value={commitment.commitment}
                 disabled={readOnly}
                 onChange={(event) =>
-                  onCommitmentChange?.(commitment.id, 'support', event.target.value)
+                  onCommitmentChange?.(commitment.id, 'commitment', event.target.value)
                 }
               />
             </div>
+            <Textarea
+              id={`commitment-support-${commitment.id}`}
+              aria-label="Support required"
+              placeholder="N/A"
+              value={commitment.support}
+              disabled={readOnly}
+              onChange={(event) =>
+                onCommitmentChange?.(commitment.id, 'support', event.target.value)
+              }
+            />
+            {/* the manager's own word on the row: read-only to the employee,
+                whatever the element the wire someday carries in */}
+            <Textarea
+              id={`commitment-manager-${commitment.id}`}
+              aria-label={`Manager comment ${index + 1}`}
+              value={commitment.managerComment ?? ''}
+              disabled
+            />
           </div>
-        ))}
-        {!readOnly ? (
-          <button
-            type="button"
-            className="commitments__action commitments__add"
-            aria-label="Add commitment"
-            onClick={onAdd}
-          >
-            <Icon name="plus" size={14} />
-          </button>
-        ) : null}
-      </div>
-    </Card>
+        </div>
+      ))}
+      {!readOnly ? (
+        <Button
+          className="btn--sentence commitments__add"
+          aria-label="Add commitment"
+          onClick={onAdd}
+        >
+          Add More
+        </Button>
+      ) : null}
+    </div>
   )
 }

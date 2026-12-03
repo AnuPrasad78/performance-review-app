@@ -45,10 +45,11 @@ export async function authenticate(email: string, password: string): Promise<Aut
   }
 }
 
-/** Monogram for avatar tiles — first two word initials, uppercase. */
+/** Monogram for avatar tiles and the session chip — the first letters of the
+    first and last words, uppercase, so any name length reads name-initials. */
 export function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/)
-  return (words[0] ?? '').charAt(0).concat((words[1] ?? '').charAt(0)).toUpperCase()
+  return (words[0] ?? '').charAt(0).concat((words[words.length - 1] ?? '').charAt(0)).toUpperCase()
 }
 
 /** Per-account employee details for the session popover, keyed by the

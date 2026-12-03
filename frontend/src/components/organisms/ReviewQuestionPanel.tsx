@@ -1,13 +1,11 @@
 import type { ReactNode } from 'react'
-import { Card } from '../atoms/Card'
-import { FormField } from '../molecules/FormField'
 import { Textarea } from '../atoms/Textarea'
 import type { AssessmentQuestion } from '../../lib/types'
 
 export interface ReviewQuestionPanelProps {
   question: AssessmentQuestion
-  /** Human identifier for the question number, e.g. "Q1". */
-  label: string
+  /** The wizard's bold lead line, e.g. "Lets start with your performance". */
+  heading: string
   readOnly: boolean
   error?: string | null
   /** Absent on display-only renders (backend-served answer states). */
@@ -17,57 +15,49 @@ export interface ReviewQuestionPanelProps {
   aside?: ReactNode
 }
 
-/** The manager's column is deliberately absent here: manager comments exist
-    on the record but are disclosed to the employee only after the manager
-    review window closes (or HR releases them) — when that gate ships, the
-    two-column layout comes back alongside it. */
 export function ReviewQuestionPanel({
   question,
-  label,
+  heading,
   readOnly,
   error,
   onResponseChange,
   aside,
 }: ReviewQuestionPanelProps) {
-  const responseField = (
-    <FormField
+  const responseField = readOnly ? (
+    <Textarea
       id={`response-${question.id}`}
-      label="Employee response"
-      required
-      error={error ?? null}
-    >
-      {readOnly ? (
-        <Textarea
-          id={`response-${question.id}`}
-          value={question.employeeResponse}
-          disabled
-          readOnly
-          aria-label={`${label} — employee response`}
-        />
-      ) : (
-        <Textarea
-          id={`response-${question.id}`}
-          value={question.employeeResponse}
-          onChange={(event) => onResponseChange?.(question.id, event.target.value)}
-        />
-      )}
-    </FormField>
+      value={question.employeeResponse}
+      disabled
+      readOnly
+      aria-label={`${heading} — employee response`}
+    />
+  ) : (
+    <Textarea
+      id={`response-${question.id}`}
+      value={question.employeeResponse}
+      placeholder="Share your thoughts here..."
+      onChange={(event) => onResponseChange?.(question.id, event.target.value)}
+    />
   )
   return (
-    <Card>
-      <div className="question-panel">
-        <h3 className="question-panel__title">
-          {label}. {question.question}
-        </h3>
-        {aside !== undefined ? (
-          <div className="question-panel__columns">
-            {responseField}
-            {aside}
-          </div>
-        ) : (
-          responseField
-        )}
-      </div>
-    </Card>
+    <div className="question-panel">
+      <h3 className="question-panel__title">{heading}</h3>
+      <p className="question-panel__prompt">
+        {question.question} <span className="req">*</span>
+      </p>
+      {aside !== undefined ? (
+        <div className="question-panel__columns">
+          {responseField}
+          {aside}
+        </div>
+      ) : (
+        responseField
+      )}
+      {error ? (
+        <span className="field__error" role="alert">
+          {error}
+        </span>
+      ) : null}
+    </div>
   )
 }

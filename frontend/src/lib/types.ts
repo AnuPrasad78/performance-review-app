@@ -30,11 +30,14 @@ export interface Employee {
 export interface CycleSettings {
   reviewYear: number
   submissionDeadline: string
+  /** The day the forward-commitments section locks for every employee —
+      goal setting rides past each employee's own submission by design. */
+  goalSubmissionDeadline: string
   managerReviewStart: string
   managerReviewEnd: string
   hrApprovalReleaseBy: string
-  /** The optional joining-date cutoff ('' = no restriction) — employees
-      whose Date of Joining comes after it cannot access this cycle's form. */
+  /** The joining-date cutoff — employees whose Date of Joining comes after
+      it cannot access this cycle's form (they see the next-cycle welcome). */
   employeeEligibilityDate: string
 }
 
@@ -45,6 +48,7 @@ export interface CycleSettingsDraft {
   reviewYear: string
   deadlineDate: string
   deadlineTime: string
+  goalDeadline: string
   managerReviewStart: string
   managerReviewEnd: string
   hrApprovalReleaseBy: string
@@ -140,8 +144,10 @@ export interface RosterQuery {
 
 /** The admin board's composed read: the form-status word always travels (its
     default "all" is shipped like any other choice); the page rides along
-    like the roster's does. */
-export type ReviewBoardQuery = RosterQuery & { status: StatusFilter; page: number }
+    like the roster's does, and a read may widen the slice up to the
+    backend's paging cap (100) — the Logs page pulls the whole filtered
+    roster in one read to join the ledger against it. */
+export type ReviewBoardQuery = RosterQuery & { status: StatusFilter; page: number; pageSize?: number }
 
 /** The whole-roster dropdown option lists behind GET /api/employees/facets. */
 export interface RosterFacets {
@@ -166,6 +172,7 @@ export type CycleSettingsFieldErrors = {
   reviewYear: string | null
   deadlineDate: string | null
   deadlineTime: string | null
+  goalDeadline: string | null
   managerReviewStart: string | null
   managerReviewEnd: string | null
   hrApprovalReleaseBy: string | null
@@ -221,6 +228,9 @@ export interface ForwardCommitment {
   id: number
   commitment: string
   support: string
+  /** The manager's word on the row — read-only to the employee, and absent
+      until the wire carries it. */
+  managerComment?: string
 }
 
 /** Employee identity is composed from the existing Employee type — never redefined here. */
@@ -331,6 +341,10 @@ export interface ReviewStatusWire {
   status: ReviewStatus
   /** The employee's submission stamp, from evaluations.employee_signed_at. */
   submittedAt: string | null
+  /** The server-computed fill percentage of the self-evaluation's required
+      slots — present only while the employee still owns the form; a
+      submitted row reads null and its status pill stands alone. */
+  progressPercent?: number | null
 }
 
 /** One server page of the admin board. `total` counts the rows under the
@@ -346,6 +360,81 @@ export interface ReviewBoardPage {
 
 export type ReviewBoardResult =
   | { ok: true; board: ReviewBoardPage }
+  | { ok: false; detail: string; code: string }
+
+/** One selected employee the reminder skipped — already submitted, gone
+    from the roster, or roster-deactivated (backend ReminderSkipReason). */
+export type ReminderSkipReason = 'already_submitted' | 'not_found' | 'inactive'
+
+export interface ReminderSkip {
+  employeeId: string
+  email: string
+  name: string
+  reason: ReminderSkipReason
+}
+
+/** POST /api/notifications/self-eval-reminders: the send's honest read-back
+    — what went out, what Graph refused, and every skipped selection with
+    its reason, plus the deadline facts the email stated. */
+export interface NotifySummary {
+  reviewYear: number
+  deadline: string
+  sentCount: number
+  failedCount: number
+  skipped: ReminderSkip[]
+}
+
+export type NotifyRemindersResult =
+  | { ok: true; summary: NotifySummary }
+  | { ok: false; detail: string; code: string }
+
+/** One promise the admin scheduled: the moment it fires, who asked, how
+    big the batch is, and — once dispatched — the send's read-back. */
+export interface ScheduledReminder {
+  id: number
+  scheduledAt: string
+  adminEmail: string
+  employeeCount: number
+  status: 'pending' | 'sent' | 'cancelled' | 'failed'
+  sentSummary: SentSummaryWire | null
+}
+
+export interface SentSummaryWire {
+  review_year: number
+  deadline: string
+  sent_count: number
+  failed_count: number
+  skipped: ReminderSkip[]
+}
+
+export type ScheduledReminderListResult =
+  | { ok: true; reminders: ScheduledReminder[] }
+  | { ok: false; detail: string; code: string }
+
+export type ScheduleRemindersResult =
+  | { ok: true; reminder: ScheduledReminder }
+  | { ok: false; detail: string; code: string }
+
+export type CancelScheduledResult =
+  | { ok: true; reminder: ScheduledReminder }
+  | { ok: false; detail: string; code: string }
+
+/** One listed notification event on the Logs page: a receipt whose mail
+    left (state `sent`, with the moment it left) or a scheduled promise
+    still counting down (state `scheduled`, with its moment). A sent entry
+    also carries the progress the email quoted — frozen at the send, never
+    today's number; null on receipts predating the snapshot and on
+    promises (nothing has left the building yet). */
+export interface NotifiedEntry {
+  employee: Employee
+  state: 'sent' | 'scheduled'
+  emailedAt: string | null
+  sendAt: string | null
+  progressPercent?: number | null
+}
+
+export type NotifiedListResult =
+  | { ok: true; entries: NotifiedEntry[] }
   | { ok: false; detail: string; code: string }
 
 /** GET /api/evaluations/export/count: how many reviews the composed roster
@@ -401,7 +490,7 @@ export type EmployeePatchResult =
 /** The board's form-status filter words: `all` plus one option per lifecycle
     word — the filter names the stored word itself (backend BoardStatusFilter
     mirrors it verbatim; the old bucket nouns pending/completed are gone). */
-export type StatusFilter = 'all' | ReviewStatus
+export type StatusFilter = 'all' | 'self_evaluation_open' | ReviewStatus
 
 /** The Manager View's wire contracts — the reportee board reuses ReviewStatusWire,
     the document read reuses SelfEvaluationWire, so only the writes and the

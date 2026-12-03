@@ -19,6 +19,7 @@ import {
   type EmployeeReviewStatus,
 } from '../../lib/reviewStatusStore'
 import { formatIsoDate } from '../../lib/dates'
+import { ellipsis } from '../../lib/ellipsis'
 import type { ReviewStatus } from '../../lib/types'
 
 /** Lifecycle-order color ladder on white — each stage one shade deeper than
@@ -95,6 +96,52 @@ const ROSTER_TAIL_COLUMNS: readonly DataTableColumn<EmployeeReviewStatus>[] = [
   },
 ]
 
+/** The board table's full column set — the row shape the board wire feeds,
+    so it accepts any row carrying the same fields (ReviewStatusWire too,
+    e.g. the Notify page's selection table). Every column sorts except
+    Email and Evaluation status; the status column filters from its header
+    funnel, whose adornment rides the DataTable's headerAdornments. */
+export const REVIEW_BOARD_COLUMNS: readonly DataTableColumn<EmployeeReviewStatus>[] = [
+  {
+    key: 'name',
+    header: 'Name',
+    sortKey: 'employeeName',
+    sticky: true,
+    cell: (entry) => {
+      const name = entry.employee.name
+      return <span title={name}>{ellipsis(name, 16)}</span>
+    },
+  },
+  { key: 'email', header: 'Email', cell: (entry) => entry.employee.email, },
+  { key: 'status', header: 'Evaluation status', cell: (entry) => <ReviewStatusPill status={entry.status} /> },
+  {
+    key: 'submittedAt',
+    header: 'Submitted date',
+    sortKey: 'submittedAt',
+    cell: (entry) =>
+      entry.submittedAt === null ? (
+        <span className="table__blank">-</span>
+      ) : (
+        formatIsoDate(entry.submittedAt)
+      ),
+  },
+  {
+    key: 'reportingManager',
+    header: 'Reporting manager',
+    sortKey: 'reportingManager',
+    cell: (entry) => entry.employee.reportingManager,
+  },
+  {
+    key: 'location',
+    header: 'Location',
+    sortKey: 'location',
+    cell: (entry) => entry.employee.location,
+  },
+  { key: 'org', header: 'Org', sortKey: 'org', cell: (entry) => entry.employee.org, },
+  // The rest of the roster upload's fields, in the CSV's own order.
+  ...ROSTER_TAIL_COLUMNS,
+]
+
 export function ReviewStatusBoard({
   pieCounts,
   pieBusy = false,
@@ -136,49 +183,7 @@ export function ReviewStatusBoard({
     return adornments
   }, [statusFilter])
 
-  /** Sort keys are the wire words the backend whitelists. Every column sorts
-      except Email and Evaluation status; Evaluation status is the one column
-      that filters, from its header funnel. */
-  const columns: readonly DataTableColumn<EmployeeReviewStatus>[] = [
-    {
-      key: 'name',
-      header: 'Name',
-      sortKey: 'employeeName',
-      sticky: true,
-      cell: (entry) => {
-        const name = entry.employee.name
-        return <span title={name}>{name.length <= 16 ? name : `${name.slice(0, 16)}...`}</span>
-      },
-    },
-    { key: 'email', header: 'Email', cell: (entry) => entry.employee.email, },
-    { key: 'status', header: 'Evaluation status', cell: (entry) => <ReviewStatusPill status={entry.status} /> },
-    {
-      key: 'submittedAt',
-      header: 'Submitted date',
-      sortKey: 'submittedAt',
-      cell: (entry) =>
-        entry.submittedAt === null ? (
-          <span className="table__blank">-</span>
-        ) : (
-          formatIsoDate(entry.submittedAt)
-        ),
-    },
-    {
-      key: 'reportingManager',
-      header: 'Reporting manager',
-      sortKey: 'reportingManager',
-      cell: (entry) => entry.employee.reportingManager,
-    },
-    {
-      key: 'location',
-      header: 'Location',
-      sortKey: 'location',
-      cell: (entry) => entry.employee.location,
-    },
-    { key: 'org', header: 'Org', sortKey: 'org', cell: (entry) => entry.employee.org, },
-    // The rest of the roster upload's fields, in the CSV's own order.
-    ...ROSTER_TAIL_COLUMNS,
-  ]
+  const columns = REVIEW_BOARD_COLUMNS
 
   return (
     <>

@@ -103,7 +103,7 @@ export function ManagerSubmissionView({
             ...formQuestion,
             employeeResponse: data.responses[formQuestion.id],
           }}
-          label={QUESTION_LABELS[formQuestion.id]}
+          heading={`${QUESTION_LABELS[formQuestion.id]}. ${formQuestion.title}`}
           readOnly
           aside={
             <ManagerCommentsField

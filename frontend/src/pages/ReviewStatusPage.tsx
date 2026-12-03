@@ -16,6 +16,7 @@ import {
   fetchReviewStatusCsvExport,
 } from '../lib/api'
 import { appliedFilters } from '../lib/exportFilters'
+import { FilterChipsBar } from '../components/molecules/FilterChipsBar'
 import { saveTableExport, type ExportFormat } from '../lib/tableExport'
 import { rosterTotal } from '../lib/reviewStatusStore'
 import { saveReviewPdf } from '../lib/reviewDownloads'
@@ -31,8 +32,10 @@ import type {
 /** One Search & Filter, top-right in the page head, narrows everything on
     the page. The board still reads twice against the same endpoint (GET
     /api/evaluations): the tiles and pie read the page's search and dropdown
-    words alone — never the table's status word, since the pie *is* the
-    status breakdown — while the table adds its status funnel, sort and page. */
+    words alone — never the status word, since the pie *is* the status
+    breakdown — while the table adds its status funnel, sort and page. The
+    toolbar's Evaluation status dropdown feeds the same word the column
+    funnel writes, so the two controls can never disagree. */
 type PageFilterKey = (typeof FILTER_KEYS)[number]['key']
 type PieQuery = Pick<RosterQuery, 'search' | PageFilterKey>
 
@@ -54,8 +57,8 @@ const EMPTY_TABLE_QUERY: TableQuery = { status: 'all', page: 1 }
 /** The page toolbar's dropdowns; the values are served whole-roster by the
     facets endpoint once per mount. */
 const FILTER_KEYS: readonly {
-  key: 'designation' | 'businessUnit' | 'businessPartner' | 'currentAccount' | 'project' | 'deliveryManager' | 'deliveryHead'
-  facet: 'designations' | 'businessUnits' | 'businessPartners' | 'currentAccounts' | 'projects' | 'deliveryManagers' | 'deliveryHeads'
+  key: 'designation' | 'businessUnit' | 'businessPartner' | 'currentAccount' | 'project' | 'deliveryManager' | 'deliveryHead' | 'reportingManager'
+  facet: 'designations' | 'businessUnits' | 'businessPartners' | 'currentAccounts' | 'projects' | 'deliveryManagers' | 'deliveryHeads' | 'reportingManagers'
   label: string
 }[] = [
   { key: 'designation', facet: 'designations', label: 'Designation' },
@@ -65,6 +68,7 @@ const FILTER_KEYS: readonly {
   { key: 'project', facet: 'projects', label: 'Project' },
   { key: 'deliveryManager', facet: 'deliveryManagers', label: 'Delivery manager' },
   { key: 'deliveryHead', facet: 'deliveryHeads', label: 'Delivery head' },
+  { key: 'reportingManager', facet: 'reportingManagers', label: 'Reporting manager' },
 ]
 
 const withAny = (label: string, values: string[] | null) => [
@@ -208,16 +212,20 @@ export function ReviewStatusPage() {
   }
 
   /** Filter keys are this page's own spec authorship (TableFilterSpec.key);
-      a blank choice means "any" and drops the word from the query. */
+      a blank choice means "any" and drops the word from the query. The
+      Evaluation status dropdown rides this same seam — its no-op word is
+      "all" (never blank), landing on the same state the column funnel
+      writes, so the two controls stay in step. */
   function choosePageFilter(key: string, value: string): void {
     updateTableQuery({ [key]: value || undefined } as Omit<Partial<TableQuery>, 'page'>)
   }
 
-  /** Clear empties the toolbar's own words — search and dropdowns — and
-      leaves the table's status funnel and sort where the admin put them. */
+  /** Clear empties every filter word — search, dropdowns, and the
+      table's status funnel (back to All) — so the button lives up to its
+      name wholesale; sort stays where the admin put it. */
   function clearPageFilters(): void {
     setTableQuery((current) => ({
-      status: current.status,
+      status: 'all',
       sortBy: current.sortBy,
       sortOrder: current.sortOrder,
       page: 1,
@@ -237,11 +245,35 @@ export function ReviewStatusPage() {
     }))
   }
 
-  const pageFilters: readonly TableFilterSpec[] = FILTER_KEYS.map((spec) => ({
-    key: spec.key,
-    label: spec.label,
-    options: withAny('Any', facets !== null ? facets[spec.facet] : null),
-    value: tableQuery[spec.key] ?? '',
+  /** The page toolbar's dropdowns. The Evaluation status dropdown rides
+      first — the same lifecycle word the table column's funnel feeds, so the
+      two share one word and can never disagree; the pie deliberately never
+      reads it (the pie is the status breakdown). The rest are served
+      whole-roster value lists once per mount. */
+  const pageFilters: readonly TableFilterSpec[] = [
+    {
+      key: 'status',
+      label: 'Evaluation status',
+      options: COMPLETION_FILTERS,
+      value: tableQuery.status,
+    },
+    ...FILTER_KEYS.map((spec) => ({
+      key: spec.key,
+      label: spec.label,
+      options: withAny('Any', facets !== null ? facets[spec.facet] : null),
+      value: tableQuery[spec.key] ?? '',
+    })),
+  ]
+
+  /** The table-top chips: every word the composed table query carries, the
+      same vocabulary the export's file name is built from. The X drops
+      exactly its word; the bar's Clear all is this page's own reset that
+      leaves sort standing. */
+  const filterChips = appliedFilters(tableQuery).map(({ key, label, value }) => ({
+    key,
+    label,
+    value,
+    onRemove: () => updateTableQuery({ [key]: undefined } as Omit<Partial<TableQuery>, 'page'>),
   }))
 
   return (
@@ -271,18 +303,18 @@ export function ReviewStatusPage() {
                   <div className="tiles">
                     {Array.from({ length: 4 }).map((_, index) => (
                       <div className="tile board-skeleton__tile" key={index}>
-                        <Skeleton height="10px" width="40%" />
-                        <Skeleton height="26px" width="34%" />
-                        <Skeleton height="11px" width="72%" />
+                        <Skeleton height="8px" width="40%" />
+                        <Skeleton height="20.8px" width="34%" />
+                        <Skeleton height="8.8px" width="72%" />
                       </div>
                     ))}
                   </div>
                   <div className="board-skeleton__pie">
-                    <Skeleton circle height="128px" width="128px" />
+                    <Skeleton circle height="102.4px" width="102.4px" />
                     <div className="board-skeleton__legend">
-                      <Skeleton height="10px" width="96px" />
-                      <Skeleton height="10px" width="80px" />
-                      <Skeleton height="10px" width="104px" />
+                      <Skeleton height="8px" width="76.8px" />
+                      <Skeleton height="8px" width="64px" />
+                      <Skeleton height="8px" width="83.2px" />
                     </div>
                   </div>
                 </div>
@@ -301,6 +333,8 @@ export function ReviewStatusPage() {
           </div>
         </Card>
       ) : (
+        <>
+        <FilterChipsBar chips={filterChips} onClearAll={clearPageFilters} />
         <ReviewStatusBoard
           pieCounts={pieBoard.statusCounts}
           pieBusy={pieBusy}
@@ -331,6 +365,7 @@ export function ReviewStatusPage() {
           }
           review={reviewActions}
         />
+        </>
       )}
     </AdminTemplate>
   )

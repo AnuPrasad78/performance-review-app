@@ -9,10 +9,9 @@ from tests.evaluation_fixtures import (
     evaluation,
     make_client,
     read,
-    roster_employee,
 )
 
-UTC = datetime.timezone.utc
+UTC = datetime.UTC
 
 
 def test_no_evaluation_row_reads_as_an_empty_open_form() -> None:

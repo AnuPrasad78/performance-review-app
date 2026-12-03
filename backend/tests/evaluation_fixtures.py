@@ -12,9 +12,15 @@ from app.main import create_app
 from app.models.employee import Employee
 from app.models.evaluation import Evaluation
 from app.models.review_cycle import ReviewCycle
-from app.repositories.evaluation_repository import get_evaluation_repository
 from app.repositories.employee_repository import RosterYearPage, get_employee_repository
+from app.repositories.evaluation_repository import get_evaluation_repository
+from app.repositories.reminder_receipt_repository import (
+    get_reminder_receipt_repository,
+)
 from app.repositories.review_cycle_repository import get_review_cycle_repository
+from app.repositories.scheduled_reminder_repository import (
+    get_scheduled_reminder_repository,
+)
 from app.schemas.employee import ROSTER_ATTRIBUTES
 from app.schemas.table_query import TableQuery
 
@@ -30,12 +36,15 @@ STATUS_RANK = {
     "manager_evaluation_completed": 5,
 }
 
-#: The open window: everything (submit deadline, manager window) in the future.
-#: The deadline is an aware UTC instant — late on its day, so real now()
-#: decides openness; tests never freeze the clock.
+#: The open window: everything (submit deadline, goal deadline, manager
+#: window) in the future. The deadline is an aware UTC instant — late on its
+#: day, so real now() decides openness; tests never freeze the clock.
+#: The goal deadline sits on the manager end (the pre-A9 behavior), so the
+#: rule tests below pin the goal date itself when they need finer windows.
 CYCLE = ReviewCycle(
     review_year=2026,
-    submission_deadline=datetime.datetime(2027, 1, 15, 23, 59, tzinfo=datetime.timezone.utc),
+    submission_deadline=datetime.datetime(2027, 1, 15, 23, 59, tzinfo=datetime.UTC),
+    goal_submission_deadline=datetime.date(2027, 2, 15),
     manager_review_start=datetime.date(2027, 1, 16),
     manager_review_end=datetime.date(2027, 2, 15),
     hr_approval_release_by=datetime.date(2027, 3, 1),
@@ -44,10 +53,22 @@ CYCLE = ReviewCycle(
 #: Deadline gone; manager window closed — only useful for rejection paths.
 PASSED_CYCLE = ReviewCycle(
     review_year=2026,
-    submission_deadline=datetime.datetime(2026, 1, 31, 23, 59, tzinfo=datetime.timezone.utc),
+    submission_deadline=datetime.datetime(2026, 1, 31, 23, 59, tzinfo=datetime.UTC),
+    goal_submission_deadline=datetime.date(2026, 2, 28),
     manager_review_start=datetime.date(2026, 2, 1),
     manager_review_end=datetime.date(2026, 2, 28),
     hr_approval_release_by=datetime.date(2026, 3, 1),
+)
+
+#: The goal deadline passed on its own: manager window still open, commitments
+#: locked anyway — proves the goal date governs, not the manager window.
+GOAL_PASSED_CYCLE = ReviewCycle(
+    review_year=2026,
+    submission_deadline=datetime.datetime(2026, 1, 31, 23, 59, tzinfo=datetime.UTC),
+    goal_submission_deadline=datetime.date(2026, 3, 1),
+    manager_review_start=datetime.date(2026, 2, 1),
+    manager_review_end=datetime.date(2027, 12, 31),
+    hr_approval_release_by=datetime.date(2028, 1, 1),
 )
 
 def roster_employee(employee_id: str = "EMP-V001", name: str = "Asha Menon") -> Employee:
@@ -199,6 +220,10 @@ class _RosterRepository:
             (one for one in self._stored if one.email == email.strip().lower()), None
         )
 
+    async def get_many(self, employee_ids: list[str]) -> dict[str, Employee]:
+        wanted = set(employee_ids)
+        return {one.employee_id: one for one in self._stored if one.employee_id in wanted}
+
     async def update_employee(
         self,
         employee: Employee,
@@ -340,6 +365,12 @@ class BoardEvaluationRepository:
     async def get_for_employee(self, employee_id: str, review_year: int) -> Evaluation | None:
         return self._rows.get(employee_id)
 
+    async def get_many_for_year(
+        self, employee_ids: list[str], review_year: int
+    ) -> dict[str, Evaluation]:
+        wanted = set(employee_ids)
+        return {key: row for key, row in self._rows.items() if key in wanted}
+
 
 class _StubCycleRepository:
     def __init__(self, cycle: ReviewCycle | None) -> None:
@@ -347,6 +378,61 @@ class _StubCycleRepository:
 
     async def current(self) -> ReviewCycle | None:
         return self._cycle
+
+
+class ReminderReceiptRepositoryStub:
+    """In-memory receipt ledger: collects whatever the send accepted."""
+
+    def __init__(self) -> None:
+        self.rows: list = []
+
+    async def add_many(self, receipts: list) -> None:
+        self.rows.extend(receipts)
+
+    async def latest(self, limit: int) -> list:
+        return list(reversed(self.rows[-limit:]))
+
+
+class ScheduledReminderRepositoryStub:
+    """In-memory scheduled reminders: every surface the schedule routes and
+    the cron's dispatch call can, collecting the rows like a real table
+    would so tests read the batch back."""
+
+    def __init__(self) -> None:
+        self.rows: list = []
+
+    async def add(self, reminder):
+        reminder.id = len(self.rows) + 1
+        self.rows.append(reminder)
+        return reminder
+
+    async def list_pending(self) -> list:
+        return [row for row in self.rows if row.status == "PENDING"]
+
+    async def get(self, reminder_id: int):
+        return next((row for row in self.rows if row.id == reminder_id), None)
+
+    async def due(self, *, now, limit: int) -> list:
+        eligible = [
+            row
+            for row in self.rows
+            if row.status == "PENDING" and row.scheduled_at <= now
+        ]
+        eligible.sort(key=lambda row: row.scheduled_at)
+        return eligible[:limit]
+
+    async def mark_status(self, reminder_id: int, status: str, *, sent_summary=None) -> None:
+        row = await self.get(reminder_id)
+        if row is not None:
+            row.status = status
+            row.sent_summary = sent_summary
+
+    async def cancel(self, reminder_id: int):
+        row = await self.get(reminder_id)
+        if row is None or row.status != "PENDING":
+            return None
+        row.status = "CANCELLED"
+        return row
 
 
 def make_client(
@@ -391,6 +477,84 @@ def make_board_client(
     app.dependency_overrides[get_evaluation_repository] = lambda: BoardEvaluationRepository(rows)
     app.dependency_overrides[get_review_cycle_repository] = lambda: _StubCycleRepository(cycle)
     return TestClient(app)
+
+
+def make_notify_client(
+    employees: list[Employee],
+    rows: list[Evaluation],
+    cycle: ReviewCycle | None = CYCLE,
+    admin_emails: list[str] | None = None,
+    sender_address: str = "no-reply@emids.com",
+    dispatch_token: str = "",
+) -> TestClient:
+    """The reminder route's client — the board stubs plus get_many on the
+    roster read, since the reminder resolves its selection in one query.
+    Mail transport is stubbed per test (mail._send_sync), never here; the
+    sender stays on unless a test asks for the disabled shape explicitly,
+    and the scheduled-reminder repository is a stub the caller may read."""
+    settings = Settings(
+        database_url="postgresql+asyncpg://ignored:ignored@localhost:5432/ignored",
+        stub_admin_emails=admin_emails or [],
+        mail_sender_address=sender_address,
+        dispatch_token=dispatch_token,
+    )
+    app = create_app(settings)
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_employee_repository] = lambda: _RosterRepository(
+        employees, {row.employee_id: row for row in rows if row.review_year == 2026}
+    )
+    app.dependency_overrides[get_evaluation_repository] = lambda: BoardEvaluationRepository(rows)
+    app.dependency_overrides[get_review_cycle_repository] = lambda: _StubCycleRepository(cycle)
+    app.dependency_overrides[get_scheduled_reminder_repository] = lambda: SCHEDULE_REMINDER_STUB
+    app.dependency_overrides[get_reminder_receipt_repository] = lambda: RECEIPT_STUB
+    return TestClient(app)
+
+
+def notify_reminders(client: TestClient, employee_ids: list[str], admin_email: str) -> object:
+    return client.post(
+        "/api/notifications/self-eval-reminders",
+        json={"employeeIds": employee_ids},
+        headers={"X-Stub-User": admin_email},
+    )
+
+
+def schedule_reminder(client: TestClient, employee_ids: list[str], scheduled_at: str, admin_email: str) -> object:
+    return client.post(
+        "/api/notifications/self-eval-reminders/schedule",
+        json={"employeeIds": employee_ids, "scheduledAt": scheduled_at},
+        headers={"X-Stub-User": admin_email},
+    )
+
+
+def scheduled_list(client: TestClient, admin_email: str) -> object:
+    return client.get(
+        "/api/notifications/self-eval-reminders/scheduled",
+        headers={"X-Stub-User": admin_email},
+    )
+
+
+def cancel_scheduled(client: TestClient, reminder_id: int, admin_email: str) -> object:
+    return client.delete(
+        f"/api/notifications/self-eval-reminders/scheduled/{reminder_id}",
+        headers={"X-Stub-User": admin_email},
+    )
+
+
+def dispatch_reminders(client: TestClient, token: str | None) -> object:
+    headers = {} if token is None else {"Authorization": f"Bearer {token}"}
+    return client.post("/api/notifications/self-eval-reminders/dispatch", headers=headers)
+
+
+#: The one scheduled-reminder stub the client binds; a test that wants a
+#: clean table makes a fresh client after SCHEDULE_REMINDER_STUB.rows.clear().
+SCHEDULE_REMINDER_STUB = ScheduledReminderRepositoryStub()
+RECEIPT_STUB = ReminderReceiptRepositoryStub()
+
+
+#: A moment comfortably ahead of both cycle facts — schedule tests never
+#: compute their own "future" from the clock.
+FUTURE_MOMENT = "2027-01-10T09:00:00+00:00"
+PAST_MOMENT = "2026-01-10T09:00:00+00:00"
 
 
 IDENTITY = {"X-Stub-User": "asha_menon@emids.com"}

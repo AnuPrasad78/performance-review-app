@@ -11,7 +11,7 @@ roster, so all of them sit behind the admin role gate.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, UploadFile, Response
+from fastapi import APIRouter, Depends, File, Response, UploadFile
 
 from app.core.auth import AuthUser, get_admin_user
 from app.repositories.employee_repository import (
@@ -29,9 +29,9 @@ from app.repositories.review_cycle_repository import (
 from app.schemas.employee import (
     EmployeeList,
     EmployeePatch,
-    RosterEmployeeOut,
     RosterApplyPayload,
     RosterApplyReport,
+    RosterEmployeeOut,
     RosterFacets,
     RosterImportReport,
 )

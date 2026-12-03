@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { HeroHeader, type HeroSectionProgress } from '../components/organisms/HeroHeader'
+import { HeroHeader } from '../components/organisms/HeroHeader'
 
 import { ReviewQuestionPanel } from '../components/organisms/ReviewQuestionPanel'
 import { OverallRatingPanel } from '../components/organisms/OverallRatingPanel'
 import { ForwardCommitmentsPanel } from '../components/organisms/ForwardCommitmentsPanel'
-import { SignOffPanel } from '../components/organisms/SignOffPanel'
+import { ReviewSignoffPanel } from '../components/organisms/ReviewSignoffPanel'
 import { Button } from '../components/atoms/Button'
 import { Skeleton } from '../components/atoms/Skeleton'
 import { Card } from '../components/atoms/Card'
@@ -12,7 +12,6 @@ import { Modal } from '../components/molecules/Modal'
 import { saveSelfEvaluation, submitSelfEvaluation, fetchSelfEvaluation } from '../lib/api'
 import { daysUntilDeadlineUtc, formatInstant } from '../lib/dates'
 import { downloadSelfEvaluationPdf } from '../lib/selfEvaluationPdf'
-import { ReviewPreviewPanel } from '../components/organisms/ReviewPreviewPanel'
 import { useDeadlineClock } from '../hooks/useDeadlineClock'
 import {
   commitmentsPayloadFromDraft,
@@ -24,7 +23,7 @@ import {
   type SelfEvaluationRecord,
 } from '../lib/selfEvaluationStore'
 import { validateSelfEvaluation } from '../lib/selfEvaluationValidation'
-import { QUESTION_LABELS } from '../lib/selfEvaluationContent'
+import { WIZARD_QUESTION_HEADINGS } from '../lib/selfEvaluationContent'
 import { useAutoSave } from '../hooks/useAutoSave'
 import { useDelaySkeleton } from '../hooks/useDelaySkeleton'
 import { useSessionProfile } from '../state/SessionProfileContext'
@@ -45,33 +44,13 @@ const AUTO_SAVE_DELAY_MS = 1200
 interface WizardStep {
   key: 'questions' | 'overall' | 'commitments' | 'signoff'
   title: string
-  description: string
 }
 
 const STEPS: readonly WizardStep[] = [
-  {
-    key: 'questions',
-    title: 'Self Evaluation',
-    description:
-      'Four questions, one per topic. Use Next to move between them. Describe your own work — objectives and numbers over words.',
-  },
-  {
-    key: 'overall',
-    title: 'Overall Rating & Feedback',
-    description:
-      'The manager’s rating is based on the responses above and the role’s responsibilities. Justify the rating with concrete examples from across the whole year.',
-  },
-  {
-    key: 'commitments',
-    title: 'Forward Commitments for 2027',
-    description: 'These commitments are the direct inputs to the 2027 goal-setting exercise.',
-  },
-  {
-    key: 'signoff',
-    title: 'Sign-Off',
-    description:
-      'Sign-off confirms the review discussion took place and the rating and comments were shared with you.',
-  },
+  { key: 'questions', title: 'Self-Evaluation' },
+  { key: 'overall', title: 'Rating' },
+  { key: 'commitments', title: 'Forward Commitments' },
+  { key: 'signoff', title: 'Review & submit' },
 ]
 
 export function EmployeeDashboardPage() {
@@ -91,7 +70,10 @@ export function EmployeeDashboardPage() {
   const [submitOutcome, setSubmitOutcome] = useState<'success' | 'failed' | null>(null)
   const [sectionIndex, setSectionIndex] = useState(0)
   const [questionIndex, setQuestionIndex] = useState(0)
-  const [previewing, setPreviewing] = useState(false)
+  const [acknowledged, setAcknowledged] = useState(false)
+  /** After submission the page shows only the editable goals; Submit swaps
+      them for the read-only preview they sign to. */
+  const [goalsPreviewOpen, setGoalsPreviewOpen] = useState(false)
   const lastResumeRef = useRef('')
 
   // The hook reads the payload through this ref, so its closures stay stable
@@ -114,14 +96,11 @@ export function EmployeeDashboardPage() {
     },
     perform: saveSelfEvaluation,
     onSaved: (result) => {
-      const wasOpen = recordRef.current?.submittedAt === null
       const stamp = result.data.lastSavedAt === null ? null : formatInstant(result.data.lastSavedAt)
       setRecord((current) =>
         current === null ? current : mergeRecordFromApi(current, result.data),
       )
-      setNotice(
-        wasOpen ? `Draft saved at ${stamp ?? '—'}` : `Commitments saved at ${stamp ?? '—'}`,
-      )
+      setNotice(`Draft save on ${stamp ?? '—'}`)
     },
     onError: (detail) => setNotice(`Save failed — ${detail}`),
   })
@@ -148,7 +127,7 @@ export function EmployeeDashboardPage() {
         // Returning is when the last-draft stamp matters: a fresh login
         // carries no client-side save history, so the server's is displayed.
         if (initial.submittedAt === null && initial.lastSavedAt !== null) {
-          setNotice(`Draft saved at ${formatInstant(initial.lastSavedAt)}`)
+          setNotice(`Draft save on ${formatInstant(initial.lastSavedAt)}`)
         }
       } else if (result.code === 'not_eligible') {
         // The cycle's joining-date cutoff: the welcome the recent joiner
@@ -186,10 +165,10 @@ export function EmployeeDashboardPage() {
   if (notEligible !== null) {
     return (
       <div className="hero-page">
+        <HeroHeader greeting={greeting} />
         <div className="hero-card brand-frame">
-          <HeroHeader greeting={greeting} sectionProgress={[]} />
           <div className="hero-card__body">
-            <Card caption="Welcome to emids" captionAccent>
+            <Card caption="Welcome to emids" captionAccent className="card--welcome">
               <p>{notEligible}</p>
             </Card>
           </div>
@@ -201,8 +180,8 @@ export function EmployeeDashboardPage() {
   if (loadError !== null) {
     return (
       <div className="hero-page">
+        <HeroHeader greeting={greeting} />
         <div className="hero-card brand-frame">
-          <HeroHeader greeting={greeting} sectionProgress={[]} />
           <div className="hero-card__body">
             <p className="muted">{loadError}</p>
           </div>
@@ -216,29 +195,29 @@ export function EmployeeDashboardPage() {
     // step's description and counter, the question card, and the actions row.
     return (
       <div className="hero-page">
+        <HeroHeader greeting={greeting} />
         <div className="hero-card brand-frame">
-          <HeroHeader greeting={greeting} sectionProgress={[]} />
           <div className="hero-card__body" role="status">
             <span className="sr-only">Loading your review.</span>
             {skeletonVisible ? (
               <div className="page-stack dashboard-skeleton">
                 <div className="skeleton-row">
                   {Array.from({ length: 4 }).map((_, index) => (
-                    <Skeleton key={index} height="44px" width="150px" />
+                    <Skeleton key={index} height="35.2px" width="120px" />
                   ))}
                 </div>
-                <Skeleton height="18px" width="60%" />
-                <Skeleton height="14px" width="38%" />
+                <Skeleton height="14.4px" width="60%" />
+                <Skeleton height="11.2px" width="38%" />
                 <div className="card card--padded">
-                  <Skeleton height="14px" width="32%" />
+                  <Skeleton height="11.2px" width="32%" />
                   <div className="dashboard-skeleton__question">
-                    <Skeleton height="40px" width="38%" />
-                    <Skeleton height="176px" />
+                    <Skeleton height="32px" width="38%" />
+                    <Skeleton height="140.8px" />
                   </div>
                 </div>
-                <div className="form-actions" style={{ paddingTop: '6px' }}>
-                  <Skeleton height="40px" width="130px" />
-                  <Skeleton height="40px" width="110px" />
+                <div className="form-actions" style={{ paddingTop: '4.8px' }}>
+                  <Skeleton height="32px" width="104px" />
+                  <Skeleton height="32px" width="88px" />
                 </div>
               </div>
             ) : null}
@@ -255,11 +234,11 @@ export function EmployeeDashboardPage() {
   if (record.deadlinePassed && record.submittedAt === null) {
     return (
       <div className="hero-page">
+        <HeroHeader greeting={greeting} />
         <div className="hero-card brand-frame">
-          <HeroHeader greeting={greeting} sectionProgress={[]} />
           <div className="hero-card__body">
             <Card caption="Submission closed" captionAccent>
-              <p className="deadline-closed">ops time passed</p>
+              <p className="deadline-closed">Oops! Time passed</p>
             </Card>
           </div>
         </div>
@@ -289,7 +268,6 @@ export function EmployeeDashboardPage() {
   const isQuestionsSection = sectionIndex === 0
   const isLastSection = step.key === 'signoff'
   const stepQuestion = draft.questions[questionIndex]
-  const questionLabel = `Question ${questionIndex + 1} of ${draft.questions.length}`
 
   const goToPrevious = (): void => {
     if (!isQuestionsSection) {
@@ -337,26 +315,25 @@ export function EmployeeDashboardPage() {
     }
   }
 
-  /** Preview opens from the sign-off step only; an open review must first be
-      mandatory-complete, exactly like submitting. */
-  const openPreview = (): void => {
+  /** Submitting starts from the sign-off step: the form must be
+      mandatory-complete and the acknowledgment ticked before the confirm
+      dialog opens. */
+  const requestSubmit = (): void => {
     if (answersEditable) {
       const outcome = validateSelfEvaluation(draft)
       if (!outcome.isValid) {
         setValidation(outcome)
         jumpToFirstInvalid(outcome)
-        setNotice('Complete the flagged fields before submitting.')
+        setNotice(INCOMPLETE_NOTICE)
+        return
+      }
+      if (!acknowledged) {
+        setNotice(ACKNOWLEDGMENT_NOTICE)
         return
       }
     }
     setValidation(null)
-    setPreviewing(true)
-  }
-
-  const goToEdit = (): void => {
-    setPreviewing(false)
-    setSectionIndex(0)
-    setQuestionIndex(0)
+    setConfirmingSubmit(true)
   }
 
   /** Save immediately, then submit — an un-flushed draft would submit
@@ -398,25 +375,23 @@ export function EmployeeDashboardPage() {
       .finally(() => setSubmitting(false))
   }
 
-  /** A section counts as done only when every field in it is filled, and the
-      counter tops out at 3 — the employee's three fillable sections. Two
-      events complete the climb even earlier than the field checks: the submit
-      from the sign-off step, and a draft auto save that lands while the user
-      stands on the sign-off step. The manager phase lives in the Sign-off
-      row, never inside this count. */
+  /** The counter tops out at 4 — the questions, the overall rating, the
+      commitments section, and the submitted truth as the fourth rung. The
+      Forward Commitments chip only ticks once the employee typed something
+      in a commitment cell — an untouched sheet shows just 3 — and the
+      server's submitted truth counts as done by definition. The Sign-off
+      row itself stays its own line. */
   const questionsDone = draft.questions.every((q) => q.employeeResponse.trim() !== '')
   const overallDone = draft.overallRating !== null && draft.overallSummary.trim() !== ''
-  const commitmentDone =
-    draft.commitments[0]?.commitment.trim() !== '' && draft.commitments[0]?.support.trim() !== ''
-  const signed = record.employeeSignedAt !== null
-  const landedOnSignOffSave = sectionIndex === STEPS.length - 1 && record.lastSavedAt !== null
-  const sectionsDone =
-    record.submittedAt !== null || landedOnSignOffSave
-      ? 3
-      : (questionsDone ? 1 : 0) + (overallDone ? 1 : 0) + (commitmentDone ? 1 : 0)
-  const sectionProgress: readonly HeroSectionProgress[] = [
-    { label: 'Sections', value: `${Math.min(sectionsDone, 3)}/3` },
-    { label: 'Sign-off', value: signed ? 'Completed' : 'Pending' },
+  const commitmentStarted = draft.commitments.some(
+    (row) => row.commitment.trim() !== '' || row.support.trim() !== '',
+  )
+  /** The nav's tick means the section is actually filled out, not merely visited. */
+  const stepDone: readonly boolean[] = [
+    questionsDone,
+    overallDone,
+    commitmentStarted || record.submittedAt !== null,
+    record.submittedAt !== null,
   ]
 
   // Banner only while the form is both open and unsubmitted — a submitted
@@ -425,51 +400,25 @@ export function EmployeeDashboardPage() {
     record.submittedAt === null ? { daysRemaining: daysUntilDeadlineUtc(record.submissionDeadline, now) } : null
   return (
     <div className="hero-page">
+      <HeroHeader
+        greeting={greeting}
+        deadline={deadline}
+        submitted={record.submittedAt !== null}
+        submittedAt={record.submittedAt}
+      />
       <div className="hero-card brand-frame">
-        <HeroHeader
-          greeting={greeting}
-          sectionProgress={sectionProgress}
-          deadline={deadline}
-          submitted={record.submittedAt !== null}
-        />
         <div className="hero-card__body">
           <div className="page-stack">
-            {previewing ? (
+            {answersEditable ? (
               <>
-                <ReviewPreviewPanel draft={draft} signedAt={record.employeeSignedAt} />
-                <div className="form-actions wizard-actions">
-                  {answersEditable ? (
-                    <Button variant="ghost" onClick={goToEdit}>
-                      Edit
-                    </Button>
-                  ) : null}
-                  {answersEditable ? (
-                    <Button busy={busy} onClick={() => setConfirmingSubmit(true)}>
-                      Submit
-                    </Button>
-                  ) : null}
-                  <Button
-                    variant="ghost"
-                    busy={busy}
-                    disabled={record.submittedAt === null}
-                    onClick={() =>
-                      downloadSelfEvaluationPdf(
-                        draft,
-                        record.employeeSignedAt ?? record.submittedAt,
-                        'Self Evaluation',
-                      )
-                    }
-                  >
-                    Download
-                  </Button>
-                </div>
-                <SaveNotice notice={notice} />
-              </>
-            ) : (
-              <>
+                <p className="mandatory-note">Fields marked with <span className="req">*</span> are mandatory.</p>
                 <nav className="steps-nav" aria-label="Review sections">
               {STEPS.map((stepEntry, index) => {
-                const classes = ['steps-nav__step', index === sectionIndex ? 'is-active' : '']
+                const classes = [
+                  'steps-nav__step',
+                  index === sectionIndex ? 'is-active' : '',
+                  stepDone[index] ? 'is-done' : '',
+                ]
                   .filter(Boolean)
                   .join(' ')
                 return (
@@ -480,23 +429,21 @@ export function EmployeeDashboardPage() {
                     aria-current={index === sectionIndex ? 'step' : undefined}
                     onClick={() => goToSection(index)}
                   >
-                    <span className="steps-nav__num mono" aria-hidden="true">
-                      {index + 1}
+                    <span className="steps-nav__num" aria-hidden="true">
+                      {stepDone[index] ? '✓' : index + 1}
                     </span>
                     <span className="steps-nav__label">{stepEntry.title}</span>
                   </button>
                 )
               })}
             </nav>
-            <p className="steps-question-count muted">{step.description}</p>
-            {isQuestionsSection ? (
-              <p className="steps-question-count muted mono">{questionLabel}</p>
-            ) : null}
             {isQuestionsSection && stepQuestion !== undefined ? (
               <ReviewQuestionPanel
                 key={stepQuestion.id}
                 question={stepQuestion}
-                label={QUESTION_LABELS[stepQuestion.id]}
+                heading={
+                  WIZARD_QUESTION_HEADINGS[stepQuestion.id] ?? stepQuestion.title
+                }
                 readOnly={!answersEditable}
                 error={errorFor(stepQuestion.id)}
                 onResponseChange={(questionId, value) =>
@@ -528,59 +475,180 @@ export function EmployeeDashboardPage() {
               />
             ) : null}
             {step.key === 'signoff' ? (
-              <SignOffPanel
-                employee={draft.employee}
+              <ReviewSignoffPanel
+                draft={draft}
                 signedAt={record.employeeSignedAt}
+                readOnly={!answersEditable}
+                acknowledged={acknowledged}
+                onAcknowledgeChange={setAcknowledged}
               />
-            ) : null}
-            {!answersEditable ? (
-              record.commitmentsEditable ? (
-                <Card caption="Submitted — commitments stay open" captionAccent>
-                  <p className="muted">
-                    Your self-evaluation is read-only now. The forward commitments stay
-                    editable until the manager review window closes.
-                  </p>
-                </Card>
-              ) : (
-                <Card caption="Submitted" captionAccent>
-                  <p className="muted">Your self-evaluation was submitted. The form is read-only now.</p>
-                </Card>
-              )
             ) : null}
             <div className="form-actions wizard-actions form-actions--split">
               <div>
+                {showPrevious ? (
+                  <Button variant="ghost" className="btn--back" onClick={goToPrevious}>
+                    ← Back
+                  </Button>
+                ) : null}
+              </div>
+              <div>
+                {/* The save word belongs on every step: auto saves report
+                    their time, and the login screen shows the last stamp. */}
+                <SaveNotice notice={notice === INCOMPLETE_NOTICE ? null : notice} />
                 {answersEditable ? (
-                  <Button variant="ghost" busy={busy} onClick={() => void autoSave.flush()}>
-                    Save draft
+                  <Button variant="link" busy={busy} onClick={() => void autoSave.flush()}>
+                    Save Draft
                   </Button>
                 ) : null}
                 {!answersEditable && record.commitmentsEditable && step.key === 'commitments' ? (
-                  <Button variant="ghost" busy={busy} onClick={() => void autoSave.flush()}>
-                    Save commitments
-                  </Button>
-                ) : null}
-                {/* The save word belongs on every step: auto saves report
-                    their time, and the login screen shows the last stamp. */}
-                <SaveNotice notice={notice} />
-              </div>
-              <div>
-                {showPrevious ? (
-                  <Button variant="ghost" onClick={goToPrevious}>
-                    Previous
+                  <Button variant="link" busy={busy} onClick={() => void autoSave.flush()}>
+                    Save Draft
                   </Button>
                 ) : null}
                 {showNext ? (
-                  <Button onClick={goToNext}>
-                    Next
+                  <Button className="btn--sentence" onClick={goToNext}>
+                    Next →
                   </Button>
                 ) : null}
-                {isLastSection ? (
-                  <Button variant="ghost" onClick={openPreview}>
-                    Preview
+                {isLastSection && answersEditable ? (
+                  <Button className="btn--sentence" busy={busy} onClick={requestSubmit}>
+                    Submit my review
+                  </Button>
+                ) : null}
+                {isLastSection && !answersEditable ? (
+                  <Button className="btn--sentence" onClick={() =>
+                    downloadSelfEvaluationPdf(
+                      draft,
+                      record.employeeSignedAt ?? record.submittedAt,
+                      'Self Evaluation',
+                    )
+                  }>
+                    Download
                   </Button>
                 ) : null}
               </div>
             </div>
+              </>
+            ) : (
+              <>
+                <nav className="steps-nav" aria-label="Review sections">
+                  {STEPS.map((stepEntry, index) => {
+                    const classes = [
+                      'steps-nav__step',
+                      index === sectionIndex ? 'is-active' : '',
+                      stepDone[index] ? 'is-done' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')
+                    return (
+                      <span
+                        key={stepEntry.key}
+                        className={classes}
+                        aria-current={index === sectionIndex ? 'step' : undefined}
+                      >
+                        <span className="steps-nav__num" aria-hidden="true">
+                          {stepDone[index] ? '✓' : index + 1}
+                        </span>
+                        <span className="steps-nav__label">{stepEntry.title}</span>
+                      </span>
+                    )
+                  })}
+                </nav>
+                {record.commitmentsEditable ? (
+                  goalsPreviewOpen ? (
+                    <>
+                      <ReviewSignoffPanel
+                        draft={draft}
+                        signedAt={record.employeeSignedAt ?? record.submittedAt}
+                        readOnly
+                        acknowledged
+                      />
+                      <div className="form-actions wizard-actions form-actions--split">
+                        <div>
+                          <Button variant="ghost" className="btn--back" onClick={() => setGoalsPreviewOpen(false)}>
+                            ← Edit forward commitments
+                          </Button>
+                        </div>
+                        <div>
+                          <SaveNotice notice={notice} />
+                          <Button className="btn--sentence" onClick={() =>
+                            downloadSelfEvaluationPdf(
+                              draft,
+                              record.employeeSignedAt ?? record.submittedAt,
+                              'Self Evaluation',
+                            )
+                          }>
+                            Download
+                          </Button>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <Card caption="Submitted — commitments stay open" captionAccent className="card--commitments-open">
+                        <p className="committed-open-note">
+                          Your self-evaluation is read-only now. The forward commitments stay
+                          editable until the goal submission deadline.
+                        </p>
+                      </Card>
+                      <ForwardCommitmentsPanel
+                        commitments={draft.commitments}
+                        readOnly={false}
+                        onCommitmentChange={(id, field, value) =>
+                          updateDraft((current) => updateCommitment(current, id, field, value))
+                        }
+                        onAdd={() => updateDraft(addCommitment)}
+                        onRemove={(id) => updateDraft((current) => removeCommitment(current, id))}
+                      />
+                      <div className="form-actions wizard-actions form-actions--split">
+                        <div />
+                        <div>
+                          <SaveNotice notice={notice} />
+                          <Button variant="link" busy={busy} onClick={() => void autoSave.flush()}>
+                            Save Draft
+                          </Button>
+                          <Button
+                            className="btn--sentence"
+                            busy={busy}
+                            onClick={() => {
+                              void autoSave.flush()
+                              setGoalsPreviewOpen(true)
+                            }}
+                          >
+                            Update Commitments
+                          </Button>
+                        </div>
+                      </div>
+                    </>
+                  )
+                ) : (
+                  <>
+                    <Card caption="Submitted" captionAccent>
+                      <p className="muted">Your self-evaluation was submitted. The form is read-only now.</p>
+                    </Card>
+                    <ReviewSignoffPanel
+                      draft={draft}
+                      signedAt={record.employeeSignedAt ?? record.submittedAt}
+                      readOnly
+                      acknowledged
+                    />
+                    <div className="form-actions wizard-actions form-actions--split">
+                      <div />
+                      <div>
+                        <SaveNotice notice={notice} />
+                        <Button className="btn--sentence" onClick={() =>
+                          downloadSelfEvaluationPdf(
+                            draft,
+                            record.employeeSignedAt ?? record.submittedAt,
+                            'Self Evaluation',
+                          )
+                        }>
+                          Download
+                        </Button>
+                      </div>
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>
@@ -597,7 +665,7 @@ export function EmployeeDashboardPage() {
             goes to your manager for the review discussion and sign-off.
           </p>
         </div>
-        <div className="modal__actions">
+        <div className="modal__actions modal__actions--split">
           <Button variant="ghost" onClick={() => setConfirmingSubmit(false)}>
             Cancel
           </Button>
@@ -617,10 +685,10 @@ export function EmployeeDashboardPage() {
         onClose={() => setSubmitOutcome(null)}
       >
         <div className="modal__body">
-          <p>Your self-evaluation was submitted successfully.</p>
-          <p className="muted">Your self-evaluation form is now downloadable.</p>
+          <p>Your self-evaluation has been successfully submitted!</p>
+          <p className="muted">You can now download your submitted self-evaluation form.</p>
           <p className="muted">
-            It is with your manager for the review discussion and sign-off.
+            It has been forwarded to your manager for review, discussion, and sign-off.
           </p>
         </div>
         <div className="modal__actions">
@@ -646,10 +714,13 @@ export function EmployeeDashboardPage() {
   )
 }
 
+const INCOMPLETE_NOTICE = 'Complete the flagged fields before submitting.'
+const ACKNOWLEDGMENT_NOTICE = 'Tick the acknowledgment at the bottom of the page before submitting.'
+
 function SaveNotice({ notice }: { notice: string | null }): ReactNode {
   if (notice === null) return null
   return (
-    <p className="muted" role="status">
+    <p className="muted save-stamp" role="status">
       {notice}
     </p>
   )

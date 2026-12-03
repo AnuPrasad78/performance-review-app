@@ -40,7 +40,7 @@ export function CycleSettingsPage() {
       setSettings(result.settings)
       notify(
         'success',
-        `Review cycle saved — submission deadline ${draftToDeadlineLabel(result.settings.submissionDeadline)} UTC, manager review ${formatIsoDate(result.settings.managerReviewStart)} to ${formatIsoDate(result.settings.managerReviewEnd)}, HR release by ${formatIsoDate(result.settings.hrApprovalReleaseBy)}.`,
+        `Review cycle saved — submission deadline ${draftToDeadlineLabel(result.settings.submissionDeadline)} UTC, goal submission deadline ${formatIsoDate(result.settings.goalSubmissionDeadline)}, manager review ${formatIsoDate(result.settings.managerReviewStart)} to ${formatIsoDate(result.settings.managerReviewEnd)}, HR release by ${formatIsoDate(result.settings.hrApprovalReleaseBy)}.`,
       )
       return { ok: true }
     }
@@ -51,7 +51,7 @@ export function CycleSettingsPage() {
     <AdminTemplate
       eyebrow="Admin · Cycle"
       title="Review cycle settings"
-      lead="Configure the employee submission deadline, manager review period, and HR result release date. All deadlines are based on UTC to ensure consistent timing across time zones."
+      lead="Configure the employee submission deadline, goal submission deadline, manager review period, and HR result release date. All deadlines are based on UTC to ensure consistent timing across time zones."
     >
       {settled ? (
         <CycleSettingsForm initial={settings} onSave={save} />
@@ -60,17 +60,17 @@ export function CycleSettingsPage() {
           <span className="sr-only">Loading the review cycle.</span>
           {skeletonVisible ? (
             <div className="card card--padded">
-              <div className="skeleton-row" style={{ gap: '18px' }}>
-                <Skeleton height="40px" width="220px" />
-                <Skeleton height="40px" width="220px" />
+              <div className="skeleton-row" style={{ gap: '14.4px' }}>
+                <Skeleton height="32px" width="176px" />
+                <Skeleton height="32px" width="176px" />
               </div>
-              <div className="skeleton-row" style={{ gap: '18px' }}>
-                <Skeleton height="40px" width="220px" />
-                <Skeleton height="40px" width="220px" />
+              <div className="skeleton-row" style={{ gap: '14.4px' }}>
+                <Skeleton height="32px" width="176px" />
+                <Skeleton height="32px" width="176px" />
               </div>
-              <div className="skeleton-row" style={{ gap: '18px' }}>
-                <Skeleton height="40px" width="220px" />
-                <Skeleton height="40px" width="120px" />
+              <div className="skeleton-row" style={{ gap: '14.4px' }}>
+                <Skeleton height="32px" width="176px" />
+                <Skeleton height="32px" width="96px" />
               </div>
             </div>
           ) : null}

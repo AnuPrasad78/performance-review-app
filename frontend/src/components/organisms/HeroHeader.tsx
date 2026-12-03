@@ -1,9 +1,4 @@
 
-export interface HeroSectionProgress {
-  label: string
-  value: string
-}
-
 /** The submission-window banner, while the form is still open. */
 export interface HeroDeadline {
   daysRemaining: number
@@ -12,50 +7,50 @@ export interface HeroDeadline {
 export interface HeroHeaderProps {
   /** Time-of-day welcome line shown above the title. */
   greeting?: string | null
-  /** Per-section progress, shown row by row in the hero. */
-  sectionProgress: readonly HeroSectionProgress[]
   /** Submission countdown for the open form; absent once submitted or closed. */
   deadline?: HeroDeadline | null
   /** The self-evaluation is submitted: the announcement card confirms it in
-      the countdown's place, so the two-card row keeps its shape. */
+      the countdown's place, so the cards row keeps its shape. */
   submitted?: boolean
+  /** The submission date the submitted-state card dates itself with. */
+  submittedAt?: string | null
 }
 
-export function HeroHeader({ greeting, sectionProgress, deadline, submitted = false }: HeroHeaderProps) {
+import clockBadgeUrl from '../../assets/clock-badge.svg'
+import checkBadgeUrl from '../../assets/check-badge.svg'
+import { formatIsoDate } from '../../lib/dates'
+
+export function HeroHeader({ greeting, deadline, submitted = false, submittedAt = null }: HeroHeaderProps) {
   return (
     <header className="hero">
       <div className="hero__lead">
         {greeting ? <p className="hero__greeting">{greeting}</p> : null}
-        <h1 className="hero__title">Annual Performance Review 2026</h1>
-        <p className="hero__subtitle">Employee Self-Evaluation &amp; Manager Assessment</p>
-        <p className="hero__meta">Performance Review Period: 1-Jan-2026 to 31-Dec-2026</p>
+        <h1 className="hero__title">Annual Performance Review <span className="hero__title-year">2026</span></h1>
+        <p className="hero__meta">Review Period: <span className="hero__meta-period">1-Jan-2026 to 31-Dec-2026</span></p>
       </div>
-      {deadline || submitted || sectionProgress.length > 0 ? (
+      {deadline || submitted ? (
         <div className="hero__cards">
           {deadline ? (
-            <p className="hero__card hero__deadline" role="status">
-              <span className="hero__deadline-tagline">Your Growth. Our Success! 🚀</span>
-              <span className="hero__deadline-count">
-                {deadline.daysRemaining} {deadline.daysRemaining === 1 ? 'Day' : 'Days'} Left
+            <p className="hero__card hero__deadline hero__deadline--open" role="status">
+              <img className="hero__deadline-icon" src={clockBadgeUrl} alt="" />
+              <span className="hero__deadline-lines">
+                <span className="hero__deadline-count">
+                  {deadline.daysRemaining} {deadline.daysRemaining === 1 ? 'day' : 'days'} left
+                </span>
+                <span className="hero__deadline-action">to complete your self-evaluation</span>
               </span>
-              <span className="hero__deadline-action">Complete your self-evaluation.</span>
             </p>
-          ) : submitted ? (
-            <p className="hero__card hero__deadline" role="status">
-              <span className="hero__deadline-tagline">Your Self-Evaluation form</span>
-              <span className="hero__deadline-count">is Successfully Submitted</span>
+          ) : (
+            <p className="hero__card hero__deadline hero__deadline--submitted" role="status">
+              <img className="hero__deadline-icon" src={checkBadgeUrl} alt="" />
+              <span className="hero__deadline-lines">
+                <span className="hero__deadline-count">Self-evaluation Submitted</span>
+                {submittedAt ? (
+                  <span className="hero__deadline--submitted-on">on {formatIsoDate(submittedAt)}</span>
+                ) : null}
+              </span>
             </p>
-          ) : null}
-          {sectionProgress.length > 0 ? (
-            <dl className="hero__card hero__status-list" aria-label="Progress by section">
-              {sectionProgress.map((item) => (
-                <div key={item.label} className="hero__status-row">
-                  <dt className="hero__status-label">{item.label.toUpperCase()}</dt>
-                  <dd className="hero__status-value">{item.value.toUpperCase()}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : null}
+          )}
         </div>
       ) : null}
     </header>

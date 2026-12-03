@@ -65,9 +65,9 @@ class SelfEvaluationOut(ApiModel):
     overall_summary: str
     forward_commitments: list[ForwardCommitmentOut]
     #: The server owns the commit window: commitments are employee-editable
-    #: while the review is open, and — after submission — until the manager
-    #: review window closes. The client renders lock/unlock from this flag
-    #: instead of copying the calendar math.
+    #: while the review is open, and — after submission — until the cycle's
+    #: goal_submission_deadline. The client renders lock/unlock from this
+    #: flag instead of copying the calendar math.
     commitments_editable: bool
     #: The stored row's updated_at — the "last draft saved" stamp the client
     #: shows as "Draft saved at / Auto saved at". None until a row exists;
@@ -81,6 +81,11 @@ class ReviewStatusEntry(ApiModel):
     #: The submission stamp comes from the evaluations table's
     #: employee_signed_at, set at the submit endpoint — not updated_at.
     submitted_at: datetime.date | None
+    #: Computed fill percentage of the self-evaluation's required slots,
+    #: present only while the employee still owns the form (the active
+    #: status pair, or no row yet); a submitted row carries None — its
+    #: status pill says all there is to say.
+    progress_percent: int | None = None
 
 
 class ReviewStatusList(ApiModel):

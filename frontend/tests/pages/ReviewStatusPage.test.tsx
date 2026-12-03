@@ -545,6 +545,54 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     })
   })
 
+  it("the toolbar's Evaluation status dropdown shares the column funnel's word", async () => {
+    render(page())
+    const user = userEvent.setup()
+    await screen.findByRole('table')
+
+    await openPageFilters(user)
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Filter by Evaluation status' }),
+      'self_evaluation_in_progress',
+    )
+
+    // The composed table call carries the chosen lifecycle word.
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({
+        page: 1,
+        status: 'self_evaluation_in_progress',
+      })
+    })
+    // The word surfaces as an applied chip at the table top.
+    expect(
+      within(screen.getByRole('list', { name: 'Applied filters' })).getByText('Evaluation status'),
+    ).toBeInTheDocument()
+
+    // The column funnel reads the same state the dropdown wrote: Escape folds
+    // the toolbar, and the funnel's dialog opens with the choice marked.
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Filter by Evaluation status' }))
+    expect(
+      within(screen.getByRole('dialog', { name: 'Filter by Evaluation status' })).getByRole('button', {
+        name: 'Self-evaluation in progress',
+      }),
+    ).toHaveClass('table-filter-popover__option--chosen')
+  })
+
+  it('narrows the whole page by reporting manager', async () => {
+    render(page())
+    const user = userEvent.setup()
+    await screen.findByRole('table')
+
+    await openPageFilters(user)
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by Reporting manager' }), 'Priya Raghavan')
+
+    // Two reads carry the word: the tiles/pie read and the table read.
+    await waitFor(() => {
+      expect(boardCallsWith({ reportingManager: 'Priya Raghavan', status: 'all' })).toHaveLength(2)
+    })
+  })
+
   it('narrows the whole page by business unit', async () => {
     render(page())
     const user = userEvent.setup()
@@ -578,7 +626,7 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     })
   })
 
-  it('Clear all empties the page filters but keeps the status funnel', async () => {
+  it('Clear all empties the page filters and the status funnel', async () => {
     render(page())
     const user = userEvent.setup()
     await screen.findByRole('table')
@@ -600,8 +648,37 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
 
     await user.click(screen.getByRole('button', { name: 'Clear all' }))
     await waitFor(() => {
-      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'manager_evaluation_in_progress' })
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'all' })
     })
+  })
+
+  it('applied filters appear as chips above the table; the X drops exactly one', async () => {
+    render(page())
+    const user = userEvent.setup()
+    await screen.findByRole('table')
+
+    await chooseTableBusinessUnit(user)
+    const bar = screen.getByRole('list', { name: 'Applied filters' })
+    expect(within(bar).getByText('Business unit')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Remove Business unit filter' }))
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'all' })
+    })
+    expect(screen.queryByRole('list', { name: 'Applied filters' })).not.toBeInTheDocument()
+  })
+
+  it('the table-top Clear all resets the filters like the popover button', async () => {
+    render(page())
+    const user = userEvent.setup()
+    await screen.findByRole('table')
+
+    await chooseTableBusinessUnit(user)
+    await user.click(screen.getByRole('button', { name: 'Clear all filters' }))
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 1, status: 'all' })
+    })
+    expect(screen.queryByRole('list', { name: 'Applied filters' })).not.toBeInTheDocument()
   })
 
   it('the bulk download button tells hover what it does', async () => {

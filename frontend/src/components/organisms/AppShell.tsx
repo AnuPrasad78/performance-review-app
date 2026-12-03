@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '../atoms/Icon'
 import { SessionMenu } from './SessionMenu'
 import { useAuth } from '../../state/AuthContext'
@@ -10,6 +10,15 @@ export interface NavSection {
   to: string
   label: string
   icon: IconName
+  /** The one-child-surface subsections a section groups (Notify's Nudge and
+      Logs); present, the section renders as a small in-drawer dropdown that
+      opens onto its first child. */
+  children?: readonly NavSubItem[]
+}
+
+export interface NavSubItem {
+  to: string
+  label: string
 }
 
 export interface AppShellProps {
@@ -25,7 +34,7 @@ export function AppShell({ headerTitle, navSections, children }: AppShellProps) 
   const { session } = useAuth()
 
   return (
-    <>
+    <div className="admin-scale">
       <header className="header">
         {hasDrawer ? (
           <button
@@ -73,22 +82,31 @@ export function AppShell({ headerTitle, navSections, children }: AppShellProps) 
               </button>
             </div>
             <nav className="drawer__nav">
-              {navSections.map((section) => (
-                <NavLink
-                  key={section.to}
-                  to={section.to}
-                  className={({ isActive }) => `nav-item${isActive ? ' is-active' : ''}`}
-                  onClick={() => setNavOpen(false)}
-                >
-                  <Icon name={section.icon} />
-                  <span className="nav-item__label">{section.label}</span>
-                </NavLink>
-              ))}
+              {navSections.map((section) =>
+                section.children === undefined || section.children.length === 0 ? (
+                  <NavLink
+                    key={section.to}
+                    to={section.to}
+                    className={({ isActive }) => `nav-item${isActive ? ' is-active' : ''}`}
+                    onClick={() => setNavOpen(false)}
+                  >
+                    <Icon name={section.icon} />
+                    <span className="nav-item__label">{section.label}</span>
+                  </NavLink>
+                ) : (
+                  <NavGroup
+                    key={section.to}
+                    section={section}
+                    items={section.children}
+                    closeDrawer={() => setNavOpen(false)}
+                  />
+                ),
+              )}
             </nav>
           </div>
         </>
       ) : null}
-    </>
+    </div>
   )
 }
 
@@ -97,6 +115,63 @@ function SessionMenuSlot() {
   return (
     <div className="header__session-slot">
       <SessionMenu />
+    </div>
+  )
+}
+
+/** A nav section that groups subsections: the section itself opens onto its
+    first child and spreads its small dropdown beneath it — open whenever a
+    child is the page on screen, and pinned open from the moment it is
+    clicked, so the two options stay visible for choosing. Only the children
+    close the drawer; the group stays open while its surface is in use. */
+function NavGroup({
+  section,
+  items,
+  closeDrawer,
+}: {
+  section: NavSection
+  items: readonly NavSubItem[]
+  closeDrawer: () => void
+}) {
+  const { pathname } = useLocation()
+  const [visited, setVisited] = useState(false)
+  const activeChild = items.some((child) => pathname.startsWith(child.to))
+  const expanded = visited || activeChild
+  const firstChild = items[0]
+  return (
+    <div className="drawer__group">
+      {firstChild !== undefined ? (
+        <NavLink
+          to={firstChild.to}
+          className={({ isActive }) =>
+            `nav-item nav-item--group${isActive ? ' is-active' : ''}`
+          }
+          onClick={() => setVisited(true)}
+        >
+          <Icon name={section.icon} />
+          <span className="nav-item__label">{section.label}</span>
+          <span className="nav-item__caret" aria-hidden="true">
+            <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={12} />
+          </span>
+        </NavLink>
+      ) : null}
+      {expanded ? (
+        <div className="drawer__submenu">
+          {items.map((child) => (
+            <NavLink
+              key={child.to}
+              to={child.to}
+              end
+              className={({ isActive }) =>
+                `nav-item nav-item--sub${isActive ? ' is-active' : ''}`
+              }
+              onClick={closeDrawer}
+            >
+              <span className="nav-item__label">{child.label}</span>
+            </NavLink>
+          ))}
+        </div>
+      ) : null}
     </div>
   )
 }

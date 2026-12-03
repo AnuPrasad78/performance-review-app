@@ -20,6 +20,16 @@ import type {
   ReviewDocumentsResult,
   ReviewStatus,
   ReviewStatusWire,
+  ReminderSkip,
+  ReminderSkipReason,
+  NotifyRemindersResult,
+  NotifySummary,
+  CancelScheduledResult,
+  ScheduleRemindersResult,
+  ScheduledReminder,
+  ScheduledReminderListResult,
+  NotifiedEntry,
+  NotifiedListResult,
   SelfEvaluationApiResult,
   SelfEvaluationPartial,
   SelfEvaluationWire,
@@ -345,7 +355,9 @@ export function reviewStatusFrom(value: unknown): ReviewStatusWire | null {
   const status = value.status as ReviewStatus
   if (!BOARD_STATUSES.includes(status)) return null
   const submittedAt = typeof value.submittedAt === 'string' ? value.submittedAt : null
-  return { employee, status, submittedAt }
+  const progressPercent =
+    typeof value.progressPercent === 'number' ? value.progressPercent : null
+  return { employee, status, submittedAt, progressPercent }
 }
 
 /** Wire words the backend treats as defaults — omitting them keeps the query
@@ -392,8 +404,7 @@ function boardPageFrom(parsed: Record<string, unknown>): ReviewBoardPage | null 
   }
 }
 
-export async function fetchReviewBoard(query: ReviewBoardQuery): Promise<ReviewBoardResult> {
-  let response: Response
+export async function fetchReviewBoard(query: ReviewBoardQuery): Promise<ReviewBoardResult> {  let response: Response
   try {
     response = await fetch(
       `${API_BASE}/api/evaluations?${tableQueryParams(query)}`,
@@ -412,6 +423,253 @@ export async function fetchReviewBoard(query: ReviewBoardQuery): Promise<ReviewB
     return { ok: false, detail: REVIEW_UNAVAILABLE.detail, code: REVIEW_UNAVAILABLE.code }
   }
   return { ok: true, board }
+}
+
+/** The reminder's skip words — the backend's ReminderSkipReason, verbatim.
+    lib/api parses the send's summary against them, so the vocabulary has
+    one list (schemas/notifications.py names their meanings). */
+const REMINDER_SKIP_REASONS: readonly ReminderSkipReason[] = [
+  'already_submitted',
+  'not_found',
+  'inactive',
+]
+
+/** Admin Notify: nudge the selected employees still holding their
+    self-evaluation. The server decides who actually goes (skip rule) and
+    counts transport failures per recipient; the response is the read-back
+    the page's toasts render. */
+export async function sendSelfEvalReminders(payload: {
+  employeeIds: string[]
+}): Promise<NotifyRemindersResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/notifications/self-eval-reminders`, {
+      method: 'POST',
+      credentials: CREDENTIALS,
+      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      body: JSON.stringify({ employeeIds: payload.employeeIds }),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (
+    typeof parsed.reviewYear !== 'number' ||
+    typeof parsed.deadline !== 'string' ||
+    typeof parsed.sentCount !== 'number' ||
+    typeof parsed.failedCount !== 'number' ||
+    !Array.isArray(parsed.skipped)
+  ) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  const summary: NotifySummary = {
+    reviewYear: parsed.reviewYear,
+    deadline: parsed.deadline,
+    sentCount: parsed.sentCount,
+    failedCount: parsed.failedCount,
+    skipped: parsed.skipped.flatMap((skip: unknown): ReminderSkip[] => {
+      if (!isRecord(skip)) return []
+      if (
+        typeof skip.employeeId !== 'string' ||
+        typeof skip.email !== 'string' ||
+        typeof skip.name !== 'string' ||
+        typeof skip.reason !== 'string' ||
+        !REMINDER_SKIP_REASONS.includes(skip.reason as ReminderSkipReason)
+      ) {
+        return []
+      }
+      return [
+        {
+          employeeId: skip.employeeId,
+          email: skip.email,
+          name: skip.name,
+          reason: skip.reason as ReminderSkipReason,
+        },
+      ]
+    }),
+  }
+  return { ok: true, summary }
+}
+
+/** Parse one scheduled-reminder wire row — defensive like every read. */
+function scheduledReminderFrom(value: unknown): ScheduledReminder | null {
+  if (!isRecord(value)) return null
+  if (
+    typeof value.id !== 'number' ||
+    typeof value.scheduledAt !== 'string' ||
+    typeof value.adminEmail !== 'string' ||
+    typeof value.employeeCount !== 'number' ||
+    typeof value.status !== 'string' ||
+    !['pending', 'sent', 'cancelled', 'failed'].includes(value.status)
+  ) {
+    return null
+  }
+  let sentSummary = null
+  if (isRecord(value.sentSummary)) {
+    const counts = value.sentSummary
+    sentSummary =
+      typeof counts.sent_count === 'number' && typeof counts.failed_count === 'number'
+        ? {
+            review_year: typeof counts.review_year === 'number' ? counts.review_year : 0,
+            deadline: typeof counts.deadline === 'string' ? counts.deadline : '',
+            sent_count: counts.sent_count,
+            failed_count: counts.failed_count,
+            skipped: Array.isArray(counts.skipped)
+              ? counts.skipped.flatMap((skip: unknown): ReminderSkip[] => {
+                  if (!isRecord(skip)) return []
+                  return typeof skip.employeeId === 'string' &&
+                    typeof skip.email === 'string' &&
+                    typeof skip.name === 'string' &&
+                    typeof skip.reason === 'string' &&
+                    REMINDER_SKIP_REASONS.includes(skip.reason as ReminderSkipReason)
+                    ? [
+                        {
+                          employeeId: skip.employeeId,
+                          email: skip.email,
+                          name: skip.name,
+                          reason: skip.reason as ReminderSkipReason,
+                        },
+                      ]
+                    : []
+                })
+              : [],
+          }
+        : null
+  }
+  return {
+    id: value.id,
+    scheduledAt: value.scheduledAt,
+    adminEmail: value.adminEmail,
+    employeeCount: value.employeeCount,
+    status: value.status as ScheduledReminder['status'],
+    sentSummary,
+  }
+}
+
+/** The Notify page's pending strip: what is still coming. */
+export async function fetchScheduledReminders(): Promise<ScheduledReminderListResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/notifications/self-eval-reminders/scheduled`, {
+      credentials: CREDENTIALS,
+      headers: identityHeaders(),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (!Array.isArray(parsed.reminders)) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  return {
+    ok: true,
+    reminders: parsed.reminders.flatMap((row: unknown) => {
+      const reminder = scheduledReminderFrom(row)
+      return reminder !== null ? [reminder] : []
+    }),
+  }
+}
+
+/** Promise the reminders at a future one-shot moment (ISO instant). */
+export async function scheduleSelfEvalReminders(payload: {
+  employeeIds: string[]
+  scheduledAt: string
+}): Promise<ScheduleRemindersResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/notifications/self-eval-reminders/schedule`, {
+      method: 'POST',
+      credentials: CREDENTIALS,
+      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      body: JSON.stringify({ employeeIds: payload.employeeIds, scheduledAt: payload.scheduledAt }),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  const reminder = scheduledReminderFrom(parsed)
+  if (reminder === null) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  return { ok: true, reminder }
+}
+
+/** Take a pending promise back. */
+export async function cancelScheduledReminder(reminderId: number): Promise<CancelScheduledResult> {  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/notifications/self-eval-reminders/scheduled/${reminderId}`, {
+      method: 'DELETE',
+      credentials: CREDENTIALS,
+      headers: identityHeaders(),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  const reminder = scheduledReminderFrom(parsed)
+  if (reminder === null) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  return { ok: true, reminder }
+}
+
+/** The notification ledger: one entry per triggered reminder — scanned mail
+    (kind sent, its moment) and pending promises (kind scheduled, theirs) —
+    joined against the roster so the Logs page reads whom a mail went to and
+    when. */
+export async function fetchNotifiedReminders(): Promise<NotifiedListResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/notifications/reminders/notified`, {
+      credentials: CREDENTIALS,
+      headers: identityHeaders(),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (!Array.isArray(parsed.entries)) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  return {
+    ok: true,
+    entries: parsed.entries.flatMap((entry: unknown): NotifiedEntry[] => {
+      if (!isRecord(entry)) return []
+      const employee = employeeFrom(entry.employee)
+      if (employee === null) return []
+      const state = entry.state
+      if (state !== 'sent' && state !== 'scheduled') return []
+      return [
+        {
+          employee,
+          state,
+          emailedAt: typeof entry.emailedAt === 'string' ? entry.emailedAt : null,
+          sendAt: typeof entry.sendAt === 'string' ? entry.sendAt : null,
+          progressPercent: typeof entry.progressPercent === 'number' ? entry.progressPercent : null,
+        },
+      ]
+    }),
+  }
 }
 
 export async function fetchEmployees(query: RosterQuery & { page: number }): Promise<EmployeeListResult> {
@@ -802,6 +1060,7 @@ export async function submitSelfEvaluation(): Promise<SelfEvaluationApiResult> {
 
 const CYCLE_DATE_KEYS = [
   'submissionDeadline',
+  'goalSubmissionDeadline',
   'managerReviewStart',
   'managerReviewEnd',
   'hrApprovalReleaseBy',
@@ -815,13 +1074,14 @@ function cycleSettingsFrom(value: unknown): CycleSettings | null {
   if (CYCLE_DATE_KEYS.some((key) => dateField(key) === '')) return null
   const submissionDeadline = dateField('submissionDeadline')
   if (!isIsoInstant(submissionDeadline)) return null
-  // The eligibility date is optional: absent or null on the wire reads as ''
-  // (no restriction), any string rides verbatim for the form's date input.
+  // The eligibility date is required on the PUT; a GET payload absent it
+  // only for a legacy null row, which reads '' so the admin fills it in.
   const eligibility =
     typeof value.employeeEligibilityDate === 'string' ? value.employeeEligibilityDate : ''
   return {
     reviewYear: value.reviewYear,
     submissionDeadline,
+    goalSubmissionDeadline: dateField('goalSubmissionDeadline'),
     managerReviewStart: dateField('managerReviewStart'),
     managerReviewEnd: dateField('managerReviewEnd'),
     hrApprovalReleaseBy: dateField('hrApprovalReleaseBy'),

@@ -21,7 +21,7 @@ the admin board:
 - Freeze rules (the workflow): once the evaluation leaves the active pair
   (NOT_STARTED / SELF_EVALUATION_IN_PROGRESS) the employee's answers, rating, and
   overall comments are locked; forward commitments alone stay editable until
-  the manager review window closes — they are the 2027 goal-setting input
+  the cycle's goal_submission_deadline — they are the 2027 goal-setting input
   and are amended after the discussion by design. Overall comments never
   unlock again.
 """
@@ -44,24 +44,23 @@ from app.models.evaluation import (
     Evaluation,
 )
 from app.models.review_cycle import ReviewCycle
-from app.repositories.evaluation_repository import EvaluationRepository
 from app.repositories.employee_repository import EmployeeRepository
+from app.repositories.evaluation_repository import EvaluationRepository
 from app.repositories.review_cycle_repository import ReviewCycleRepository
-from app.schemas.employee import RosterEmployeeOut
 from app.schemas.paging import Paging
-from app.schemas.table_query import TableQuery
 from app.schemas.self_evaluation import (
     BoardStatus,
-    ForwardCommitmentOut,
     FormStatusOut,
+    ForwardCommitmentOut,
     QuestionResponses,
     ReviewStatusEntry,
     ReviewStatusList,
     SelfEvaluationOut,
     SelfEvaluationPatch,
 )
-from app.services.roster_mapping import to_row
+from app.schemas.table_query import TableQuery
 from app.services.mail import send_submission_receipt
+from app.services.roster_mapping import to_row
 
 #: The two words under which the employee still owns the form. Every
 #: employee-side guard (freeze, deadline, submit) reads this one pair — the
@@ -74,10 +73,10 @@ def deadline_passed(cycle: ReviewCycle) -> bool:
     render (the closed screen's flag), save, and submit all read this one
     function — never copy the comparison elsewhere. A naive value surfacing
     from the driver is normalized as UTC so the comparison can never raise."""
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     moment = cycle.submission_deadline
     if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=datetime.timezone.utc)
+        moment = moment.replace(tzinfo=datetime.UTC)
     return now > moment
 
 #: Mirrors the DB's valid_forward_commitments check (array ≤ 3); migration A8
@@ -156,9 +155,11 @@ def _commitments_editable(evaluation: Evaluation | None, cycle: ReviewCycle) -> 
     if evaluation is None or evaluation.status in _SELF_EVAL_ACTIVE:
         # The open review's commitments live inside the submission window:
         # once the deadline passes, the PATCH guard refuses them all, so the
-        # flag must say the same thing.
+        # flag must say the same thing. The goal deadline cannot close them
+        # earlier — the cycle's date-order constraints pin it on or after
+        # the submission deadline's day.
         return not deadline_passed(cycle)
-    return cycle.manager_review_end >= datetime.date.today()
+    return cycle.goal_submission_deadline >= datetime.date.today()
 
 
 def render_document(
@@ -324,7 +325,7 @@ async def save_self_evaluation(
         evaluation, cycle
     ):
         raise AppError(
-            "Forward commitments close after the manager review window.",
+            "Forward commitments closed on the goal submission deadline.",
             code="commitments_locked",
             status_code=409,
         )
@@ -358,7 +359,50 @@ def _submission_missing_parts(evaluation: Evaluation) -> list[str]:
         parts.append("self rating")
     if (evaluation.employee_overall_comments or "") == "":
         parts.append("overall comments")
+    # The commitments sheet asks nothing at submission time: N/A is its
+    # admitted no-report — the rows' placeholder and what the render-level
+    # fallback shows for unset rows — so blank cells and blank rows never
+    # block submission. The frontend's validateSelfEvaluation mirrors this
+    # reading.
     return parts
+
+
+#: The required slots the progress number counts: the four topic responses,
+#: the self rating, and the overall comments — the biggest number above
+#: _submission_missing_parts' members, so "0 missing parts" always reads 100%.
+_SELF_EVAL_SLOT_COUNT = len(RESPONSE_TOPICS) + 2
+
+
+def self_eval_progress(evaluation: Evaluation | None) -> int:
+    """Percent of the self-evaluation's required slots filled — the one
+    number the admin reminder states; computed here because the columns are
+    this module's domain and _submission_missing_parts reads the same truth.
+    No row at all = 0: the form starts blank, it never lies. Whitespace-only
+    answers do not count (the submit's emptiness check never let one
+    through, so a saved draft with real text does)."""
+    if evaluation is None:
+        return 0
+    filled = sum(
+        value.strip() != ""
+        for value in _topic_values(evaluation, column_index=1).values()
+    )
+    if evaluation.self_rating is not None:
+        filled += 1
+    if (evaluation.employee_overall_comments or "").strip() != "":
+        filled += 1
+    return round(100 * filled / _SELF_EVAL_SLOT_COUNT)
+
+
+def submission_deadline_facts(cycle: ReviewCycle) -> tuple[int, bool]:
+    """(whole UTC days left, deadline_passed) for the reminder's deadline
+    copy — the calendar delta the email states, negative once the deadline
+    is behind us. Same normalization-as-UTC rule as deadline_passed, which
+    supplies the passed half of the pair."""
+    moment = cycle.submission_deadline
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=datetime.UTC)
+    now = datetime.datetime.now(datetime.UTC)
+    return (moment.date() - now.date()).days, deadline_passed(cycle)
 
 
 async def submit_self_evaluation(
@@ -406,7 +450,7 @@ async def submit_self_evaluation(
         )
 
     evaluation.status = STATUS_SELF_EVALUATION_COMPLETED
-    submitted_at = datetime.datetime.now(datetime.timezone.utc)
+    submitted_at = datetime.datetime.now(datetime.UTC)
     evaluation.employee_signed_at = submitted_at
     # The moment of record — the row is complete and the transaction commits
     # at request end — is exactly when the receipt fires. Sent-status mail is
@@ -457,7 +501,22 @@ FILTER_STATUS_WORDS: dict[str, frozenset[str]] = {
     "all": frozenset(),
     **{word.lower(): frozenset({word.lower()}) for word in _ALL_LIFECYCLE_WORDS},
     "self_evaluation_completed": PAST_SUBMISSION_WORDS,
+    # The one bucket noun that is not a lifecycle word: the admin Notify tab's
+    # "not submitted" — the rows the employee still owns, the same pair every
+    # employee-side guard reads (_SELF_EVAL_ACTIVE above).
+    "self_evaluation_open": frozenset(
+        word.lower() for word in _SELF_EVAL_ACTIVE
+    ),
 }
+
+
+def _employee_progress(evaluation: Evaluation | None) -> int | None:
+    """The board row's progress percent — a number only while the employee
+    still owns the form; a submitted row has no unfinished work to measure,
+    so it carries None and its pill stands alone."""
+    if evaluation is not None and evaluation.status not in _SELF_EVAL_ACTIVE:
+        return None
+    return self_eval_progress(evaluation)
 
 
 async def list_review_statuses(
@@ -481,6 +540,7 @@ async def list_review_statuses(
                 employee=to_row(employee),
                 status=_board_status(evaluation),
                 submitted_at=_signed_at(evaluation),
+                progress_percent=_employee_progress(evaluation),
             )
             for employee, evaluation in page_slice.rows
         ],

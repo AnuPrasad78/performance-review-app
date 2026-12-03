@@ -12,18 +12,28 @@
 
   --black: #0e0e0e;
   --ink: #171a19;
+  --ink-strong: #10202e;
   --ink-2: #4d5553;
   --ink-3: #7c8684;
   --canvas: #f2f2f0;
   --surface: #ffffff;
   --hairline: #dbdbd7;
   --hairline-2: #e7e7e3;
+  --line-grey: #dfdfdf;
 
   --green: #45bda0;
   --green-wash: #e8f5f0;
+  /* green submitted-state announcement chip (hero submitted spec) */
+  --submitted-green: #3ad652;
+  --submitted-wash: rgba(11, 145, 31, 0.2);
+  /* Brand cyan — hero countdown chip spec (Icon-Base artwork / #23CFFF family) */
+  --cyan: #23cfff;
+  --cyan-light: #93dffa;
   --blue: #00b9f9;
   --blue-wash: #e9f7fe;
   --red: #e04f4f;
+  /* required-field star (mock #D5032A crimson) */
+  --req-red: #d5032a;
   --red-deep: #b83838;
   --red-wash: #fdecec;
 

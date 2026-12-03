@@ -29,6 +29,7 @@ export function emptyCycleDraft(): CycleSettingsDraft {
     reviewYear: '',
     deadlineDate: '',
     deadlineTime: '',
+    goalDeadline: '',
     managerReviewStart: '',
     managerReviewEnd: '',
     hrApprovalReleaseBy: '',
@@ -47,6 +48,7 @@ export function cycleSettingsToDraft(settings: CycleSettings | null): CycleSetti
     reviewYear: String(settings.reviewYear),
     deadlineDate: `${instant.getUTCFullYear()}-${pad(instant.getUTCMonth() + 1)}-${pad(instant.getUTCDate())}`,
     deadlineTime: `${pad(instant.getUTCHours())}:${pad(instant.getUTCMinutes())}`,
+    goalDeadline: settings.goalSubmissionDeadline,
     managerReviewStart: settings.managerReviewStart,
     managerReviewEnd: settings.managerReviewEnd,
     hrApprovalReleaseBy: settings.hrApprovalReleaseBy,
@@ -60,6 +62,7 @@ export function draftToCycleSettings(draft: CycleSettingsDraft): CycleSettings {
   return {
     reviewYear: Number.parseInt(draft.reviewYear, 10),
     submissionDeadline: `${draft.deadlineDate}T${draft.deadlineTime}:00Z`,
+    goalSubmissionDeadline: draft.goalDeadline,
     managerReviewStart: draft.managerReviewStart,
     managerReviewEnd: draft.managerReviewEnd,
     hrApprovalReleaseBy: draft.hrApprovalReleaseBy,
@@ -81,6 +84,7 @@ export function validateCycleSettings(draft: CycleSettingsDraft): CycleSettingsV
     reviewYear: null,
     deadlineDate: null,
     deadlineTime: null,
+    goalDeadline: null,
     managerReviewStart: null,
     managerReviewEnd: null,
     hrApprovalReleaseBy: null,
@@ -96,6 +100,9 @@ export function validateCycleSettings(draft: CycleSettingsDraft): CycleSettingsV
   if (!TIME_PATTERN.test(draft.deadlineTime)) {
     fieldErrors.deadlineTime = 'Choose the submission deadline time, in UTC.'
   }
+  if (draft.goalDeadline === '' || !isDateInputValue(draft.goalDeadline)) {
+    fieldErrors.goalDeadline = 'Choose the goal submission deadline date.'
+  }
   if (draft.managerReviewStart === '' || !isDateInputValue(draft.managerReviewStart)) {
     fieldErrors.managerReviewStart = 'Choose the manager review start date.'
   }
@@ -105,12 +112,26 @@ export function validateCycleSettings(draft: CycleSettingsDraft): CycleSettingsV
   if (draft.hrApprovalReleaseBy === '' || !isDateInputValue(draft.hrApprovalReleaseBy)) {
     fieldErrors.hrApprovalReleaseBy = 'Choose the HR approval and release date.'
   }
-  // Optional: blank means the cycle has no joining-date restriction at all.
-  if (draft.eligibilityDate !== '' && !isDateInputValue(draft.eligibilityDate)) {
-    fieldErrors.eligibilityDate = 'Choose the employee eligibility date, or leave it empty.'
+  // Required: the cycle always names the joining-date cutoff the welcome
+  // screen compares roster join dates against, matching the PUT's schema.
+  if (draft.eligibilityDate === '' || !isDateInputValue(draft.eligibilityDate)) {
+    fieldErrors.eligibilityDate = 'Choose the employee eligibility date.'
   }
 
   let dateError: string | null = null
+  if (!fieldErrors.goalDeadline && !fieldErrors.managerReviewEnd) {
+    if (draft.goalDeadline > draft.managerReviewEnd) {
+      dateError =
+        'The goal submission deadline must come on or before the manager review end date.'
+    }
+  }
+  // The goal deadline cannot close before the employee form itself: it sits
+  // on or after the submission deadline's UTC day.
+  if (!dateError && !fieldErrors.deadlineDate && !fieldErrors.goalDeadline) {
+    if (draft.goalDeadline < draft.deadlineDate) {
+      dateError = 'The goal submission deadline must come on or after the submission deadline.'
+    }
+  }
   if (!fieldErrors.managerReviewStart && !fieldErrors.managerReviewEnd) {
     if (draft.managerReviewStart > draft.managerReviewEnd) {
       dateError = 'Manager review end date must come on or after the start date.'

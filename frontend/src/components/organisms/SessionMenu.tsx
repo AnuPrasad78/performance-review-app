@@ -47,7 +47,6 @@ export function SessionMenu({ profile: profileProp }: SessionMenuProps) {
     profile === null
       ? []
       : [
-          { key: 'name', label: 'Name', value: profile.name },
           { key: 'id', label: 'Employee ID', value: profile.employeeId },
           { key: 'role', label: 'Designation', value: profile.designation },
           { key: 'org', label: 'Org', value: profile.org },
@@ -73,14 +72,15 @@ export function SessionMenu({ profile: profileProp }: SessionMenuProps) {
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
+        {/* the atom scales icons 0.8x; 20 lands at the spec's 16px */}
         <span className="avatar avatar--profile-icon" aria-hidden="true">
-          <Icon name="user" size={22} />
+          <Icon name="user" size={26} />
         </span>
         <span className="session-chip__text">
-          <span className="session-chip__name">{session.name}</span>
-          <span className="session-chip__id mono">{employeeId}</span>
+          <span className="session-chip__name">{initialsOf(session.name)}</span>
+          <span className="session-chip__id">{employeeId}</span>
         </span>
-        <Icon name="chevron-down" size={14} />
+        <Icon name="chevron-down" size={20} />
       </button>
       {open ? (
         <div className="session-popover" role="dialog" aria-label="Session details">
@@ -90,7 +90,6 @@ export function SessionMenu({ profile: profileProp }: SessionMenuProps) {
             </span>
             <div>
               <div className="session-popover__name">{session.name}</div>
-              <div className="session-popover__role">{ROLE_LABELS[session.role]}</div>
               <div className="session-popover__email muted">{session.email}</div>
             </div>
           </div>
@@ -98,7 +97,7 @@ export function SessionMenu({ profile: profileProp }: SessionMenuProps) {
             <dl className="session-popover__grid">
               {popoverFields.map((field) => (
                 <div key={field.key} className="session-popover__cell">
-                  <dt className="session-popover__label mono">{field.label}</dt>
+                  <dt className="session-popover__label">{field.label}</dt>
                   <dd className="session-popover__value">{field.value}</dd>
                 </div>
               ))}

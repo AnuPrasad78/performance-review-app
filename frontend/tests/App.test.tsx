@@ -171,17 +171,17 @@ describe('App — routed pages', () => {
     expect(await screen.findByRole('heading', { name: 'Annual Performance Review 2026', level: 1 })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open navigation' })).not.toBeInTheDocument()
     expect(document.querySelector('.drawer')).toBeNull()
-    expect(await screen.findByText(/^Q1\./)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Lets start with your performance' })).toBeInTheDocument()
   })
 
-  it('navigates from Users to review status, the upload page and Cycle settings through the drawer', async () => {
+  it('navigates from Users to review status, Notify, the upload page and Cycle settings through the drawer', async () => {
     render(renderSignedInAsAdmin())
     const user = userEvent.setup()
 
     await user.click(screen.getByRole('button', { name: 'Open navigation' }))
     const drawer = document.querySelector('.drawer')
     if (!(drawer instanceof HTMLElement)) throw new Error('drawer not found')
-    expect(within(drawer).getAllByRole('link')).toHaveLength(4)
+    expect(within(drawer).getAllByRole('link')).toHaveLength(5)
 
     await user.click(within(drawer).getByRole('link', { name: 'Review status' }))
     expect(screen.getByRole('heading', { name: 'Performance Review Progress' })).toBeInTheDocument()
@@ -189,7 +189,13 @@ describe('App — routed pages', () => {
     await user.click(screen.getByRole('button', { name: 'Open navigation' }))
     const drawerAgain = document.querySelector('.drawer')
     if (!(drawerAgain instanceof HTMLElement)) throw new Error('drawer not found')
-    await user.click(within(drawerAgain).getByRole('link', { name: 'Employee data upload' }))
+    await user.click(within(drawerAgain).getByRole('link', { name: 'Notify' }))
+    expect(screen.getByRole('heading', { name: 'Notify', level: 1 })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Open navigation' }))
+    const drawerNotifyLeft = document.querySelector('.drawer')
+    if (!(drawerNotifyLeft instanceof HTMLElement)) throw new Error('drawer not found')
+    await user.click(within(drawerNotifyLeft).getByRole('link', { name: 'Employee data upload' }))
     expect(screen.getByRole('heading', { name: 'Employee data upload' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Open navigation' }))

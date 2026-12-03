@@ -281,6 +281,27 @@ describe('UsersPage', () => {
     expect(fetchEmployeesMock).toHaveBeenLastCalledWith({ page: 1 })
   })
 
+  it('an applied search shows as a chip above the table; the X clears it', async () => {
+    fetchEmployeesMock.mockResolvedValue(pageResult([ASHA], 1))
+    render(page())
+    const user = userEvent.setup()
+    await screen.findByRole('table')
+
+    await openQueryControls(user)
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search by employee name or designation' }),
+      'Priya',
+    )
+    const bar = await screen.findByRole('list', { name: 'Applied filters' })
+    expect(within(bar).getByText('Search')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Remove Search filter' }))
+    await waitFor(() => {
+      expect(fetchEmployeesMock).toHaveBeenLastCalledWith({ page: 1 })
+    })
+    expect(screen.queryByRole('list', { name: 'Applied filters' })).not.toBeInTheDocument()
+  })
+
   it('states the failure when the API is unreachable', async () => {
     fetchEmployeesMock.mockResolvedValue({
       ok: false,

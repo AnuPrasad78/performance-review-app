@@ -2,8 +2,15 @@
 presence-shaped partial saves, the freeze rules, submission completeness, and
 the deadline guard. Repositories are stubbed, so no database is involved."""
 
+import datetime
+
+import pytest
+
+from app.core.config import Settings
+from app.services import mail
 from tests.evaluation_fixtures import (
     CYCLE,
+    GOAL_PASSED_CYCLE,
     IDENTITY,
     PASSED_CYCLE,
     evaluation,
@@ -11,11 +18,6 @@ from tests.evaluation_fixtures import (
     save,
     submit,
 )
-
-import pytest
-
-import app.services.mail as mail
-from app.core.config import Settings
 
 
 def full_answers() -> dict[str, str]:
@@ -39,6 +41,11 @@ def complete_row() -> object:
         q4_employee_response=answers["support"],
         self_rating=4,
         employee_overall_comments="Strong year.",
+        forward_commitments=[
+            {"commitment": "Own the intake rewrite", "support": "Lead mentoring"},
+            {"commitment": "N/A (Not Applicable)", "support": "N/A (Not Applicable)"},
+            {"commitment": "N/A (Not Applicable)", "support": "N/A (Not Applicable)"},
+        ],
     )
 
 
@@ -130,7 +137,7 @@ def test_manager_phase_rows_stay_frozen_for_the_employee() -> None:
         assert response.json()["code"] == "review_frozen", word
 
 
-def test_commitments_stay_editable_inside_the_manager_window() -> None:
+def test_commitments_stay_editable_until_the_goal_deadline() -> None:
     client, evaluations = make_client(
         evaluation_row=evaluation("SELF_EVALUATION_COMPLETED")
     )
@@ -152,6 +159,19 @@ def test_commitments_stay_editable_inside_the_manager_window() -> None:
 def test_commitments_lock_after_the_manager_window() -> None:
     client, _ = make_client(
         cycle=PASSED_CYCLE,
+        evaluation_row=evaluation("MANAGER_EVALUATION_COMPLETED"),
+    )
+    response = save(
+        client,
+        {"forwardCommitments": [{"commitment": "Late change", "support": ""}]},
+    )
+    assert response.status_code == 409
+    assert response.json()["code"] == "commitments_locked"
+
+
+def test_commitments_lock_on_the_goal_deadline_while_the_manager_window_stays_open() -> None:
+    client, _ = make_client(
+        cycle=GOAL_PASSED_CYCLE,
         evaluation_row=evaluation("MANAGER_EVALUATION_COMPLETED"),
     )
     response = save(
@@ -212,6 +232,30 @@ def test_submit_requires_every_piece() -> None:
     assert payload["code"] == "submission_incomplete"
     for missing in ["strengths", "development", "support", "self rating", "overall comments"]:
         assert missing in payload["detail"]
+    assert "forward commitments" not in payload["detail"]
+
+
+def test_submit_admits_blank_and_na_cells_as_the_no_report() -> None:
+    # N/A is the sheet's admitted no-report — the rows' placeholder itself, and
+    # what the row renders for a blank cell — so a baseline of filled, blank
+    # and placeholder rows submits fine.
+    client, _ = make_client(
+        evaluation_row=complete_row(),
+    )
+    body = {
+        "forwardCommitments": [
+            {"commitment": "Own the intake rewrite", "support": "Lead mentoring"},
+            {"commitment": "N/A (Not Applicable)", "support": ""},
+            {"commitment": "", "support": ""},
+        ],
+        "selfRating": 4,
+        "overallSummary": "Strong year.",
+    }
+    response = save(client, body)
+    assert response.status_code == 200
+
+    response = submit(client)
+    assert response.status_code == 200
 
 
 def test_submit_completes_the_review() -> None:
@@ -340,3 +384,8 @@ def test_cycle_reference_stays_shared() -> None:
     # The window variants come from one source so the rule tests and read
     # tests cannot drift apart.
     assert PASSED_CYCLE.manager_review_end < CYCLE.manager_review_end
+    # The goal-past variant isolates the goal date: its manager window is
+    # still open while the goal deadline is already gone.
+    assert GOAL_PASSED_CYCLE.goal_submission_deadline < datetime.date.today()
+    assert datetime.date.today() < GOAL_PASSED_CYCLE.manager_review_end
+    assert PASSED_CYCLE.goal_submission_deadline < CYCLE.goal_submission_deadline

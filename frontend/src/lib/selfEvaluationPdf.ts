@@ -112,13 +112,19 @@ function renderReviewPdf(
   y = 34
 
   const identityRows: readonly (readonly [string, string])[] = [
-    ['Name', document.employee.name],
+    // The PDF lays these out in the employee preview's own two-column order,
+    // so the downloaded copy reads exactly like the screen it renders.
     ['Employee ID', document.employee.employeeId],
+    ['Name', document.employee.name],
     ['Designation', document.employee.designation],
     ['Location', document.employee.location],
-    ['Org / Current account / Project', `${document.employee.org} / ${document.employee.currentAccount} / ${document.employee.project}`],
+    ['Org', document.employee.org],
+    ['Current account', document.employee.currentAccount],
+    ['Project', document.employee.project],
     ['Reporting manager', document.employee.reportingManager],
-    ['Performance review period', '1-Jan-2026 to 31-Dec-2026'],
+    ['Delivery Head', document.employee.deliveryHead],
+    ['Business Partner', document.employee.businessPartner],
+    ['Performance review period', '  1-Jan-2026 to 31-Dec-2026'],
   ]
   for (const [label, value] of identityRows) {
     if (y > PAGE_BOTTOM_MM) {
@@ -162,7 +168,7 @@ function renderReviewPdf(
       text(`Commitment ${index + 1}`, 9.5, 'bold')
       text(commitment.commitment, 9.5)
       if (commitment.support.trim() !== '') {
-        text(`Agreed support / conditions: ${commitment.support}`, 9.5)
+        text(`Support required: ${commitment.support}`, 9.5)
       }
       sectionGap()
     }

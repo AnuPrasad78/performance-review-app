@@ -5,7 +5,6 @@ import datetime
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
-    Date,
     DateTime,
     Identity,
     UniqueConstraint,
@@ -30,6 +29,14 @@ class ReviewCycle(Base):
             name="review_cycles_deadline_order_check",
         ),
         CheckConstraint(
+            "(submission_deadline AT TIME ZONE 'UTC')::date <= goal_submission_deadline",
+            name="review_cycles_goal_deadline_order_check",
+        ),
+        CheckConstraint(
+            "goal_submission_deadline <= manager_review_end",
+            name="review_cycles_goal_setting_close_check",
+        ),
+        CheckConstraint(
             "manager_review_start <= manager_review_end",
             name="review_cycles_manager_window_check",
         ),
@@ -52,6 +59,11 @@ class ReviewCycle(Base):
         DateTime(timezone=True)
     )
     manager_review_start: Mapped[datetime.date]
+    #: The day the forward-commitments section locks for every employee —
+    #: including those already submitted (goal setting rides past the
+    #: employee's own submission by design). Sits anywhere on or after the
+    #: submission deadline's day and on or before the manager review end.
+    goal_submission_deadline: Mapped[datetime.date]
     manager_review_end: Mapped[datetime.date]
     hr_approval_release_by: Mapped[datetime.date]
     #: Optional joining-date cutoff: roster members whose Date of Joining

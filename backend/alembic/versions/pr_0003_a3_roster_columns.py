@@ -18,6 +18,7 @@ are API: later migrations may reference them by name to alter or drop them.
 """
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "pr_0003_a3_roster_columns"

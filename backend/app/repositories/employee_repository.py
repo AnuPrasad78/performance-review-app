@@ -385,9 +385,20 @@ class EmployeeRepository:
         status_counts = {
             row[0]: row[1] for row in await self._session.execute(grouped)
         }
-        # One query less per board read: the grouped statuses cover the same
-        # scope as the count it replaces, so their sum *is* the total.
+        # One query less per board read — unfiltered. The grouped statuses
+        # stay status-blind by design (they are the pie's scope, see the
+        # docstring), so the moment a status word filters the page their
+        # sum stops being the total: it counts every word regardless.
+        # A filtered read counts its own narrowing instead — the same join
+        # and conditions the page slice applies, as paged() already does.
         total = sum(status_counts.values())
+        if statuses is not None:
+            total = await self._session.scalar(
+                select(func.count())
+                .select_from(Employee)
+                .outerjoin(Evaluation, join_on)
+                .where(*conditions, status_word.in_(statuses))
+            ) or 0
 
         rows_statement = (
             select(Employee, Evaluation)

@@ -8,6 +8,12 @@ export const QUESTION_LABELS: Record<AssessmentQuestionId, string> = {
   support: 'Q4',
 }
 
+/** Wizard-step headings that differ from the review document's own titles;
+    unspecified questions show their document title. */
+export const WIZARD_QUESTION_HEADINGS: Partial<Record<AssessmentQuestionId, string>> = {
+  contribution: 'Lets start with your performance',
+}
+
 /** Static 2026 review form content (the review document this screen implements). The
     backend seam will replace this module's data with API responses; component code
     reads types only. Promotion period: 01-Jan-2026 to 31-Dec-2026. */
@@ -45,7 +51,10 @@ export const REVIEW_QUESTIONS: readonly AssessmentQuestion[] = [
   },
 ]
 
-export const EMPTY_COMMITMENTS: readonly ForwardCommitment[] = [
+/** The form's three permanent commitment rows: both cells of each row are
+    mandatory, so an employee with nothing to report types N/A (the rows'
+    placeholder — the backend's submission check only counts non-blank cells). */
+export const BASELINE_COMMITMENTS: readonly ForwardCommitment[] = [
   { id: 1, commitment: '', support: '' },
   { id: 2, commitment: '', support: '' },
   { id: 3, commitment: '', support: '' },
