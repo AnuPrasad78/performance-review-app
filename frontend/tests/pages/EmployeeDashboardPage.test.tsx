@@ -243,21 +243,23 @@ describe('EmployeeDashboardPage — shell', () => {
 })
 
 describe('EmployeeDashboardPage — draft state over the API', () => {
-  it('auto-saves an edited answer during the typing pause, without any button click', async () => {
+  it('saves an edited answer when the editor leaves the field — not on every pause', async () => {
+    const user = userEvent.setup()
     vi.stubGlobal('fetch', apiReturning(openWire()))
 
     render(page())
-    await screen.findByDisplayValue('Delivered the intake rewrite.')
-    const answer = screen.getByDisplayValue('Delivered the intake rewrite.')
-    const user = userEvent.setup()
+    const answer = await screen.findByDisplayValue('Delivered the intake rewrite.')
     await user.type(answer, ' — see the goals doc')
 
-    // A real pause slightly past the 1200ms debounce; nothing was clicked.
+    // A pause under the ceiling spends nothing while the field keeps focus.
     await new Promise((resolve) => setTimeout(resolve, 1600))
+    expect(calls.some((call) => call.method === 'PATCH')).toBe(false)
 
-    // Every save speaks: the word carries the server's save time.
+    // Leaving the field is the boundary: the Next click both blurs the
+    // textarea and settles the save before the section changes.
+    await user.click(screen.getByRole('button', { name: /^Next/ }))
     expect(calls.some((call) => call.method === 'PATCH')).toBe(true)
-    expect(screen.getByText(/Draft save on /)).toBeInTheDocument()
+    expect(await screen.findByText(/Draft save on /)).toBeInTheDocument()
   })
 
   it('memorizes a draft through the manual Save-draft PATCH', async () => {
@@ -309,6 +311,20 @@ describe('EmployeeDashboardPage — draft state over the API', () => {
     expect((await screen.findAllByText('Rating')).length).toBeGreaterThan(0)
     expect(document.querySelector('.steps-nav__step.is-active')?.textContent).toContain('Rating')
   })
+
+  it('commits the open field when moving sections through the steps nav', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', apiReturning(openWire()))
+
+    render(page())
+    const answer = await screen.findByDisplayValue('Delivered the intake rewrite.')
+    await user.type(answer, ' — mid-field exit')
+
+    // The nav jump must never strand typed words in local state: the
+    // handlers settle even where the browser blur already covered it.
+    await user.click(screen.getByRole('button', { name: /Rating/ }))
+    expect(calls.some((call) => call.method === 'PATCH')).toBe(true)
+  })
 })
 
 describe('EmployeeDashboardPage — the API save contract', () => {
@@ -325,7 +341,9 @@ describe('EmployeeDashboardPage — the API save contract', () => {
     await user.click(screen.getByRole('button', { name: /^Next/ }))
     await user.click(screen.getByRole('button', { name: '4' }))
 
-    await new Promise((resolve) => setTimeout(resolve, 1600))
+    // A chip selection commits when focus leaves it: the Next click is the
+    // boundary that sends the settled rating.
+    await user.click(screen.getByRole('button', { name: /^Next/ }))
 
     const ratingCall = calls.find(
       (call) => call.method === 'PATCH' && call.body?.selfRating === 4,
