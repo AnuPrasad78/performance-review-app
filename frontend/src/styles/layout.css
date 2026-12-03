@@ -408,7 +408,7 @@
 .hero__deadline-tagline { font-size: 11.2px; font-weight: 600; line-height: 1.35; color: var(--black); }
 .hero__deadline-count {
   font-family: 'Inter', var(--font);
-  font-size: 11.2px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.35;
   color: var(--teal-deep);
@@ -447,7 +447,7 @@
 }
 .hero__deadline--submitted .hero__deadline--submitted-on {
   font-family: 'Inter', var(--font);
-  font-size: 9.6px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.5;
   margin: 0;
@@ -511,7 +511,7 @@
   background: var(--surface);
   border: 1px solid var(--hairline-2);
   border-radius: 8px;
-  gap: 16px;
+  gap: 14px;
 }
 .avatar--profile-icon {
   color: var(--teal-deep);
@@ -536,7 +536,7 @@
 }
 .session-chip__id {
   font-family: 'Inter', var(--font);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.5;
   color: var(--ink-3);

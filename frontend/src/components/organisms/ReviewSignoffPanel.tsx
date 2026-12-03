@@ -140,10 +140,8 @@ export function ReviewSignoffPanel({
           onChange={(event) => onAcknowledgeChange?.(event.target.checked)}
         />
         <span>
-          I, {draft.employee.name}, {draft.employee.designation}, acknowledge that the review
-          discussion took place on{' '}
-          <strong>{formatIsoDate(signedAt ?? todayIsoDate())}</strong> and that the rating and
-          comments were shared with me. <span className="req">*</span>
+          I, {draft.employee.name}, {draft.employee.designation}, acknowledge that I have completed my performance review on{' '}
+          <strong>{formatIsoDate(signedAt ?? todayIsoDate())}</strong>. <span className="req">*</span>
         </span>
       </label>
     </div>
