@@ -207,6 +207,11 @@ a { color: var(--teal-deep); }
 /* cells a phone can afford to wrap (an email address beats a scrollbar);
    column defs opt in via `wrap: true` */
 .table td.table__wrap { white-space: normal; overflow-wrap: anywhere; }
+/* the manager board's actions cell: the two fast actions stack onto two rows
+   when the card is narrow, while each button's own label stays on one line */
+.table td.reportees-board__actions { white-space: normal; }
+.table td.reportees-board__actions .btn { white-space: nowrap; }
+
 /* the Notify page's pending-schedule strip and its picker field */
 .notify-schedules { display: flex; flex-direction: column; gap: 8px; }
 .notify-schedules__row {
@@ -477,6 +482,10 @@ a { color: var(--teal-deep); }
   color: var(--ink);
   vertical-align: middle;
 }
+/* the manager board's four columns are tighter than the broad tables these
+   gutters were tuned for — narrower gutters keep them inside the narrow card */
+.reportees-board__table th,
+.reportees-board__table td { padding-left: 6.4px; padding-right: 6.4px; }
 .table tbody tr:hover { background: var(--teal-wash); }
 .table tbody tr.table__row--selectable { cursor: pointer; }
 .table tbody tr.table__row--active { background: var(--teal-light); }
@@ -946,8 +955,7 @@ a { color: var(--teal-deep); }
 .manager-comments__saved { color: var(--ink-3); font-size: 11.5px; }
 
 /* rating panel */
-.rating-panel { display: flex; flex-direction: column; gap: 12.8px; }
-.rating-panel__reference { font-size: 10.4px; line-height: 1.6; max-width: 576px; }
+.rating-panel { display: flex; flex-direction: column; gap: 12.8px; }.rating-panel__reference { font-size: 10.4px; line-height: 1.6; max-width: 576px; }
 .rating-panel__value { font-size: 16.8px; font-weight: 800; color: var(--black); }
 /* label + hint affordance share the head row */
 .field__head { display: flex; align-items: center; gap: 4.8px; }

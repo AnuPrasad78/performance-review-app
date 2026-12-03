@@ -4,6 +4,14 @@ import { ReviewStatusPill } from '../molecules/ReviewStatusPill'
 import { formatIsoDate } from '../../lib/dates'
 import type { ReviewStatusWire } from '../../lib/types'
 
+/** The name column's budget: keeps the four columns inside the narrow
+    manager-page card — full names stay on hover via the title attribute. */
+const NAME_LIMIT = 16
+
+function shortName(name: string): string {
+  return name.length > NAME_LIMIT ? `${name.slice(0, NAME_LIMIT)}…` : name
+}
+
 export interface ReporteesBoardProps {
   reportees: readonly ReviewStatusWire[]
   /** Reportees whose forms have not been submitted yet cannot be opened —
@@ -28,7 +36,8 @@ export function ReporteesBoard({ reportees, onOpen, onSchedule }: ReporteesBoard
   }
   return (
     <Card caption="Team submissions" captionAccent>
-      <table className="table">
+      <div className="table-scroll">
+        <table className="table reportees-board__table">
         <thead>
           <tr>
             <th scope="col">Employee</th>
@@ -41,13 +50,13 @@ export function ReporteesBoard({ reportees, onOpen, onSchedule }: ReporteesBoard
           {reportees.map((reportee) => (
             <tr key={reportee.employee.employeeId}>
               <td>
-                <strong>{reportee.employee.name}</strong>
+                <strong title={reportee.employee.name}>{shortName(reportee.employee.name)}</strong>
               </td>
               <td>
                 <ReviewStatusPill status={reportee.status} />
               </td>
               <td>{reportee.submittedAt === null ? '—' : formatIsoDate(reportee.submittedAt)}</td>
-              <td>
+              <td className="reportees-board__actions">
                 <Button
                   size="sm"
                   variant="ghost"
@@ -63,7 +72,8 @@ export function ReporteesBoard({ reportees, onOpen, onSchedule }: ReporteesBoard
             </tr>
           ))}
         </tbody>
-      </table>
+        </table>
+      </div>
     </Card>
   )
 }
