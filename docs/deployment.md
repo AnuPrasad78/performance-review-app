@@ -10,6 +10,7 @@ CLI, and needs only **Contributor** on the subscription:
 | `scripts/azure/setup.sh <env>` | Creates whatever is missing; re-run any time to apply config changes. Idempotent. |
 | `scripts/azure/deploy.sh <env>` | Releases the current commit: build → migrate → roll → readiness check. `--tag <sha>` rolls back. |
 | `scripts/azure/run-job.sh <env> migrate\|downgrade <rev>` | Runs the migration job by hand and waits. |
+| `scripts/azure/monitor.sh <env>` | Monthly budget (`BUDGET_MONTHLY`) and, with `METRIC_ALERTS=true`, alerts (web/api down, 5xx, restarts, Postgres) to `ALERT_EMAILS`. Idempotent. |
 | `scripts/azure/lib.sh` | Shared helpers (config loading, Key Vault refs, image build, job runner, probes). |
 
 CI (`.github/workflows/ci.yml`) tests the code, the migrations and the images,
@@ -270,6 +271,7 @@ use **point-in-time restore**. Backups are kept for `POSTGRES_BACKUP_DAYS`.
 | Change a setting or scale | edit `deploy/<env>.env`, run `setup.sh <env>` |
 | Rotate a secret | `az keyvault secret set --vault-name <kv> -n <name> --value ...`, then `az containerapp revision restart -n <api app> -g <rg> --revision $(az containerapp show -n <api app> -g <rg> --query properties.latestRevisionName -o tsv)` |
 | Save dev cost | `az postgres flexible-server stop -g <rg> -n <pg>` (auto-starts after 7 days) |
+| Budget and alerts | edit `ALERT_EMAILS` / `BUDGET_MONTHLY` / `METRIC_ALERTS` in `deploy/<env>.env`, run `monitor.sh <env>` |
 
 Container Apps re-reads Key Vault references about every 30 minutes, but a
 running container only sees new values after a restart. Track the Entra
@@ -309,6 +311,8 @@ client secret's expiry (24 months at most).
   - `APP_ENVIRONMENT=prod` with SSO configured;
   - minimum replicas of 1, B2s, and longer backups;
   - `KV_PURGE_PROTECTION=true`.
+  - `METRIC_ALERTS=true` and a `BUDGET_MONTHLY` (about ₹6,000), then run
+    `monitor.sh prod`.
 - **Audit history.** Ratings and feedback still have none; CLAUDE.md requires
   them to be versioned.
 - **Custom domain.** The public address is the Container Apps default domain.
