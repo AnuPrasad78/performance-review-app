@@ -3,8 +3,9 @@ import type { AssessmentQuestion } from '../../lib/types'
 
 export interface ReviewQuestionPanelProps {
   question: AssessmentQuestion
-  /** The wizard's bold lead line, e.g. "Lets start with your performance". */
-  heading: string
+  /** Optional bold lead line, e.g. "Lets start with your performance";
+      unset when the prompt text alone identifies the question. */
+  heading?: string | null
   readOnly: boolean
   error?: string | null
   /** Absent on display-only renders (backend-served answer states). */
@@ -24,7 +25,7 @@ export function ReviewQuestionPanel({
 }: ReviewQuestionPanelProps) {
   return (
     <div className="question-panel">
-      <h3 className="question-panel__title">{heading}</h3>
+      {heading ? <h3 className="question-panel__title">{heading}</h3> : null}
       <p className="question-panel__prompt">
         {question.question} <span className="req">*</span>
       </p>
@@ -34,7 +35,7 @@ export function ReviewQuestionPanel({
           value={question.employeeResponse}
           disabled
           readOnly
-          aria-label={`${heading} — employee response`}
+          aria-label={`${heading ?? question.title} — employee response`}
         />
       ) : (
         <Textarea

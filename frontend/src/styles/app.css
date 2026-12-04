@@ -912,6 +912,7 @@ a { color: var(--teal-deep); }
 .users-status__toggle.seg, .users-status__toggle .seg { flex-wrap: nowrap; }
 
 /* review question panels */
+.question-stack { display: flex; flex-direction: column; gap: 24px; }
 .question-panel { display: flex; flex-direction: column; gap: 8px; }
 .question-panel__title {
   font-family: 'Inter', var(--font);
@@ -925,7 +926,7 @@ a { color: var(--teal-deep); }
   font-size: 14px;
   font-weight: 400;
   line-height: 1.5;
-  color: #4c5b6a;
+  color: #10202e;
 }
 .question-panel .textarea {
   min-height: 96px;

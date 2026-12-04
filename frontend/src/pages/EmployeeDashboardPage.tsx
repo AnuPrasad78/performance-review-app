@@ -71,7 +71,6 @@ export function EmployeeDashboardPage() {
   const [confirmingSubmit, setConfirmingSubmit] = useState(false)
   const [submitOutcome, setSubmitOutcome] = useState<'success' | 'failed' | null>(null)
   const [sectionIndex, setSectionIndex] = useState(0)
-  const [questionIndex, setQuestionIndex] = useState(0)
   const [acknowledged, setAcknowledged] = useState(false)
   /** After submission the page shows only the editable goals; Submit swaps
       them for the read-only preview they sign to. */
@@ -124,12 +123,7 @@ export function EmployeeDashboardPage() {
           resume.lastStepIndex === null
             ? 0
             : Math.min(Math.max(resume.lastStepIndex, 0), STEPS.length - 1)
-        const resumedQuestion =
-          resume.lastQuestionIndex === null
-            ? 0
-            : Math.min(Math.max(resume.lastQuestionIndex, 0), 3)
         setSectionIndex(resumedSection)
-        setQuestionIndex(resumedQuestion)
         setRecord(initial)
         // Returning is when the last-draft stamp matters: a fresh login
         // carries no client-side save history, so the server's is displayed.
@@ -153,12 +147,12 @@ export function EmployeeDashboardPage() {
       storage only, never into the record the server keeps. */
   useEffect(() => {
     if (record === null) return
-    const indices = { lastStepIndex: sectionIndex, lastQuestionIndex: questionIndex }
+    const indices = { lastStepIndex: sectionIndex }
     const json = JSON.stringify(indices)
     if (json === lastResumeRef.current) return
     lastResumeRef.current = json
     saveResumeIndices(record.draft.employee.email, indices)
-  }, [record, sectionIndex, questionIndex])
+  }, [record, sectionIndex])
 
   /** The layout's brand bar shows the session chip; it learns the real
       roster row from this page, the only place that loads it. */
@@ -274,27 +268,13 @@ export function EmployeeDashboardPage() {
   if (step === undefined) return null
   const isQuestionsSection = sectionIndex === 0
   const isLastSection = step.key === 'signoff'
-  const stepQuestion = draft.questions[questionIndex]
 
   const goToPrevious = (): void => {
-    if (!isQuestionsSection) {
-      if (sectionIndex === 1) setQuestionIndex(Math.max(0, draft.questions.length - 1))
-      setSectionIndex((index) => Math.max(0, index - 1))
-      return
-    }
-    if (questionIndex > 0) setQuestionIndex((index) => index - 1)
+    setSectionIndex((index) => Math.max(0, index - 1))
   }
 
   const goToNext = (): void => {
     // Navigation is free; only Submit runs the validation rules.
-    if (isQuestionsSection) {
-      if (questionIndex < draft.questions.length - 1) {
-        setQuestionIndex((index) => index + 1)
-      } else {
-        setSectionIndex(1)
-      }
-      return
-    }
     setSectionIndex((index) => Math.min(STEPS.length - 1, index + 1))
   }
 
@@ -302,18 +282,16 @@ export function EmployeeDashboardPage() {
     setSectionIndex(Math.min(Math.max(index, 0), STEPS.length - 1))
   }
 
-  const showPrevious = !(isQuestionsSection && questionIndex === 0)
+  const showPrevious = !isQuestionsSection
   const showNext = !isLastSection
 
   /** Send the reader to the first unanswered mandatory item, so the "Mandatory
-      field" errors written by openPreview/submit are where the eyes are. */
+      field" errors written by openPreview/submit are where the eyes are. The
+      questions sit one above another now, so the flagged errors are already
+      in view once the Self-Evaluation section is active. */
   const jumpToFirstInvalid = (outcome: SelfEvaluationValidation): void => {
-    const firstInvalidQuestion = draft.questions.findIndex(
-      (question) => outcome.fieldErrors.questionErrors[question.id] !== undefined,
-    )
-    if (firstInvalidQuestion >= 0) {
+    if (draft.questions.some((question) => outcome.fieldErrors.questionErrors[question.id] !== undefined)) {
       setSectionIndex(0)
-      setQuestionIndex(firstInvalidQuestion)
     } else if (
       outcome.fieldErrors.overallRating !== null ||
       outcome.fieldErrors.overallSummary !== null
@@ -444,19 +422,21 @@ export function EmployeeDashboardPage() {
                 )
               })}
             </nav>
-            {isQuestionsSection && stepQuestion !== undefined ? (
-              <ReviewQuestionPanel
-                key={stepQuestion.id}
-                question={stepQuestion}
-                heading={
-                  WIZARD_QUESTION_HEADINGS[stepQuestion.id] ?? stepQuestion.title
-                }
-                readOnly={!answersEditable}
-                error={errorFor(stepQuestion.id)}
-                onResponseChange={(questionId, value) =>
-                  updateDraft((current) => updateQuestion(current, questionId, value))
-                }
-              />
+            {isQuestionsSection ? (
+              <div className="question-stack">
+                {draft.questions.map((question) => (
+                  <ReviewQuestionPanel
+                    key={question.id}
+                    question={question}
+                    heading={WIZARD_QUESTION_HEADINGS[question.id]}
+                    readOnly={!answersEditable}
+                    error={errorFor(question.id)}
+                    onResponseChange={(questionId, value) =>
+                      updateDraft((current) => updateQuestion(current, questionId, value))
+                    }
+                  />
+                ))}
+              </div>
             ) : null}
             {step.key === 'overall' ? (
               <>
