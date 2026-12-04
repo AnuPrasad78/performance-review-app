@@ -178,13 +178,16 @@ describe('EmployeeDashboardPage — shell', () => {
     expect(screen.queryByRole('dialog', { name: 'Session details' })).not.toBeInTheDocument()
   })
 
-  it('renders the first assessment question inside the floating card', async () => {
+  it('renders every assessment question together on the Self-Evaluation page', async () => {
     vi.stubGlobal('fetch', apiReturning(openWire()))
 
     render(page())
 
     expect(await screen.findByRole('heading', { name: 'Lets start with your performance' })).toBeInTheDocument()
     expect(screen.getByText(/^What were your most significant contributions/)).toBeInTheDocument()
+    expect(screen.getByText(/Describe your key strengths/)).toBeInTheDocument()
+    expect(screen.getByText(/Identify the capabilities or areas you \(or your manager\)/)).toBeInTheDocument()
+    expect(screen.getByText(/What help do you need from Emids/)).toBeInTheDocument()
     expect(document.querySelector('.hero-card')).not.toBeNull()
     expect(await screen.findByDisplayValue('Delivered the intake rewrite.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Next/ })).toBeInTheDocument()
@@ -254,7 +257,7 @@ describe('EmployeeDashboardPage — draft state over the API', () => {
 
   it('keeps the rest of the draft when a different question is edited', async () => {
     const user = userEvent.setup()
-    // Q2 opens unanswered so the typed text is the whole value.
+    // Every question sits on one page, so Q2 is editable beside Q1 directly.
     vi.stubGlobal(
       'fetch',
       apiReturning(
@@ -264,11 +267,9 @@ describe('EmployeeDashboardPage — draft state over the API', () => {
 
     render(page())
     await screen.findByDisplayValue('Delivered the intake rewrite.')
-    await user.click(screen.getByRole('button', { name: /^Next/ }))
     const strengths = answerBox('strengths')
     await user.type(strengths, 'Clear written explanations.')
     expect(strengths).toHaveValue('Clear written explanations.')
-    await user.click(screen.getByRole('button', { name: /^← Back/ }))
     expect(answerBox('contribution')).toHaveValue('Delivered the intake rewrite.')
   })
 
@@ -302,9 +303,7 @@ describe('EmployeeDashboardPage — the API save contract', () => {
 
     render(page())
     await screen.findByDisplayValue('Delivered the intake rewrite.')
-    for (let step = 0; step < 4; step += 1) {
-      await user.click(screen.getByRole('button', { name: /^Next/ }))
-    }
+    await user.click(screen.getByRole('button', { name: /^Next/ }))
     await user.click(screen.getByRole('button', { name: '4' }))
 
     await new Promise((resolve) => setTimeout(resolve, 1600))
@@ -317,7 +316,7 @@ describe('EmployeeDashboardPage — the API save contract', () => {
 })
 
 describe('EmployeeDashboardPage — forward gating', () => {
-  it('keeps Next clickable everywhere; an empty mandatory answer surfaces on click', async () => {
+  it('keeps Next clickable everywhere; an empty mandatory answer moves on anyway', async () => {
     const user = userEvent.setup()
     vi.stubGlobal(
       'fetch',
@@ -335,9 +334,10 @@ describe('EmployeeDashboardPage — forward gating', () => {
     const next = screen.getByRole('button', { name: /^Next/ })
     expect(next).toBeEnabled()
 
-    // Nothing gates navigation: an empty answer simply moves on.
+    // Nothing gates navigation: an empty answer simply moves on, and the
+    // flagged questions stay on the Self-Evaluation page for later.
     await user.click(next)
-    expect(screen.getByRole('heading', { name: 'What are some things you do well?' })).toBeInTheDocument()
+    expect(document.querySelector('.steps-nav__step.is-active')?.textContent).toContain('Rating')
   })
 
   it('keeps every steps-nav button clickable — validation happens only on submit', async () => {
@@ -367,9 +367,7 @@ describe('EmployeeDashboardPage — forward gating', () => {
 
     render(page())
     await screen.findByDisplayValue('Delivered the intake rewrite.')
-    for (let step = 0; step < 4; step += 1) {
-      await user.click(screen.getByRole('button', { name: /^Next/ }))
-    }
+    await user.click(screen.getByRole('button', { name: /^Next/ }))
     expect(screen.getByText('Rating')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Next/ })).toBeEnabled()
 
@@ -395,7 +393,7 @@ describe('EmployeeDashboardPage — submit gate', () => {
 
     render(page())
     await screen.findByDisplayValue('Delivered the intake rewrite.')
-    for (let step = 0; step < 5; step += 1) {
+    for (let step = 0; step < 2; step += 1) {
       await user.click(screen.getByRole('button', { name: /^Next/ }))
     }
 
@@ -447,7 +445,7 @@ describe('EmployeeDashboardPage — submit gate', () => {
 
     render(page())
     await screen.findByDisplayValue('Delivered the intake rewrite.')
-    for (let step = 0; step < 6; step += 1) {
+    for (let step = 0; step < 3; step += 1) {
       await user.click(screen.getByRole('button', { name: /^Next/ }))
     }
     // The acknowledgment is mandatory; submitting unticked goes nowhere.
@@ -518,7 +516,7 @@ describe('EmployeeDashboardPage — submit gate', () => {
 
     render(page())
     await screen.findByDisplayValue('Delivered the intake rewrite.')
-    for (let step = 0; step < 6; step += 1) {
+    for (let step = 0; step < 3; step += 1) {
       await user.click(screen.getByRole('button', { name: /^Next/ }))
     }
     await user.click(screen.getByRole('checkbox', { name: 'Acknowledge the review discussion' }))
@@ -545,7 +543,7 @@ describe('EmployeeDashboardPage — forward commitments', () => {
 
     render(page())
     await screen.findByDisplayValue('Delivered the intake rewrite.')
-    for (let step = 0; step < 5; step += 1) {
+    for (let step = 0; step < 2; step += 1) {
       await user.click(screen.getByRole('button', { name: /^Next/ }))
     }
 
@@ -657,9 +655,7 @@ describe('EmployeeDashboardPage — rating scale reference', () => {
 
     render(page())
     await screen.findByDisplayValue('Delivered the intake rewrite.')
-    for (let step = 0; step < 4; step += 1) {
-      await user.click(screen.getByRole('button', { name: /^Next/ }))
-    }
+    await user.click(screen.getByRole('button', { name: /^Next/ }))
 
     // The standalone scale table is gone from the step.
     expect(screen.queryByRole('columnheader', { name: 'Expectation' })).not.toBeInTheDocument()

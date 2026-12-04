@@ -35,7 +35,6 @@ export interface SelfEvaluationRecord {
     email so one account's position never leaks into another's on sign-out. */
 export interface ResumeIndices {
   lastStepIndex: number | null
-  lastQuestionIndex: number | null
 }
 
 const RESUME_STORAGE_KEY = 'performance-review.employee.resume.v1'
@@ -47,19 +46,17 @@ function resumeKey(email: string): string {
 export function loadResumeIndices(email: string): ResumeIndices {
   try {
     const raw = window.localStorage.getItem(resumeKey(email))
-    if (raw === null) return { lastStepIndex: null, lastQuestionIndex: null }
+    if (raw === null) return { lastStepIndex: null }
     const parsed: unknown = JSON.parse(raw)
     if (typeof parsed !== 'object' || parsed === null) {
-      return { lastStepIndex: null, lastQuestionIndex: null }
+      return { lastStepIndex: null }
     }
     const candidate = parsed as Record<string, unknown>
     return {
       lastStepIndex: typeof candidate.lastStepIndex === 'number' ? candidate.lastStepIndex : null,
-      lastQuestionIndex:
-        typeof candidate.lastQuestionIndex === 'number' ? candidate.lastQuestionIndex : null,
     }
   } catch {
-    return { lastStepIndex: null, lastQuestionIndex: null }
+    return { lastStepIndex: null }
   }
 }
 
