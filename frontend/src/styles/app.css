@@ -1410,9 +1410,9 @@ a { color: var(--teal-deep); }
 .documents-panel--dragover { border-color: var(--teal); background: var(--teal-wash); }
 /* prose reads at the page's body-copy size (the .question-panel__prompt pair);
    housekeeping copy inherits */
-.documents-panel__prompt { font-size: 14px; line-height: 1.5; max-width: 576px; margin: 0; }
-.documents-panel__hint { margin: 0; letter-spacing: 0.04em; }
-.documents-panel__empty { font-size: 14px; padding: 12.8px 0; margin: 0; }
+.documents-panel__prompt { font-size: 13px; line-height: 1.5; max-width: 576px; margin: 0; }
+.documents-panel__hint { margin: 0; letter-spacing: 0.04em; font-size: 13px; }
+.documents-panel__empty { font-size: 13px; padding: 12.8px 0; margin: 0; }
 .documents-panel__error { margin: 0; }
 .documents-panel__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .documents-panel__row {
@@ -1433,5 +1433,6 @@ a { color: var(--teal-deep); }
   font-weight: 600;
   color: var(--black);
 }
-.documents-panel__meta { flex: 0 0 auto; font-size: 14px; }
+.documents-panel__meta { flex: 0 0 auto; font-size: 12px; }
+.documents-panel__row .btn { font-size: 10px; }
 .documents-panel__actions { flex: 0 0 auto; display: inline-flex; gap: 4.8px; }
