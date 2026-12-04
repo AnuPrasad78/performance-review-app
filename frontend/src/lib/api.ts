@@ -35,6 +35,11 @@ import type {
   SelfEvaluationWire,
   SessionApiResult,
   SessionWire,
+  SupportingDocument,
+  SupportingDocumentDeleteResult,
+  SupportingDocumentDownloadResult,
+  SupportingDocumentListResult,
+  SupportingDocumentUploadResult,
   TopicResponses,
 } from './types'
 import { isIsoInstant } from './dates'
@@ -1128,4 +1133,129 @@ export async function saveCycleSettings(
     return { ok: false, detail: SUPPORT_UNAVAILABLE.detail, code: SUPPORT_UNAVAILABLE.code }
   }
   return { ok: true, settings: saved }
+}
+
+/** One supporting attachment's metadata as GET /documents serves it — the
+    wire keys are camelCase (ApiModel), and uploadAt never carries bytes. */
+function supportingDocumentFrom(value: unknown): SupportingDocument | null {
+  if (!isRecord(value)) return null
+  if (typeof value.documentId !== 'number' || typeof value.fileName !== 'string') return null
+  if (typeof value.contentType !== 'string' || typeof value.sizeBytes !== 'number') return null
+  if (!(value.uploadedAt === null || typeof value.uploadedAt === 'string')) return null
+  return {
+    documentId: value.documentId,
+    fileName: value.fileName,
+    contentType: value.contentType,
+    sizeBytes: value.sizeBytes,
+    uploadedAt: value.uploadedAt,
+  }
+}
+
+const DOCUMENTS_UNAVAILABLE = {
+  detail: 'Supporting documents are only available where the review API is running.',
+  code: 'unsupported_environment',
+}
+
+export async function fetchSupportingDocuments(): Promise<SupportingDocumentListResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/evaluations/me/documents`, {
+      headers: identityHeaders(),
+      credentials: CREDENTIALS,
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, ...DOCUMENTS_UNAVAILABLE }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (!Array.isArray(parsed.documents)) {
+    return { ok: false, ...DOCUMENTS_UNAVAILABLE }
+  }
+  return {
+    ok: true,
+    documents: parsed.documents.flatMap((entry: unknown) => {
+      const document = supportingDocumentFrom(entry)
+      return document !== null ? [document] : []
+    }),
+  }
+}
+
+/** The self-evaluation's one-attachment upload: multipart like the roster
+    import (the browser sets the boundary), no Content-Type of our own. */
+export async function uploadSupportingDocument(file: File): Promise<SupportingDocumentUploadResult> {
+  const body = new FormData()
+  body.append('file', file, file.name)
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/evaluations/me/documents`, {
+      method: 'POST',
+      body,
+      credentials: CREDENTIALS,
+      headers: identityHeaders(),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, ...DOCUMENTS_UNAVAILABLE }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  const document = supportingDocumentFrom(parsed)
+  if (document === null) {
+    return { ok: false, ...DOCUMENTS_UNAVAILABLE }
+  }
+  return { ok: true, document }
+}
+
+export async function deleteSupportingDocument(
+  documentId: number,
+): Promise<SupportingDocumentDeleteResult> {
+  let response: Response
+  try {
+    response = await fetch(
+      `${API_BASE}/api/evaluations/me/documents/${documentId}`,
+      {
+        method: 'DELETE',
+        credentials: CREDENTIALS,
+        headers: identityHeaders(),
+      },
+    )
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  if (!response.ok) {
+    const parsed = await envelopeOf(response)
+    if (parsed === null) return { ok: false, ...DOCUMENTS_UNAVAILABLE }
+    return { ok: false, ...envelopeFields(parsed) }
+  }
+  return { ok: true }
+}
+
+/** The attachment download: the content route's bytes as a Blob, named by
+    the anchor call the panel performs from the returned blob. */
+export async function downloadSupportingDocument(
+  documentId: number,
+): Promise<SupportingDocumentDownloadResult> {
+  let response: Response
+  try {
+    response = await fetch(
+      `${API_BASE}/api/evaluations/me/documents/${documentId}/content`,
+      {
+        credentials: CREDENTIALS,
+        headers: identityHeaders(),
+      },
+    )
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  if (!response.ok) {
+    const parsed = await envelopeOf(response)
+    if (parsed === null) return { ok: false, ...DOCUMENTS_UNAVAILABLE }
+    return { ok: false, ...envelopeFields(parsed) }
+  }
+  return { ok: true, blob: await response.blob() }
 }

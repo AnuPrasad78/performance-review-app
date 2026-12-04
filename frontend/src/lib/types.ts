@@ -318,6 +318,32 @@ export type SelfEvaluationApiResult =
   | { ok: true; data: SelfEvaluationWire }
   | { ok: false; detail: string; code: string }
 
+/** One supporting attachment of the self-evaluation, as GET /documents
+    serves it: metadata only — the bytes ride the content route. */
+export interface SupportingDocument {
+  documentId: number
+  fileName: string
+  contentType: string
+  sizeBytes: number
+  uploadedAt: string | null
+}
+
+export type SupportingDocumentListResult =
+  | { ok: true; documents: SupportingDocument[] }
+  | { ok: false; detail: string; code: string }
+
+export type SupportingDocumentUploadResult =
+  | { ok: true; document: SupportingDocument }
+  | { ok: false; detail: string; code: string }
+
+export type SupportingDocumentDeleteResult =
+  | { ok: true }
+  | { ok: false; detail: string; code: string }
+
+export type SupportingDocumentDownloadResult =
+  | { ok: true; blob: Blob }
+  | { ok: false; detail: string; code: string }
+
 /** Presence-shaped partial update: provided members move, omitted ones stand.
     Mirrors backend SelfEvaluationPatch, employee-owned fields only. Note the
     patch's wire key is `selfRating` (backend SelfEvaluationPatch.self_rating)

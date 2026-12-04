@@ -1399,3 +1399,39 @@ a { color: var(--teal-deep); }
 /* the Notified tab's timer chip — the mono label voice, teal for the one
    read that keeps updating while the view stands */
 .notify-countdown { color: var(--teal-deep); font-size: 8.4px; font-weight: 700; letter-spacing: 0.08em; }
+
+/* Supporting Documents panel — the self-evaluation's attachment sheet.
+   Same flex stack as .rating-panel; rows keep a hairline divider and
+   consume tokens only. */
+.documents-panel { display: flex; flex-direction: column; gap: 12.8px; }
+.documents-panel .card__caption { font-size: 12.5px; }
+/* the card itself is the drop zone: while a drag hovers it, the hairline
+   burns teal and the wash announces the landing */
+.documents-panel--dragover { border-color: var(--teal); background: var(--teal-wash); }
+/* prose reads at the page's body-copy size (the .question-panel__prompt pair);
+   housekeeping copy inherits */
+.documents-panel__prompt { font-size: 14px; line-height: 1.5; max-width: 576px; margin: 0; }
+.documents-panel__hint { margin: 0; letter-spacing: 0.04em; }
+.documents-panel__empty { font-size: 14px; padding: 12.8px 0; margin: 0; }
+.documents-panel__error { margin: 0; }
+.documents-panel__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.documents-panel__row {
+  display: flex;
+  align-items: center;
+  gap: 12.8px;
+  padding: 9.6px 0;
+  border-top: 0.8px solid var(--hairline-2);
+}
+.documents-panel__row:first-child { border-top: none; }
+.documents-panel__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--black);
+}
+.documents-panel__meta { flex: 0 0 auto; font-size: 14px; }
+.documents-panel__actions { flex: 0 0 auto; display: inline-flex; gap: 4.8px; }

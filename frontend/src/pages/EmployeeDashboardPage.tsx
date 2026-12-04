@@ -3,6 +3,7 @@ import { HeroHeader } from '../components/organisms/HeroHeader'
 
 import { ReviewQuestionPanel } from '../components/organisms/ReviewQuestionPanel'
 import { OverallRatingPanel } from '../components/organisms/OverallRatingPanel'
+import { SupportingDocumentsPanel } from '../components/organisms/SupportingDocumentsPanel'
 import { ForwardCommitmentsPanel } from '../components/organisms/ForwardCommitmentsPanel'
 import { ReviewSignoffPanel } from '../components/organisms/ReviewSignoffPanel'
 import { Button } from '../components/atoms/Button'
@@ -25,6 +26,7 @@ import {
 import { validateSelfEvaluation } from '../lib/selfEvaluationValidation'
 import { WIZARD_QUESTION_HEADINGS } from '../lib/selfEvaluationContent'
 import { useAutoSave } from '../hooks/useAutoSave'
+import { useSupportingDocuments } from '../hooks/useSupportingDocuments'
 import { useDelaySkeleton } from '../hooks/useDelaySkeleton'
 import { useSessionProfile } from '../state/SessionProfileContext'
 import { useAuth } from '../state/AuthContext'
@@ -104,6 +106,11 @@ export function EmployeeDashboardPage() {
     },
     onError: (detail) => setNotice(`Save failed — ${detail}`),
   })
+
+  /** Supporting attachments are their own server concern — the hook keeps
+      them outside the draft record; the panel decides from readOnly whether
+      it serves writes at all. */
+  const supports = useSupportingDocuments()
 
   useEffect(() => {
     let cancelled = false
@@ -452,16 +459,28 @@ export function EmployeeDashboardPage() {
               />
             ) : null}
             {step.key === 'overall' ? (
-              <OverallRatingPanel
-                ratingValues={RATING_VALUES}
-                overallRating={draft.overallRating}
-                overallSummary={draft.overallSummary}
-                readOnly={!answersEditable}
-                ratingError={validation?.fieldErrors.overallRating ?? null}
-                summaryError={validation?.fieldErrors.overallSummary ?? null}
-                onRatingSelect={(rating) => updateDraft((current) => ({ ...current, overallRating: rating }))}
-                onSummaryChange={(summary) => updateDraft((current) => ({ ...current, overallSummary: summary }))}
-              />
+              <>
+                <OverallRatingPanel
+                  ratingValues={RATING_VALUES}
+                  overallRating={draft.overallRating}
+                  overallSummary={draft.overallSummary}
+                  readOnly={!answersEditable}
+                  ratingError={validation?.fieldErrors.overallRating ?? null}
+                  summaryError={validation?.fieldErrors.overallSummary ?? null}
+                  onRatingSelect={(rating) => updateDraft((current) => ({ ...current, overallRating: rating }))}
+                  onSummaryChange={(summary) => updateDraft((current) => ({ ...current, overallSummary: summary }))}
+                />
+                <SupportingDocumentsPanel
+                  documents={supports.documents}
+                  loading={supports.loading}
+                  busy={supports.busy}
+                  actionError={supports.actionError}
+                  readOnly={!answersEditable}
+                  onUpload={supports.handleUpload}
+                  onDelete={supports.handleDelete}
+                  onDownload={supports.handleDownload}
+                />
+              </>
             ) : null}
             {step.key === 'commitments' ? (
               <ForwardCommitmentsPanel
@@ -591,6 +610,16 @@ export function EmployeeDashboardPage() {
                           editable until the goal submission deadline.
                         </p>
                       </Card>
+                      <SupportingDocumentsPanel
+                        documents={supports.documents}
+                        loading={supports.loading}
+                        busy={supports.busy}
+                        actionError={supports.actionError}
+                        readOnly
+                        onUpload={supports.handleUpload}
+                        onDelete={supports.handleDelete}
+                        onDownload={supports.handleDownload}
+                      />
                       <ForwardCommitmentsPanel
                         commitments={draft.commitments}
                         readOnly={false}
@@ -626,6 +655,16 @@ export function EmployeeDashboardPage() {
                     <Card caption="Submitted" captionAccent>
                       <p className="muted">Your self-evaluation was submitted. The form is read-only now.</p>
                     </Card>
+                    <SupportingDocumentsPanel
+                      documents={supports.documents}
+                      loading={supports.loading}
+                      busy={supports.busy}
+                      actionError={supports.actionError}
+                      readOnly
+                      onUpload={supports.handleUpload}
+                      onDelete={supports.handleDelete}
+                      onDownload={supports.handleDownload}
+                    />
                     <ReviewSignoffPanel
                       draft={draft}
                       signedAt={record.employeeSignedAt ?? record.submittedAt}

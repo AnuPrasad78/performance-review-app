@@ -30,20 +30,39 @@ interface FetchCall {
 
 let calls: FetchCall[] = []
 
+/** The recorder's body parse: JSON strings only — the documents upload rides
+    a FormData body, which JSON.parse must never touch. */
+function parseBody(body: unknown): Record<string, unknown> | undefined {
+  if (typeof body !== 'string') return undefined
+  try {
+    return JSON.parse(body) as Record<string, unknown>
+  } catch {
+    return undefined
+  }
+}
+
+/** The documents read the wizard page makes beside the evaluation: the
+    shared echo stub answers it as an empty attachment list unless a test
+    stubs fetch itself. */
+function documentsWire(): Record<string, unknown> {
+  return { documents: [] }
+}
+
 function apiReturning(payload: unknown): typeof fetch {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push({
       url: String(input),
       method: init?.method,
-      body:
-        init?.body !== undefined
-          ? (JSON.parse(String(init.body)) as Record<string, unknown>)
-          : undefined,
+      body: parseBody(init?.body),
     })
+    const payloadFor =
+      String(input).includes('/evaluations/me/documents') && (init?.method ?? 'GET') === 'GET'
+        ? documentsWire()
+        : payload
     return {
       ok: true,
       status: 200,
-      json: async () => payload,
+      json: async () => payloadFor,
     } as unknown as Response
   }) as unknown as typeof fetch
 }
@@ -417,10 +436,7 @@ describe('EmployeeDashboardPage — submit gate', () => {
         calls.push({
           url: String(input),
           method: init?.method,
-          body:
-            init?.body !== undefined
-              ? (JSON.parse(String(init.body)) as Record<string, unknown>)
-              : undefined,
+          body: parseBody(init?.body),
         })
         const method = init?.method ?? 'GET'
         // The GET/PATCH wire is complete (every answer filled) so the form
@@ -498,10 +514,7 @@ describe('EmployeeDashboardPage — submit gate', () => {
         calls.push({
           url: String(input),
           method: init?.method,
-          body:
-            init?.body !== undefined
-              ? (JSON.parse(String(init.body)) as Record<string, unknown>)
-              : undefined,
+          body: parseBody(init?.body),
         })
         const method = init?.method ?? 'GET'
         const payload =
@@ -675,5 +688,31 @@ describe('EmployeeDashboardPage — rating scale reference', () => {
     expect(order.indexOf('Significantly exceeds expectations')).toBeLessThan(
       order.indexOf('Significantly below expectations'),
     )
+  })
+})
+describe('EmployeeDashboardPage — supporting documents', () => {
+  it('renders the attachments panel beside the overall rating step, with the read on mount', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', apiReturning(openWire()))
+
+    render(page())
+    await screen.findByDisplayValue('Delivered the intake rewrite.')
+    await user.click(screen.getByRole('button', { name: /Rating/ }))
+
+    expect(await screen.findByRole('heading', { name: 'Supporting Documents' })).toBeInTheDocument()
+    expect(screen.getByText(/Upload your first document/)).toBeInTheDocument()
+    expect(
+      calls.some(
+        (call) => call.url.includes('/api/evaluations/me/documents') && call.method === undefined,
+      ),
+    ).toBe(true)
+  })
+
+  it('the submitted view keeps the attachments readable without upload controls', async () => {
+    vi.stubGlobal('fetch', apiReturning(openWire({ submittedAt: '2026-11-20', commitmentsEditable: false })))
+
+    render(page())
+    expect(await screen.findByRole('heading', { name: 'Supporting Documents' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Upload documents' })).not.toBeInTheDocument()
   })
 })
