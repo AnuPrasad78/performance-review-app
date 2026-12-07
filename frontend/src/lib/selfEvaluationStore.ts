@@ -35,6 +35,9 @@ export interface SelfEvaluationRecord {
     email so one account's position never leaks into another's on sign-out. */
 export interface ResumeIndices {
   lastStepIndex: number | null
+  /** The yes/no gate's answer rides here because the API record cannot carry
+      it: view-only, per browser, like the resume index beside it. */
+  priorManagerReview: boolean | null
 }
 
 const RESUME_STORAGE_KEY = 'performance-review.employee.resume.v1'
@@ -46,17 +49,19 @@ function resumeKey(email: string): string {
 export function loadResumeIndices(email: string): ResumeIndices {
   try {
     const raw = window.localStorage.getItem(resumeKey(email))
-    if (raw === null) return { lastStepIndex: null }
+    if (raw === null) return { lastStepIndex: null, priorManagerReview: null }
     const parsed: unknown = JSON.parse(raw)
     if (typeof parsed !== 'object' || parsed === null) {
-      return { lastStepIndex: null }
+      return { lastStepIndex: null, priorManagerReview: null }
     }
     const candidate = parsed as Record<string, unknown>
     return {
       lastStepIndex: typeof candidate.lastStepIndex === 'number' ? candidate.lastStepIndex : null,
+      priorManagerReview:
+        typeof candidate.priorManagerReview === 'boolean' ? candidate.priorManagerReview : null,
     }
   } catch {
-    return { lastStepIndex: null }
+    return { lastStepIndex: null, priorManagerReview: null }
   }
 }
 
@@ -74,6 +79,7 @@ export function buildFreshDraft(employee: SelfEvaluationEmployee): SelfEvaluatio
     questions: REVIEW_QUESTIONS.map((question) => ({ ...question, employeeResponse: '' })),
     overallRating: null,
     overallSummary: '',
+    priorManagerReview: null,
     commitments: BASELINE_COMMITMENTS.map((commitment) => ({ ...commitment })),
     acknowledged: false,
   }

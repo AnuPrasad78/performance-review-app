@@ -421,6 +421,26 @@ describe('EmployeeDashboardPage — forward gating', () => {
 })
 
 describe('EmployeeDashboardPage — submit gate', () => {
+  it('refuses submission while the yes/no gate is unanswered and flags it on the Rating step', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', apiReturning(openWire()))
+
+    render(page())
+    await screen.findByDisplayValue('Delivered the intake rewrite.')
+    for (let step = 0; step < 3; step += 1) {
+      await user.click(screen.getByRole('button', { name: /^Next/ }))
+    }
+    await user.click(screen.getByRole('checkbox', { name: 'Acknowledge the review discussion' }))
+
+    await user.click(screen.getByRole('button', { name: 'Submit my review' }))
+    // The rules jump the reader to the Rating step, where the gate sits.
+    expect(
+      await screen.findByText('Mandatory field — choose Yes or No.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Confirm submission' })).not.toBeInTheDocument()
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+  })
+
   it('keeps the commitments step free to leave but submission answers to the mandatory row check', async () => {
     const user = userEvent.setup()
     vi.stubGlobal(
@@ -479,7 +499,10 @@ describe('EmployeeDashboardPage — submit gate', () => {
 
     render(page())
     await screen.findByDisplayValue('Delivered the intake rewrite.')
-    for (let step = 0; step < 3; step += 1) {
+    await user.click(screen.getByRole('button', { name: /^Next/ }))
+    // The gate is a submit rule like every other mandatory field.
+    await user.click(screen.getByRole('button', { name: 'Yes' }))
+    for (let step = 0; step < 2; step += 1) {
       await user.click(screen.getByRole('button', { name: /^Next/ }))
     }
     // The acknowledgment is mandatory; submitting unticked goes nowhere.
@@ -547,7 +570,9 @@ describe('EmployeeDashboardPage — submit gate', () => {
 
     render(page())
     await screen.findByDisplayValue('Delivered the intake rewrite.')
-    for (let step = 0; step < 3; step += 1) {
+    await user.click(screen.getByRole('button', { name: /^Next/ }))
+    await user.click(screen.getByRole('button', { name: 'Yes' }))
+    for (let step = 0; step < 2; step += 1) {
       await user.click(screen.getByRole('button', { name: /^Next/ }))
     }
     await user.click(screen.getByRole('checkbox', { name: 'Acknowledge the review discussion' }))
@@ -705,7 +730,7 @@ describe('EmployeeDashboardPage — rating scale reference', () => {
   })
 })
 describe('EmployeeDashboardPage — supporting documents', () => {
-  it('renders the attachments panel beside the overall rating step, with the read on mount', async () => {
+  it('renders the attachments panel beside the overall rating step, behind the yes/no gate', async () => {
     const user = userEvent.setup()
     vi.stubGlobal('fetch', apiReturning(openWire()))
 
@@ -713,7 +738,14 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     await screen.findByDisplayValue('Delivered the intake rewrite.')
     await user.click(screen.getByRole('button', { name: /Rating/ }))
 
-    expect(await screen.findByRole('heading', { name: 'Supporting Documents' })).toBeInTheDocument()
+    // The gate reads unanswered first, and the panel hides behind it.
+    expect(
+      await screen.findByText(/Do you have prior manager review for the current cycle/),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Manager Evaluation Response Documents' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Yes' }))
+
+    expect(await screen.findByRole('heading', { name: 'Manager Evaluation Response Documents' })).toBeInTheDocument()
     expect(
       calls.some(
         (call) => call.url.includes('/api/evaluations/me/documents') && call.method === undefined,
@@ -721,11 +753,25 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     ).toBe(true)
   })
 
+  it('hides the attachments panel again when the gate turns No', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', apiReturning(openWire()))
+
+    render(page())
+    await screen.findByDisplayValue('Delivered the intake rewrite.')
+    await user.click(screen.getByRole('button', { name: /Rating/ }))
+    await user.click(screen.getByRole('button', { name: 'Yes' }))
+    expect(await screen.findByRole('heading', { name: 'Manager Evaluation Response Documents' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'No' }))
+    expect(screen.queryByRole('heading', { name: 'Manager Evaluation Response Documents' })).not.toBeInTheDocument()
+  })
+
   it('the submitted view keeps the attachments readable without upload controls', async () => {
     vi.stubGlobal('fetch', apiReturning(openWire({ submittedAt: '2026-11-20', commitmentsEditable: false })))
 
     render(page())
-    expect(await screen.findByRole('heading', { name: 'Supporting Documents' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Manager Evaluation Response Documents' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Upload documents' })).not.toBeInTheDocument()
   })
 })

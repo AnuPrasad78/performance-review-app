@@ -1405,6 +1405,10 @@ a { color: var(--teal-deep); }
    Same flex stack as .rating-panel; rows keep a hairline divider and
    consume tokens only. */
 .documents-panel { display: flex; flex-direction: column; gap: 12.8px; }
+/* the mandatory yes/no gate above the attachments panel — same button voice
+   as the wizard's actions, prompt at housekeeping-copy size */
+.binary-choice { display: flex; flex-direction: column; gap: 9.6px; }
+.binary-choice .question-panel__prompt { font-size: 13px; margin: 0; }
 .documents-panel .card__caption { font-size: 12.5px; text-transform: none; }
 /* the card itself is the drop zone: while a drag hovers it, the hairline
    burns teal and the wash announces the landing */
