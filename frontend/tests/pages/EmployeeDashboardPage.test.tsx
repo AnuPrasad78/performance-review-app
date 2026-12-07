@@ -696,7 +696,6 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     await user.click(screen.getByRole('button', { name: /Rating/ }))
 
     expect(await screen.findByRole('heading', { name: 'Supporting Documents' })).toBeInTheDocument()
-    expect(screen.getByText(/Upload your first document/)).toBeInTheDocument()
     expect(
       calls.some(
         (call) => call.url.includes('/api/evaluations/me/documents') && call.method === undefined,

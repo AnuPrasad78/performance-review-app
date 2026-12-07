@@ -163,6 +163,13 @@ describe('NotifyPage', () => {
 
   it('schedules the selection at a picked moment instead of sending now', async () => {
     const user = userEvent.setup()
+    // A hardcoded input grows stale the moment the calendar passes it — the
+    // panel refuses a moment in the past. Always schedule a day out.
+    const pad = (part: number): string => String(part).padStart(2, '0')
+    const target = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const sendAt =
+      `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}` +
+      `T${pad(target.getHours())}:${pad(target.getMinutes())}`
     scheduleSelfEvalRemindersMock.mockResolvedValue({
       ok: true,
       reminder: {
@@ -186,7 +193,7 @@ describe('NotifyPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Schedule reminder' })
     const input = within(dialog).getByLabelText('SEND AT')
     await user.clear(input)
-    await user.type(input, '2026-12-05T09:00')
+    await user.type(input, sendAt)
     await user.click(within(dialog).getByRole('button', { name: 'Schedule reminder' }))
 
     await waitFor(() => {

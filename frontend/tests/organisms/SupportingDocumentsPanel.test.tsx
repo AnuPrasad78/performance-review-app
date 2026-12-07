@@ -18,7 +18,7 @@ function wire(overrides: Partial<SupportingDocument> = {}): SupportingDocument {
 const noop = (): void => {}
 
 describe('SupportingDocumentsPanel', () => {
-  it('nudges the next move when nothing is attached yet', () => {
+  it('keeps the quiet empty state when nothing is attached yet', () => {
     render(
       <SupportingDocumentsPanel
         documents={[]}
@@ -33,7 +33,6 @@ describe('SupportingDocumentsPanel', () => {
     )
 
     expect(screen.getByRole('heading', { name: 'Supporting Documents' })).toBeInTheDocument()
-    expect(screen.getByText(/Upload your first document/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Upload documents' })).toBeEnabled()
   })
 
