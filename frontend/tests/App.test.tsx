@@ -93,6 +93,7 @@ const OPEN_EVALUATION: SelfEvaluationWire = {
   managerComments: { contribution: '', strengths: '', development: '', support: '' },
   overallRating: 4,
   overallSummary: 'Strong year.',
+  priorManagerReview: null,
   forwardCommitments: [{ commitment: 'Own the intake rewrite', support: 'Lead mentoring' }],
   commitmentsEditable: true,
 

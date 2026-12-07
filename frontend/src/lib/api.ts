@@ -167,6 +167,9 @@ export function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
   }
   if (!isIsoInstant(value.submissionDeadline)) return null
   if (typeof value.overallSummary !== 'string') return null
+  if (!(value.priorManagerReview === null || typeof value.priorManagerReview === 'boolean')) {
+    return null
+  }
   if (!(value.overallRating === null || typeof value.overallRating === 'number')) return null
   if (!(value.submittedAt === null || typeof value.submittedAt === 'string')) return null
   if (!(value.employeeSignedAt === null || typeof value.employeeSignedAt === 'string')) return null
@@ -184,6 +187,7 @@ export function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
     managerOverallComments: value.managerOverallComments,
     overallRating: value.overallRating,
     overallSummary: value.overallSummary,
+    priorManagerReview: value.priorManagerReview,
     forwardCommitments: (Array.isArray(value.forwardCommitments) ? value.forwardCommitments : [])
       .flatMap((entry: unknown) =>
         isRecord(entry) && typeof entry.commitment === 'string' && typeof entry.support === 'string'

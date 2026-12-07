@@ -63,6 +63,10 @@ class SelfEvaluationOut(ApiModel):
     manager_overall_comments: str
     overall_rating: int | None
     overall_summary: str
+    #: The attachments gate's stored answer: None until the employee answers
+    #: the Rate & Attach yes/no question — the same unset reading an empty
+    #: response string has.
+    prior_manager_review: bool | None = None
     forward_commitments: list[ForwardCommitmentOut]
     #: The server owns the commit window: commitments are employee-editable
     #: while the review is open, and — after submission — until the cycle's
@@ -134,4 +138,5 @@ class SelfEvaluationPatch(ApiModel):
     responses: QuestionResponses | None = None
     self_rating: int | None = None
     overall_summary: str | None = None
+    prior_manager_review: bool | None = None
     forward_commitments: list[ForwardCommitmentOut] | None = None

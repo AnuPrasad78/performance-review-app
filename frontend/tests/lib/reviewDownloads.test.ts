@@ -57,6 +57,7 @@ function wire(name: string, employeeId: string): SelfEvaluationWire {
     },
     overallRating: 4,
     overallSummary: 'A steady year.',
+    priorManagerReview: null,
     forwardCommitments: [{ commitment: 'Own the intake rewrite', support: 'Lead mentoring' }],
     commitmentsEditable: false,
 

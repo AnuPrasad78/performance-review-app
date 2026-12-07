@@ -117,6 +117,7 @@ function wireEvaluation(employee: Employee): SelfEvaluationWire {
     managerComments: { contribution: '', strengths: '', development: '', support: '' },
     overallRating: 4,
     overallSummary: 'A steady year.',
+    priorManagerReview: null,
     forwardCommitments: [],
     commitmentsEditable: false,
 

@@ -68,6 +68,7 @@ function openEvaluation(name: string, email: string): SelfEvaluationWire {
     managerComments: { contribution: '', strengths: '', development: '', support: '' },
     overallRating: null,
     overallSummary: '',
+    priorManagerReview: null,
     forwardCommitments: [],
     commitmentsEditable: true,
 

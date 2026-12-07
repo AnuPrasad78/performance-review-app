@@ -35,9 +35,6 @@ export interface SelfEvaluationRecord {
     email so one account's position never leaks into another's on sign-out. */
 export interface ResumeIndices {
   lastStepIndex: number | null
-  /** The yes/no gate's answer rides here because the API record cannot carry
-      it: view-only, per browser, like the resume index beside it. */
-  priorManagerReview: boolean | null
 }
 
 const RESUME_STORAGE_KEY = 'performance-review.employee.resume.v1'
@@ -49,19 +46,17 @@ function resumeKey(email: string): string {
 export function loadResumeIndices(email: string): ResumeIndices {
   try {
     const raw = window.localStorage.getItem(resumeKey(email))
-    if (raw === null) return { lastStepIndex: null, priorManagerReview: null }
+    if (raw === null) return { lastStepIndex: null }
     const parsed: unknown = JSON.parse(raw)
     if (typeof parsed !== 'object' || parsed === null) {
-      return { lastStepIndex: null, priorManagerReview: null }
+      return { lastStepIndex: null }
     }
     const candidate = parsed as Record<string, unknown>
     return {
       lastStepIndex: typeof candidate.lastStepIndex === 'number' ? candidate.lastStepIndex : null,
-      priorManagerReview:
-        typeof candidate.priorManagerReview === 'boolean' ? candidate.priorManagerReview : null,
     }
   } catch {
-    return { lastStepIndex: null, priorManagerReview: null }
+    return { lastStepIndex: null }
   }
 }
 
@@ -148,6 +143,7 @@ export function recordFromApi(data: SelfEvaluationWire): SelfEvaluationRecord {
     })),
     overallRating: ratingOf(data.overallRating),
     overallSummary: data.overallSummary,
+    priorManagerReview: data.priorManagerReview,
     commitments: commitmentsFromApi(data.forwardCommitments),
     acknowledged: data.employeeSignedAt !== null,
   }
@@ -177,6 +173,7 @@ export function payloadFromDraft(draft: SelfEvaluationDraft): SelfEvaluationPart
     // backend — the regression test pins the body's key name.
     selfRating: draft.overallRating,
     overallSummary: draft.overallSummary,
+    priorManagerReview: draft.priorManagerReview,
     forwardCommitments: filledCommitmentsOf(draft),
   }
 }
