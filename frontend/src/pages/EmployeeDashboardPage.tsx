@@ -129,12 +129,9 @@ export function EmployeeDashboardPage() {
             ? 0
             : Math.min(Math.max(resume.lastStepIndex, 0), STEPS.length - 1)
         setSectionIndex(resumedSection)
-        // The yes/no gate is view state, so the API record cannot carry it;
-        // the browser's per-employee entry has the answer to restore.
-        setRecord({
-          ...initial,
-          draft: { ...initial.draft, priorManagerReview: resume.priorManagerReview },
-        })
+        // The yes/no gate's answer lives on the server record now; only the
+        // wizard's step is restored from the browser's per-employee entry.
+        setRecord(initial)
         // Returning is when the last-draft stamp matters: a fresh login
         // carries no client-side save history, so the server's is displayed.
         if (initial.submittedAt === null && initial.lastSavedAt !== null) {
@@ -157,10 +154,7 @@ export function EmployeeDashboardPage() {
       storage only, never into the record the server keeps. */
   useEffect(() => {
     if (record === null) return
-    const indices = {
-      lastStepIndex: sectionIndex,
-      priorManagerReview: record.draft.priorManagerReview,
-    }
+    const indices = { lastStepIndex: sectionIndex }
     const json = JSON.stringify(indices)
     if (json === lastResumeRef.current) return
     lastResumeRef.current = json
@@ -395,13 +389,14 @@ export function EmployeeDashboardPage() {
   const commitmentStarted = draft.commitments.some(
     (row) => row.commitment.trim() !== '' || row.support.trim() !== '',
   )
-  /** The nav's tick means the section is actually filled out, not merely visited. */
-  const stepDone: readonly boolean[] = [
-    questionsDone,
-    overallDone,
-    commitmentStarted || record.submittedAt !== null,
-    record.submittedAt !== null,
-  ]
+  /** The nav's tick means the section is actually filled out, not merely
+      visited — except past submission: the signed review is complete as a
+      whole, so every chip ticks from the record (a submitted form can carry
+      no unfinished section, even one whose live facts can't be re-derived). */
+  const stepDone: readonly boolean[] =
+    record.submittedAt !== null
+      ? [true, true, true, true]
+      : [questionsDone, overallDone, commitmentStarted, false]
 
   // Banner only while the form is both open and unsubmitted — a submitted
   // review has nothing left to close.
@@ -631,24 +626,6 @@ export function EmployeeDashboardPage() {
                           editable until the goal submission deadline.
                         </p>
                       </Card>
-                      <BinaryChoice
-                        question="Do you have prior manager review for the current cycle?"
-                        value={draft.priorManagerReview}
-                        disabled
-                        onChange={() => {}}
-                      />
-                      {draft.priorManagerReview === false ? null : (
-                        <SupportingDocumentsPanel
-                          documents={supports.documents}
-                          loading={supports.loading}
-                          busy={supports.busy}
-                          actionError={supports.actionError}
-                          readOnly
-                          onUpload={supports.handleUpload}
-                          onDelete={supports.handleDelete}
-                          onDownload={supports.handleDownload}
-                        />
-                      )}
                       <ForwardCommitmentsPanel
                         commitments={draft.commitments}
                         readOnly={false}
@@ -684,24 +661,6 @@ export function EmployeeDashboardPage() {
                     <Card caption="Submitted" captionAccent>
                       <p className="muted">Your self-evaluation was submitted. The form is read-only now.</p>
                     </Card>
-                    <BinaryChoice
-                      question="Do you have prior manager review for the current cycle?"
-                      value={draft.priorManagerReview}
-                      disabled
-                      onChange={() => {}}
-                    />
-                    {draft.priorManagerReview === false ? null : (
-                      <SupportingDocumentsPanel
-                        documents={supports.documents}
-                        loading={supports.loading}
-                        busy={supports.busy}
-                        actionError={supports.actionError}
-                        readOnly
-                        onUpload={supports.handleUpload}
-                        onDelete={supports.handleDelete}
-                        onDownload={supports.handleDownload}
-                      />
-                    )}
                     <ReviewSignoffPanel
                       draft={draft}
                       signedAt={record.employeeSignedAt ?? record.submittedAt}

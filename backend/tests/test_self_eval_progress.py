@@ -1,6 +1,6 @@
 """self_eval_progress and submission_deadline_facts — the reminder's numbers.
 
-Pure composition over the six required self-evaluation slots; the board's
+Pure composition over the seven required self-evaluation slots; the board's
 per-row progressPercent and the reminder email's copy both read these."""
 
 import datetime
@@ -30,6 +30,7 @@ def test_cleared_row_is_0_and_full_row_is_100() -> None:
             q4_employee_response="Mentored two juniors",
             self_rating=4,
             employee_overall_comments="Steady year",
+            prior_manager_review=True,
         )
         == 100
     )
@@ -37,29 +38,37 @@ def test_cleared_row_is_0_and_full_row_is_100() -> None:
 
 def test_partial_fills_land_on_the_rounded_scale() -> None:
     assert (
-        progress_for(q1_employee_response="Led the intake rewrite") == 17
-    )  # 1/6
+        progress_for(q1_employee_response="Led the intake rewrite") == 14
+    )  # 1/7
     assert (
         progress_for(
             q1_employee_response="Led the intake rewrite",
             q2_employee_response="Owned the API surface",
             q3_employee_response="Grew into design reviews",
         )
-        == 50
-    )  # 3/6
+        == 43
+    )  # 3/7
     assert (
         progress_for(
             q1_employee_response="Led the intake rewrite",
             self_rating=4,
         )
-        == 33
-    )  # 2/6: one topic plus the rating
+        == 29
+    )  # 2/7: one topic plus the rating
     assert (
         progress_for(
             self_rating=4, employee_overall_comments="Steady year"
         )
-        == 33
+        == 29
     )
+    assert (
+        progress_for(
+            self_rating=4,
+            employee_overall_comments="Steady year",
+            prior_manager_review=False,
+        )
+        == 43
+    )  # 3/7: the gate counts, any answer counts it
 
 
 def test_whitespace_only_answers_do_not_read_as_progress() -> None:

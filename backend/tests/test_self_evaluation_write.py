@@ -41,6 +41,7 @@ def complete_row() -> object:
         q4_employee_response=answers["support"],
         self_rating=4,
         employee_overall_comments="Strong year.",
+        prior_manager_review=True,
         forward_commitments=[
             {"commitment": "Own the intake rewrite", "support": "Lead mentoring"},
             {"commitment": "N/A (Not Applicable)", "support": "N/A (Not Applicable)"},
@@ -125,6 +126,24 @@ def test_submitted_answers_are_frozen() -> None:
     response = save(client, {"responses": full_answers()})
     assert response.status_code == 409
     assert response.json()["code"] == "review_frozen"
+
+
+def test_the_gate_answer_is_a_frozen_member_after_submit() -> None:
+    client, _ = make_client(evaluation_row=evaluation("SELF_EVALUATION_COMPLETED"))
+    response = save(client, {"priorManagerReview": False})
+    assert response.status_code == 409
+    assert response.json()["code"] == "review_frozen"
+
+
+def test_the_gate_answer_is_an_employee_member_of_the_patch() -> None:
+    # The prior-manager-review choice is employee-owned content like any
+    # other: the patch member exists, the row stores bools, and the read
+    # echoes it so any browser renders the chips pressed or empty.
+    client, evaluations = make_client()
+    response = save(client, {"priorManagerReview": True})
+    assert response.status_code == 200
+    assert response.json()["priorManagerReview"] is True
+    assert evaluations.row.prior_manager_review is True
 
 
 def test_manager_phase_rows_stay_frozen_for_the_employee() -> None:
@@ -230,7 +249,14 @@ def test_submit_requires_every_piece() -> None:
     assert response.status_code == 400
     payload = response.json()
     assert payload["code"] == "submission_incomplete"
-    for missing in ["strengths", "development", "support", "self rating", "overall comments"]:
+    for missing in [
+        "strengths",
+        "development",
+        "support",
+        "self rating",
+        "overall comments",
+        "prior manager review",
+    ]:
         assert missing in payload["detail"]
     assert "forward commitments" not in payload["detail"]
 

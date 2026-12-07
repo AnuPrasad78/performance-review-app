@@ -24,6 +24,7 @@ import datetime
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -126,6 +127,10 @@ class Evaluation(Base):
     q4_employee_response: Mapped[str | None] = mapped_column(Text())
     self_rating: Mapped[int | None] = mapped_column(SmallInteger())
     employee_overall_comments: Mapped[str | None] = mapped_column(Text())
+    #: The attachments gate's yes/no answer: the employee's own choice for
+    #: "Do you have a prior manager review for the current cycle?" — answered
+    #: before submission and shown selected on every later read.
+    prior_manager_review: Mapped[bool | None] = mapped_column(Boolean())
     q1_manager_comments: Mapped[str | None] = mapped_column(Text())
     q2_manager_comments: Mapped[str | None] = mapped_column(Text())
     q3_manager_comments: Mapped[str | None] = mapped_column(Text())

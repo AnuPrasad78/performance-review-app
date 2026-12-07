@@ -106,6 +106,7 @@ function openWire(overrides: Record<string, unknown> = {}): Record<string, unkno
     managerComments: EMPTY_RESPONSES,
     overallRating: 4,
     overallSummary: 'Strong year.',
+    priorManagerReview: null,
     forwardCommitments: [
       { commitment: 'Own the intake rewrite', support: 'Lead mentoring' },
       { commitment: 'N/A', support: 'N/A' },
@@ -767,11 +768,48 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     expect(screen.queryByRole('heading', { name: 'Manager Evaluation Response Documents' })).not.toBeInTheDocument()
   })
 
-  it('the submitted view keeps the attachments readable without upload controls', async () => {
-    vi.stubGlobal('fetch', apiReturning(openWire({ submittedAt: '2026-11-20', commitmentsEditable: false })))
+  it('saves the yes/no answer with the evaluation, not browser storage', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', apiReturning(openWire()))
 
     render(page())
-    expect(await screen.findByRole('heading', { name: 'Manager Evaluation Response Documents' })).toBeInTheDocument()
+    await screen.findByDisplayValue('Delivered the intake rewrite.')
+    await user.click(screen.getByRole('button', { name: /Rating/ }))
+    await user.click(screen.getByRole('button', { name: 'Yes' }))
+    await user.click(screen.getByRole('button', { name: 'Save Draft' }))
+    const gateCall = calls.find((call) => call.body?.priorManagerReview === true)
+    expect(gateCall).toBeDefined()
+  })
+
+  it('the submitted view drops the attachments panel — sign-off lists the names', async () => {
+    vi.stubGlobal(
+      'fetch',
+      apiReturning(
+        openWire({ submittedAt: '2026-11-20', commitmentsEditable: false, priorManagerReview: true }),
+      ),
+    )
+
+    render(page())
+    await screen.findByRole('heading', { name: 'Annual Performance Review 2026' })
+    expect(screen.queryByRole('heading', { name: 'Manager Evaluation Response Documents' })).not.toBeInTheDocument()
+    // The read-only sign-off summary is the submitted form's document record.
+    expect(await screen.findByText('Prior manager review documents')).toBeInTheDocument()
+  })
+
+  it('the submitted view reads the yes/no answer back from the record, any browser', async () => {
+    vi.stubGlobal(
+      'fetch',
+      apiReturning(
+        openWire({ submittedAt: '2026-11-20', commitmentsEditable: false, priorManagerReview: true }),
+      ),
+    )
+
+    render(page())
+    await screen.findByRole('heading', { name: 'Annual Performance Review 2026' })
+    // Answered Yes on another machine: the record carries the choice, the
+    // read-only form repeats no answered question or upload controls — the
+    // sign-off summary is the record.
+    expect(screen.queryByText('Do you have prior manager review for the current cycle?')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Upload documents' })).not.toBeInTheDocument()
   })
 })

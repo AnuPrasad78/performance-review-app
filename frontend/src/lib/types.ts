@@ -249,8 +249,8 @@ export interface SelfEvaluationDraft {
   overallRating: RatingValue | null
   overallSummary: string
   /** The yes/no gate above the attachments panel: unanswered until the
-      employee picks one; the panel itself renders only on `true`. Lives in
-      the browser's view state (resume indices), not the API record. */
+      employee picks one; the panel itself renders only on `true`. Stored
+      with the evaluation, so the answer reads back in any browser. */
   priorManagerReview: boolean | null
   commitments: readonly ForwardCommitment[]
   acknowledged: boolean
@@ -310,6 +310,7 @@ export interface SelfEvaluationWire {
   managerComments: TopicResponses
   overallRating: number | null
   overallSummary: string
+  priorManagerReview: boolean | null
   forwardCommitments: { commitment: string; support: string }[]
   /** The server owns the commitment-lock window (open review, or post-submit
       until manager review end); the UI never re-derives it. */
@@ -358,6 +359,7 @@ export interface SelfEvaluationPartial {
   responses?: TopicResponses
   selfRating?: number | null
   overallSummary?: string
+  priorManagerReview?: boolean | null
   forwardCommitments?: { commitment: string; support: string }[]
 }
 

@@ -181,6 +181,7 @@ def render_document(
             evaluation.employee_overall_comments if evaluation is not None else ""
         )
         or "",
+        prior_manager_review=evaluation.prior_manager_review if evaluation is not None else None,
         forward_commitments=_commitments(evaluation),
         commitments_editable=_commitments_editable(evaluation, cycle),
         last_saved_at=_last_saved_at(evaluation),
@@ -283,6 +284,7 @@ async def save_self_evaluation(
         patch.responses is None
         and patch.self_rating is None
         and patch.overall_summary is None
+        and patch.prior_manager_review is None
         and patch.forward_commitments is None
     ):
         raise AppError("Nothing to save.", code="empty_update", status_code=400)
@@ -303,6 +305,7 @@ async def save_self_evaluation(
             patch.responses is not None
             or patch.self_rating is not None
             or patch.overall_summary is not None
+            or patch.prior_manager_review is not None
         )
         if frozen_member:
             raise AppError(
@@ -338,6 +341,8 @@ async def save_self_evaluation(
         evaluation.self_rating = patch.self_rating
     if patch.overall_summary is not None:
         evaluation.employee_overall_comments = patch.overall_summary
+    if patch.prior_manager_review is not None:
+        evaluation.prior_manager_review = patch.prior_manager_review
     if patch.forward_commitments is not None:
         evaluation.forward_commitments = _commitment_rows(patch.forward_commitments)
 
@@ -354,6 +359,10 @@ def _submission_missing_parts(evaluation: Evaluation) -> list[str]:
         parts.append("self rating")
     if (evaluation.employee_overall_comments or "") == "":
         parts.append("overall comments")
+    # The Rate & Attach gate is a mandatory question like any other: the
+    # frontend's validateSelfEvaluation mirrors this same refusal.
+    if evaluation.prior_manager_review is None:
+        parts.append("prior manager review")
     # The commitments sheet asks nothing at submission time: N/A is its
     # admitted no-report — the rows' placeholder and what the render-level
     # fallback shows for unset rows — so blank cells and blank rows never
@@ -363,9 +372,10 @@ def _submission_missing_parts(evaluation: Evaluation) -> list[str]:
 
 
 #: The required slots the progress number counts: the four topic responses,
-#: the self rating, and the overall comments — the biggest number above
-#: _submission_missing_parts' members, so "0 missing parts" always reads 100%.
-_SELF_EVAL_SLOT_COUNT = len(RESPONSE_TOPICS) + 2
+#: the self rating, the overall comments, and the prior-manager-review
+#: gate — the biggest number above _submission_missing_parts' members, so
+#: "0 missing parts" always reads 100%.
+_SELF_EVAL_SLOT_COUNT = len(RESPONSE_TOPICS) + 3
 
 
 def self_eval_progress(evaluation: Evaluation | None) -> int:
@@ -384,6 +394,8 @@ def self_eval_progress(evaluation: Evaluation | None) -> int:
     if evaluation.self_rating is not None:
         filled += 1
     if (evaluation.employee_overall_comments or "").strip() != "":
+        filled += 1
+    if evaluation.prior_manager_review is not None:
         filled += 1
     return round(100 * filled / _SELF_EVAL_SLOT_COUNT)
 

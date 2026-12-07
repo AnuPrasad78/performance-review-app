@@ -71,7 +71,7 @@ def test_an_immediate_send_receipts_every_recipient() -> None:
 
 
 def test_a_receipt_freezes_the_progress_the_email_quoted() -> None:
-    # One employee one-sixth done, another untouched: the receipt's snapshot
+    # One employee one-seventh done, another untouched: the receipt's snapshot
     # reads each one's progress as it stood at the send — the log must be
     # able to answer "what was the progress when the mail left", whatever
     # the roster read says later.
@@ -88,7 +88,7 @@ def test_a_receipt_freezes_the_progress_the_email_quoted() -> None:
         notify_reminders(client, ["EMP-V001", "EMP-V003"], ADMIN)
 
     assert {r.employee_id: r.progress_percent for r in RECEIPT_STUB.rows} == {
-        "EMP-V001": 17,
+        "EMP-V001": 14,
         "EMP-V003": 0,
     }
 
