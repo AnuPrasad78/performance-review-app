@@ -18,13 +18,19 @@ export function validateSelfEvaluation(draft: SelfEvaluationDraft): SelfEvaluati
     draft.overallRating === null ? 'Mandatory field — choose your overall self-rating.' : null
   const overallSummary =
     draft.overallSummary.trim() === '' ? 'Mandatory field — write your overall summary comment.' : null
+  const priorManagerReview =
+    draft.priorManagerReview === null ? 'Mandatory field — choose Yes or No.' : null
   // N/A is the commitments sheet's admitted no-report: a blank cell reads the
   // placeholder, the preview and the PDF render N/A for it, and the backend's
   // submission check treats unset or blank rows the same — so the rows never
   // block submission.
 
   return {
-    fieldErrors: { questionErrors, overallRating, overallSummary },
-    isValid: !hasQuestionErrors && overallRating === null && overallSummary === null,
+    fieldErrors: { questionErrors, overallRating, overallSummary, priorManagerReview },
+    isValid:
+      !hasQuestionErrors &&
+      overallRating === null &&
+      overallSummary === null &&
+      priorManagerReview === null,
   }
 }

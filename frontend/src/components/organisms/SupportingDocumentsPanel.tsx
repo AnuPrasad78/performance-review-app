@@ -73,7 +73,7 @@ export function SupportingDocumentsPanel({
 
   return (
     <Card
-      caption="Supporting Documents"
+      caption="Manager Evaluation Response Documents"
       captionAccent
       className={classes}
       onDragOver={handleDragOver}
@@ -81,8 +81,7 @@ export function SupportingDocumentsPanel({
       onDrop={handleDrop}
     >
       <p className="muted documents-panel__prompt">
-        Upload relevant documents to support your self-evaluation, such as certification proofs or
-        prior manager review for the current cycle.
+        Upload the prior/another manager response for the current cycle.
       </p>
       {!readOnly ? (
         <>

@@ -248,6 +248,10 @@ export interface SelfEvaluationDraft {
   questions: readonly AssessmentQuestion[]
   overallRating: RatingValue | null
   overallSummary: string
+  /** The yes/no gate above the attachments panel: unanswered until the
+      employee picks one; the panel itself renders only on `true`. Lives in
+      the browser's view state (resume indices), not the API record. */
+  priorManagerReview: boolean | null
   commitments: readonly ForwardCommitment[]
   acknowledged: boolean
 }
@@ -256,6 +260,7 @@ export interface SelfEvaluationFieldErrors {
   questionErrors: Partial<Record<AssessmentQuestionId, string>>
   overallRating: string | null
   overallSummary: string | null
+  priorManagerReview: string | null
 }
 
 export interface SelfEvaluationValidation {

@@ -6,6 +6,7 @@ import { OverallRatingPanel } from '../components/organisms/OverallRatingPanel'
 import { SupportingDocumentsPanel } from '../components/organisms/SupportingDocumentsPanel'
 import { ForwardCommitmentsPanel } from '../components/organisms/ForwardCommitmentsPanel'
 import { ReviewSignoffPanel } from '../components/organisms/ReviewSignoffPanel'
+import { BinaryChoice } from '../components/molecules/BinaryChoice'
 import { Button } from '../components/atoms/Button'
 import { Skeleton } from '../components/atoms/Skeleton'
 import { Card } from '../components/atoms/Card'
@@ -128,7 +129,12 @@ export function EmployeeDashboardPage() {
             ? 0
             : Math.min(Math.max(resume.lastStepIndex, 0), STEPS.length - 1)
         setSectionIndex(resumedSection)
-        setRecord(initial)
+        // The yes/no gate is view state, so the API record cannot carry it;
+        // the browser's per-employee entry has the answer to restore.
+        setRecord({
+          ...initial,
+          draft: { ...initial.draft, priorManagerReview: resume.priorManagerReview },
+        })
         // Returning is when the last-draft stamp matters: a fresh login
         // carries no client-side save history, so the server's is displayed.
         if (initial.submittedAt === null && initial.lastSavedAt !== null) {
@@ -151,7 +157,10 @@ export function EmployeeDashboardPage() {
       storage only, never into the record the server keeps. */
   useEffect(() => {
     if (record === null) return
-    const indices = { lastStepIndex: sectionIndex }
+    const indices = {
+      lastStepIndex: sectionIndex,
+      priorManagerReview: record.draft.priorManagerReview,
+    }
     const json = JSON.stringify(indices)
     if (json === lastResumeRef.current) return
     lastResumeRef.current = json
@@ -305,7 +314,8 @@ export function EmployeeDashboardPage() {
       setSectionIndex(0)
     } else if (
       outcome.fieldErrors.overallRating !== null ||
-      outcome.fieldErrors.overallSummary !== null
+      outcome.fieldErrors.overallSummary !== null ||
+      outcome.fieldErrors.priorManagerReview !== null
     ) {
       setSectionIndex(1)
     }
@@ -378,7 +388,10 @@ export function EmployeeDashboardPage() {
       server's submitted truth counts as done by definition. The Sign-off
       row itself stays its own line. */
   const questionsDone = draft.questions.every((q) => q.employeeResponse.trim() !== '')
-  const overallDone = draft.overallRating !== null && draft.overallSummary.trim() !== ''
+  const overallDone =
+    draft.overallRating !== null &&
+    draft.overallSummary.trim() !== '' &&
+    draft.priorManagerReview !== null
   const commitmentStarted = draft.commitments.some(
     (row) => row.commitment.trim() !== '' || row.support.trim() !== '',
   )
@@ -465,16 +478,27 @@ export function EmployeeDashboardPage() {
                   onRatingSelect={(rating) => updateDraft((current) => ({ ...current, overallRating: rating }))}
                   onSummaryChange={(summary) => updateDraft((current) => ({ ...current, overallSummary: summary }))}
                 />
-                <SupportingDocumentsPanel
-                  documents={supports.documents}
-                  loading={supports.loading}
-                  busy={supports.busy}
-                  actionError={supports.actionError}
-                  readOnly={!answersEditable}
-                  onUpload={supports.handleUpload}
-                  onDelete={supports.handleDelete}
-                  onDownload={supports.handleDownload}
+                <BinaryChoice
+                  question="Do you have prior manager review for the current cycle?"
+                  value={draft.priorManagerReview}
+                  disabled={!answersEditable}
+                  error={validation?.fieldErrors.priorManagerReview ?? null}
+                  onChange={(value) =>
+                    updateDraft((current) => ({ ...current, priorManagerReview: value }))
+                  }
                 />
+                {draft.priorManagerReview === true ? (
+                  <SupportingDocumentsPanel
+                    documents={supports.documents}
+                    loading={supports.loading}
+                    busy={supports.busy}
+                    actionError={supports.actionError}
+                    readOnly={!answersEditable}
+                    onUpload={supports.handleUpload}
+                    onDelete={supports.handleDelete}
+                    onDownload={supports.handleDownload}
+                  />
+                ) : null}
               </>
             ) : null}
             {step.key === 'commitments' ? (
@@ -605,16 +629,24 @@ export function EmployeeDashboardPage() {
                           editable until the goal submission deadline.
                         </p>
                       </Card>
-                      <SupportingDocumentsPanel
-                        documents={supports.documents}
-                        loading={supports.loading}
-                        busy={supports.busy}
-                        actionError={supports.actionError}
-                        readOnly
-                        onUpload={supports.handleUpload}
-                        onDelete={supports.handleDelete}
-                        onDownload={supports.handleDownload}
+                      <BinaryChoice
+                        question="Do you have prior manager review for the current cycle?"
+                        value={draft.priorManagerReview}
+                        disabled
+                        onChange={() => {}}
                       />
+                      {draft.priorManagerReview === false ? null : (
+                        <SupportingDocumentsPanel
+                          documents={supports.documents}
+                          loading={supports.loading}
+                          busy={supports.busy}
+                          actionError={supports.actionError}
+                          readOnly
+                          onUpload={supports.handleUpload}
+                          onDelete={supports.handleDelete}
+                          onDownload={supports.handleDownload}
+                        />
+                      )}
                       <ForwardCommitmentsPanel
                         commitments={draft.commitments}
                         readOnly={false}
@@ -650,16 +682,24 @@ export function EmployeeDashboardPage() {
                     <Card caption="Submitted" captionAccent>
                       <p className="muted">Your self-evaluation was submitted. The form is read-only now.</p>
                     </Card>
-                    <SupportingDocumentsPanel
-                      documents={supports.documents}
-                      loading={supports.loading}
-                      busy={supports.busy}
-                      actionError={supports.actionError}
-                      readOnly
-                      onUpload={supports.handleUpload}
-                      onDelete={supports.handleDelete}
-                      onDownload={supports.handleDownload}
+                    <BinaryChoice
+                      question="Do you have prior manager review for the current cycle?"
+                      value={draft.priorManagerReview}
+                      disabled
+                      onChange={() => {}}
                     />
+                    {draft.priorManagerReview === false ? null : (
+                      <SupportingDocumentsPanel
+                        documents={supports.documents}
+                        loading={supports.loading}
+                        busy={supports.busy}
+                        actionError={supports.actionError}
+                        readOnly
+                        onUpload={supports.handleUpload}
+                        onDelete={supports.handleDelete}
+                        onDownload={supports.handleDownload}
+                      />
+                    )}
                     <ReviewSignoffPanel
                       draft={draft}
                       signedAt={record.employeeSignedAt ?? record.submittedAt}
