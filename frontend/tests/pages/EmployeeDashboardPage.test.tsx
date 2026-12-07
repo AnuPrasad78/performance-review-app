@@ -743,10 +743,10 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     expect(
       await screen.findByText(/Do you have prior manager review for the current cycle/),
     ).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Manager Evaluation Response Documents' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Manager evaluation response documents' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Yes' }))
 
-    expect(await screen.findByRole('heading', { name: 'Manager Evaluation Response Documents' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Manager evaluation response documents' })).toBeInTheDocument()
     expect(
       calls.some(
         (call) => call.url.includes('/api/evaluations/me/documents') && call.method === undefined,
@@ -762,10 +762,10 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     await screen.findByDisplayValue('Delivered the intake rewrite.')
     await user.click(screen.getByRole('button', { name: /Rating/ }))
     await user.click(screen.getByRole('button', { name: 'Yes' }))
-    expect(await screen.findByRole('heading', { name: 'Manager Evaluation Response Documents' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Manager evaluation response documents' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'No' }))
-    expect(screen.queryByRole('heading', { name: 'Manager Evaluation Response Documents' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Manager evaluation response documents' })).not.toBeInTheDocument()
   })
 
   it('saves the yes/no answer with the evaluation, not browser storage', async () => {
@@ -791,7 +791,7 @@ describe('EmployeeDashboardPage — supporting documents', () => {
 
     render(page())
     await screen.findByRole('heading', { name: 'Annual Performance Review 2026' })
-    expect(screen.queryByRole('heading', { name: 'Manager Evaluation Response Documents' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Manager evaluation response documents' })).not.toBeInTheDocument()
     // The read-only sign-off summary is the submitted form's document record.
     expect(await screen.findByText('Prior manager review documents')).toBeInTheDocument()
   })

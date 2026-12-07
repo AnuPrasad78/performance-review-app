@@ -1412,6 +1412,8 @@ a { color: var(--teal-deep); }
 .binary-choice { display: flex; flex-direction: column; gap: 9.6px; }
 .binary-choice .question-panel__prompt { font-size: 13px; margin: 0; }
 .documents-panel .card__caption { font-size: 12.5px; text-transform: none; }
+/* the upload button reads at the hint's size, lighter than the action row */
+.documents-panel .btn--ghost { font-size: 10px; }
 /* the card itself is the drop zone: while a drag hovers it, the hairline
    burns teal and the wash announces the landing */
 /* the whole panel reads in Inter (the brand-bar/hero precedent); the .btn

@@ -73,7 +73,7 @@ export function SupportingDocumentsPanel({
 
   return (
     <Card
-      caption="Manager Evaluation Response Documents"
+      caption="Manager evaluation response documents"
       captionAccent
       className={classes}
       onDragOver={handleDragOver}
