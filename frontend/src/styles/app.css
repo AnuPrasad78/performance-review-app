@@ -1405,7 +1405,7 @@ a { color: var(--teal-deep); }
    Same flex stack as .rating-panel; rows keep a hairline divider and
    consume tokens only. */
 .documents-panel { display: flex; flex-direction: column; gap: 12.8px; }
-.documents-panel .card__caption { font-size: 12.5px; }
+.documents-panel .card__caption { font-size: 12.5px; text-transform: none; }
 /* the card itself is the drop zone: while a drag hovers it, the hairline
    burns teal and the wash announces the landing */
 /* the whole panel reads in Inter (the brand-bar/hero precedent); the .btn
@@ -1416,7 +1416,6 @@ a { color: var(--teal-deep); }
    housekeeping copy inherits */
 .documents-panel__prompt { font-size: 13px; line-height: 1.5; max-width: 576px; margin: 0; }
 .documents-panel__hint { margin: 0; letter-spacing: 0.04em; font-size: 13px; }
-.documents-panel__empty { font-size: 13px; padding: 12.8px 0; margin: 0; }
 .documents-panel__error { margin: 0; }
 .documents-panel__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .documents-panel__row {

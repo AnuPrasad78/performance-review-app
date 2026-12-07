@@ -89,7 +89,9 @@ export function SupportingDocumentsPanel({
           <Button variant="ghost" busy={busy} onClick={() => inputRef.current?.click()}>
             Upload documents
           </Button>
-          <p className="muted documents-panel__hint">PDF, DOC, DOCX, JPG, PNG</p>
+          <p className="muted documents-panel__hint">
+            PDF, DOC, DOCX, JPG, PNG · Max file size 5 MB
+          </p>
           <input
             ref={inputRef}
             type="file"
@@ -110,12 +112,7 @@ export function SupportingDocumentsPanel({
         <p className="muted" role="status">
           Loading your documents.
         </p>
-      ) : documents.length === 0 ? (
-        <p className="muted documents-panel__empty">
-          Upload your first document with the button above — they travel with your
-          self-evaluation.
-        </p>
-      ) : (
+      ) : documents.length === 0 ? null : (
         <ul className="documents-panel__list">
           {documents.map((document) => (
             <li key={document.documentId} className="documents-panel__row">
