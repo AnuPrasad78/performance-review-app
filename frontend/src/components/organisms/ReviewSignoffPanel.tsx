@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { Icon } from '../atoms/Icon'
 import { QUESTION_LABELS, RATING_SCALE_REFERENCE } from '../../lib/selfEvaluationContent'
 import { formatIsoDate, todayIsoDate } from '../../lib/dates'
-import type { SelfEvaluationDraft } from '../../lib/types'
+import type { SelfEvaluationDraft, SupportingDocument } from '../../lib/types'
 
 export interface ReviewSignoffPanelProps {
   draft: SelfEvaluationDraft
   signedAt: string | null
   readOnly: boolean
   acknowledged: boolean
+  documents?: readonly SupportingDocument[]
   onAcknowledgeChange?: (value: boolean) => void
 }
 
@@ -60,6 +61,7 @@ export function ReviewSignoffPanel({
   signedAt,
   readOnly,
   acknowledged,
+  documents,
   onAcknowledgeChange,
 }: ReviewSignoffPanelProps) {
   const rating = RATING_SCALE_REFERENCE.find((entry) => entry.value === draft.overallRating)
@@ -102,6 +104,20 @@ export function ReviewSignoffPanel({
           <p className="review-summary__prompt">Overall comments</p>
           <SummaryAnswer value={draft.overallSummary} />
         </div>
+        {draft.priorManagerReview === true ? (
+          <div className="review-summary__entry">
+            <p className="review-summary__prompt">Prior manager review documents</p>
+            {documents === undefined || documents.length === 0 ? (
+              <p className="review-summary__answer">N/A</p>
+            ) : (
+              <ul className="review-summary__answer review-summary__documents">
+                {documents.map((document) => (
+                  <li key={document.documentId}>{document.fileName}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
       </SignoffSection>
 
       <SignoffSection title="Forward Commitments">

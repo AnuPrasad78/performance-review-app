@@ -518,6 +518,7 @@ export function EmployeeDashboardPage() {
                 signedAt={record.employeeSignedAt}
                 readOnly={!answersEditable}
                 acknowledged={acknowledged}
+                documents={supports.documents}
                 onAcknowledgeChange={setAcknowledged}
               />
             ) : null}
@@ -600,6 +601,7 @@ export function EmployeeDashboardPage() {
                         signedAt={record.employeeSignedAt ?? record.submittedAt}
                         readOnly
                         acknowledged
+                        documents={supports.documents}
                       />
                       <div className="form-actions wizard-actions form-actions--split">
                         <div>
@@ -705,6 +707,7 @@ export function EmployeeDashboardPage() {
                       signedAt={record.employeeSignedAt ?? record.submittedAt}
                       readOnly
                       acknowledged
+                      documents={supports.documents}
                     />
                     <div className="form-actions wizard-actions form-actions--split">
                       <div />

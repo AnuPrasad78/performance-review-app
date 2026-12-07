@@ -1255,6 +1255,8 @@ a { color: var(--teal-deep); }
 }
 /* a blank answer never signs: it names the missing field in the red */
 .review-summary__answer--missing { color: rgba(213, 3, 42, 1); }
+/* uploaded file names in the sign-off read as a plain list, not a gap */
+.review-summary__documents { margin: 0; padding-left: 20px; list-style: disc; }
 /* the submitted sheet's notice: heavy ink at the design's size, above the
    editable forward commitments */
 .committed-open-note { margin: 0; font-size: 14px; font-weight: 700; color: rgba(14, 14, 14, 1); }
