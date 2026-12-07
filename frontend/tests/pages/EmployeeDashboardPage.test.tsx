@@ -112,7 +112,10 @@ function openWire(overrides: Record<string, unknown> = {}): Record<string, unkno
       { commitment: 'N/A', support: 'N/A' },
     ],
     commitmentsEditable: true,
-    lastSavedAt: '2026-11-24T16:05:00Z',
+  
+    managerRating: null,
+    managerOverallComments: '',
+  lastSavedAt: '2026-11-24T16:05:00Z',
     ...overrides,
   }
 }

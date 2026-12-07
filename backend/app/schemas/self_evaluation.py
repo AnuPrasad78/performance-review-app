@@ -56,6 +56,11 @@ class SelfEvaluationOut(ApiModel):
     employee_signed_at: datetime.date | None
     responses: QuestionResponses
     manager_comments: QuestionResponses
+    #: The manager's overall verdict — rides the same wire as manager_comments
+    #: (added with the Manager View so one parser serves the employee form and
+    #: the manager's read of the same document).
+    manager_rating: int | None
+    manager_overall_comments: str
     overall_rating: int | None
     overall_summary: str
     forward_commitments: list[ForwardCommitmentOut]

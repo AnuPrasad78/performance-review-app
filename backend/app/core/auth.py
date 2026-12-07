@@ -36,6 +36,7 @@ from app.core.errors import AppError
 from app.core.sessions import read_session
 from app.models.employee import Employee
 from app.repositories.employee_repository import EmployeeRepository, get_employee_repository
+from app.services.manager_access import is_manager
 
 AuthRole = Literal["admin", "employee"]
 
@@ -157,6 +158,25 @@ async def get_admin_user(
         raise AppError(
             "The review console is for HR administrators.",
             code="admin_required",
+            status_code=403,
+        )
+    return user
+
+
+async def get_manager_user(
+    user: Annotated[AuthUser, Depends(get_roster_user)],
+    repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
+) -> AuthUser:
+    """The Manager View's role gate, stacked on get_roster_user the way
+    get_admin_user stacks on get_current_user: the roster decides the role
+    (services/manager_access owns the rule), this dependency is every
+    manager-gated route's single inheritance point — enforcement lives on
+    the server, the frontend only adapts to what it shows."""
+    manager = await is_manager(user.name, user.employee_id, repository)
+    if not manager:
+        raise AppError(
+            "The manager view is for reporting managers.",
+            code="manager_required",
             status_code=403,
         )
     return user
