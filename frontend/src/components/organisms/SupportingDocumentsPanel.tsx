@@ -13,10 +13,19 @@ export interface SupportingDocumentsPanelProps {
   onUpload(file: File): void
   onDelete(documentId: number): void
   onDownload(document: SupportingDocument): void
+  /** Card-title override for other readers of the same panel (the manager
+      view reads the employee's list); the default is the employee's own. */
+  caption?: string
+  /** Explainer line under the title; null hides it — reader-facing renders
+      don't upload-talk. */
+  prompt?: string | null
 }
 
 const ACCEPTED_FILES =
   '.pdf,.doc,.docx,.jpg,.png,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png'
+
+const DEFAULT_CAPTION = 'Manager Evaluation Response Documents'
+const DEFAULT_PROMPT = 'Upload the prior/another manager response for the current cycle.'
 
 /** Rendered bytes as a "1.2 MB"-shaped value — the only reader the row's
     sizeBytes has, so the unit ladder exists once here. */
@@ -35,6 +44,8 @@ export function SupportingDocumentsPanel({
   onUpload,
   onDelete,
   onDownload,
+  caption = DEFAULT_CAPTION,
+  prompt = DEFAULT_PROMPT,
 }: SupportingDocumentsPanelProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
@@ -73,16 +84,16 @@ export function SupportingDocumentsPanel({
 
   return (
     <Card
-      caption="Manager Evaluation Response Documents"
+      caption={caption}
       captionAccent
       className={classes}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <p className="muted documents-panel__prompt">
-        Upload the prior/another manager response for the current cycle.
-      </p>
+      {prompt !== null ? (
+        <p className="muted documents-panel__prompt">{prompt}</p>
+      ) : null}
       {!readOnly ? (
         <>
           <Button variant="ghost" busy={busy} onClick={() => inputRef.current?.click()}>

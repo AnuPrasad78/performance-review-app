@@ -315,7 +315,7 @@ export interface SelfEvaluationWire {
   overallRating: number | null
   overallSummary: string
   priorManagerReview: boolean | null
-  forwardCommitments: { commitment: string; support: string }[]
+  forwardCommitments: { commitment: string; support: string; managerComment?: string }[]
   /** The server owns the commitment-lock window (open review, or post-submit
       until manager review end); the UI never re-derives it. */
   commitmentsEditable: boolean
@@ -578,4 +578,43 @@ export interface ManagerCommentsPartial {
   managerComments?: TopicResponses
   managerRating?: number
   managerOverallComments?: string
+  /** Positional against forwardCommitments — rule 1: accepted by the
+      backend only after the goal deadline closed the sheet. */
+  commitmentComments?: string[]
 }
+
+
+/** The coverage configuration — GET/POST /api/manager/delegations. */
+export interface DelegationWire {
+  delegationId: number
+  delegate: Employee
+  /** False = the whole direct-report team; true = the named employees. */
+  teamWide: boolean
+  coveringEmployees: Employee[]
+  startsOn: string | null
+  endsOn: string | null
+  assignedBy: 'MANAGER' | 'HR' | 'ADMIN'
+  status: 'ACTIVE' | 'ENDED'
+}
+
+export type DelegationsResult =
+  | { ok: true; delegations: DelegationWire[]; peers: Employee[] }
+  | { ok: false; detail: string; code: string }
+
+export type DelegationAssignResult =
+  | { ok: true; delegation: DelegationWire }
+  | { ok: false; detail: string; code: string }
+
+/** One covered review — GET /api/manager/delegated-reviews. */
+export interface DelegatedReviewWire {
+  employee: Employee
+  status: ReviewStatus
+  submittedAt: string | null
+  delegatedBy: string
+  assignedBy: 'MANAGER' | 'HR' | 'ADMIN'
+  coveredUntil: string | null
+}
+
+export type DelegatedReviewsResult =
+  | { ok: true; reviews: DelegatedReviewWire[] }
+  | { ok: false; detail: string; code: string }

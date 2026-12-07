@@ -1,7 +1,8 @@
 """Manager View contracts: the roster-decided manager gate, the reportee
-board, submitted-only document reads and manager-comment saves, and the
-meeting schedule's conflict rule. Repositories are stubbed, so no database
-is involved."""
+board, submitted-only document reads and manager-comment saves, the
+reportee's forward commitments and attached documents, and the meeting
+schedule's conflict rule. Repositories are stubbed, so no database is
+involved."""
 
 import datetime
 
@@ -9,8 +10,10 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings, get_settings
 from app.main import create_app
+from app.models.document import SupportingDocument
 from app.models.employee import Employee
 from app.models.meeting import Meeting
+from app.repositories.document_repository import get_document_repository
 from app.repositories.employee_repository import get_employee_repository
 from app.repositories.meeting_repository import get_meeting_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
@@ -72,6 +75,29 @@ class StubRosterRepository:
         return sorted(pairs, key=lambda pair: (pair[0].employee_name, pair[0].employee_id))
 
 
+class StubDocumentRepository:
+    def __init__(self, rows: list[SupportingDocument]) -> None:
+        self.rows = rows
+
+    async def list_for_evaluation(self, evaluation_id: int) -> list[SupportingDocument]:
+        return [row for row in self.rows if row.evaluation_id == evaluation_id]
+
+    async def get_for_evaluation(
+        self, evaluation_id: int, document_id: int
+    ) -> SupportingDocument | None:
+        return next(
+            (
+                row
+                for row in self.rows
+                if row.evaluation_id == evaluation_id and row.document_id == document_id
+            ),
+            None,
+        )
+
+    async def load_data(self, document: SupportingDocument) -> bytes:
+        return document.file_data
+
+
 class StubMeetingRepository:
     def __init__(self, rows: list[Meeting] | None = None) -> None:
         self.rows = list(rows or [])
@@ -123,10 +149,24 @@ def meeting(**overrides: object) -> Meeting:
     return row
 
 
+def document(
+    evaluation_id: int, document_id: int, file_name: str, content_type: str
+) -> SupportingDocument:
+    return SupportingDocument(
+        document_id=document_id,
+        evaluation_id=evaluation_id,
+        file_name=file_name,
+        content_type=content_type,
+        size_bytes=4,
+        file_data=b"%PDF" if content_type == "application/pdf" else b"\x89PNG",
+    )
+
+
 def make_manager_client(
     employees: list[Employee],
     rows: dict[str, object] | None = None,
     meetings: list[Meeting] | None = None,
+    documents: list[SupportingDocument] | None = None,
 ) -> tuple[TestClient, StubMeetingRepository]:
     settings = Settings(
         database_url="postgresql+asyncpg://ignored:ignored@localhost:5432/ignored"
@@ -139,6 +179,9 @@ def make_manager_client(
     app.dependency_overrides[get_review_cycle_repository] = lambda: CycleRepository()
     meetings_repo = StubMeetingRepository(meetings if meetings is not None else [meeting()])
     app.dependency_overrides[get_meeting_repository] = lambda: meetings_repo
+    app.dependency_overrides[get_document_repository] = lambda: StubDocumentRepository(
+        documents or []
+    )
     return TestClient(app), meetings_repo
 
 
@@ -218,6 +261,121 @@ def test_reportee_document_read_rejects_non_reportees() -> None:
 
     assert response.status_code == 403
     assert response.json()["code"] == "not_a_direct_reportee"
+
+
+def test_reportee_document_read_carries_forward_commitments() -> None:
+    rows = {ASHA.employee_id: evaluation("SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id)}
+    client, _ = make_manager_client(ROSTER, rows=rows)
+
+    response = client.get(
+        f"/api/manager/reportees/{ASHA.employee_id}/evaluation", headers=MANAGER_HEADERS
+    )
+
+    assert response.status_code == 200
+    commitments = response.json()["forwardCommitments"]
+    assert commitments == [
+        {
+            "commitment": "Own the intake rewrite",
+            "support": "Lead mentoring",
+            "managerComment": None,
+        }
+    ]
+
+
+def test_reportee_documents_list_serves_submitted_pair_only() -> None:
+    rows = {
+        ASHA.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id, evaluation_id=7
+        )
+    }
+    documents = [
+        document(7, 3, "Asha_Menon_CY2025_Review.pdf", "application/pdf"),
+        document(9, 4, "someone_else.png", "image/png"),
+    ]
+    client, _ = make_manager_client(ROSTER, rows=rows, documents=documents)
+
+    response = client.get(
+        f"/api/manager/reportees/{ASHA.employee_id}/documents", headers=MANAGER_HEADERS
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert [one["documentId"] for one in payload["documents"]] == [3]
+    assert payload["documents"][0]["fileName"] == "Asha_Menon_CY2025_Review.pdf"
+    assert payload["documents"][0]["contentType"] == "application/pdf"
+    assert payload["documents"][0]["sizeBytes"] == 4
+    # The wire is metadata only — bytes ride the content route.
+    assert "fileData" not in payload["documents"][0]
+    assert "file_data" not in payload["documents"][0]
+
+
+def test_reportee_documents_list_needs_the_review_submitted() -> None:
+    rows = {
+        ASHA.employee_id: evaluation(
+            "SELF_EVALUATION_IN_PROGRESS", employee_id=ASHA.employee_id, evaluation_id=7
+        )
+    }
+    client, _ = make_manager_client(
+        ROSTER, rows=rows, documents=[document(7, 3, "draft.pdf", "application/pdf")]
+    )
+
+    response = client.get(
+        f"/api/manager/reportees/{ASHA.employee_id}/documents", headers=MANAGER_HEADERS
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "review_not_completed"
+
+
+def test_reportee_documents_list_rejects_non_reportees() -> None:
+    client, _ = make_manager_client(ROSTER)
+
+    response = client.get(
+        f"/api/manager/reportees/{VIKRAM.employee_id}/documents", headers=MANAGER_HEADERS
+    )
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "not_a_direct_reportee"
+
+
+def test_reportee_document_download_serves_stored_bytes() -> None:
+    rows = {
+        ASHA.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id, evaluation_id=7
+        )
+    }
+    client, _ = make_manager_client(
+        ROSTER, rows=rows, documents=[document(7, 3, "Asha_2025.pdf", "application/pdf")]
+    )
+
+    response = client.get(
+        f"/api/manager/reportees/{ASHA.employee_id}/documents/3/content",
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert response.content == b"%PDF"
+    assert response.headers["Content-Disposition"] == 'attachment; filename="Asha_2025.pdf"'
+
+
+def test_reportee_document_download_answers_missing_for_other_rows_ids() -> None:
+    rows = {
+        ASHA.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id, evaluation_id=7
+        )
+    }
+    # id 4 hangs off another employee's evaluation — same envelope as absent.
+    client, _ = make_manager_client(
+        ROSTER, rows=rows, documents=[document(9, 4, "other.png", "image/png")]
+    )
+
+    response = client.get(
+        f"/api/manager/reportees/{ASHA.employee_id}/documents/4/content",
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "document_missing"
 
 
 def test_manager_comments_save_writes_question_columns() -> None:

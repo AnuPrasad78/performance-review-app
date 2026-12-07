@@ -1,18 +1,25 @@
-"""Manager use cases: reportee board, a reportee's submitted document, and
-the saving of the manager's columns on it.
+"""Manager use cases: reportee board, a reportee's submitted document with
+its forward commitments and attached documents, and the saving of the
+manager's columns on it.
 
 Reuse rules this module lives for: the cycle is the same current_cycle the
 employee view and the admin board read, the wire status word and submitted
-stamp are the same mappings the board renders, and the document is the same
+stamp are the same mappings the board renders, the document is the same
 render_document the employee GET and the admin download serve — one client
-parser covers all three.
+parser covers all three — and the attachment list/download are the same
+wire models and download headers the employee's own documents endpoints
+serve, so no second documents vocabulary exists.
 
 The gates beyond get_manager_user are object-level (CLAUDE.md's security
 rule): a manager may only touch evaluations of rows that name them as
 reporting manager, and only once the review left the employee's hands (the
-shared PAST_SUBMISSION_WORDS bucket). Saving the manager's columns stamps
-manager_started_at once but never advances the lifecycle — status moves are
-their own feature, not this one.
+shared PAST_SUBMISSION_WORDS bucket). The same two gates cover the
+attachments: a reportee's documents list answers like the review read —
+409 until submission, 403 for anyone else's report — and a document id is
+looked up against the evaluation it hangs off, so another employee's
+attachment id answers with the same 404 as a missing one. Saving the
+manager's columns stamps manager_started_at once but never advances the
+lifecycle — status moves are their own feature, not this one.
 """
 
 import datetime
@@ -22,8 +29,10 @@ from app.core.errors import AppError
 from app.models.employee import Employee
 from app.models.evaluation import RESPONSE_TOPICS, Evaluation
 from app.models.review_cycle import ReviewCycle
+from app.repositories.document_repository import DocumentRepository
 from app.repositories.employee_repository import EmployeeRepository
 from app.repositories.review_cycle_repository import ReviewCycleRepository
+from app.schemas.documents import SupportingDocumentList
 from app.schemas.manager import ManagerCommentsPatch, ManagerReporteeList
 from app.schemas.self_evaluation import ReviewStatusEntry, SelfEvaluationOut
 from app.services.roster_mapping import to_row
@@ -32,8 +41,10 @@ from app.services.self_evaluation import (
     _board_status,
     _signed_at,
     current_cycle,
+    enforce_commitment_comments,
     render_document,
 )
+from app.services.supporting_documents import document_out, download_headers
 
 
 def _not_a_direct_reportee() -> AppError:
@@ -41,6 +52,14 @@ def _not_a_direct_reportee() -> AppError:
         "Only your direct reports' reviews are visible here.",
         code="not_a_direct_reportee",
         status_code=403,
+    )
+
+
+def _document_missing() -> AppError:
+    return AppError(
+        "That document is not on this self-evaluation.",
+        code="document_missing",
+        status_code=404,
     )
 
 
@@ -120,8 +139,50 @@ async def reportee_evaluation(
 ) -> SelfEvaluationOut:
     cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
     reportee, evaluation = _reportee_pair(employee_id, pairs)
-    _submitted_evaluation(evaluation)
+    evaluation = _submitted_evaluation(evaluation)
     return render_document(reportee, cycle, evaluation)
+
+
+async def reportee_documents(
+    user: AuthUser,
+    employee_id: str,
+    *,
+    employee_repository: EmployeeRepository,
+    cycle_repository: ReviewCycleRepository,
+    document_repository: DocumentRepository,
+) -> SupportingDocumentList:
+    """A submitted reportee's attached documents — the same SupportingDocumentList
+    wire the employee's own documents list serves; metadata only, the bytes
+    ride the content route below."""
+    _cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
+    evaluation = _reportee_pair(employee_id, pairs)[1]
+    evaluation = _submitted_evaluation(evaluation)
+    rows = await document_repository.list_for_evaluation(evaluation.evaluation_id)
+    return SupportingDocumentList(documents=[document_out(row) for row in rows])
+
+
+async def reportee_document_content(
+    user: AuthUser,
+    employee_id: str,
+    document_id: int,
+    *,
+    employee_repository: EmployeeRepository,
+    cycle_repository: ReviewCycleRepository,
+    document_repository: DocumentRepository,
+) -> tuple[str, str, bytes]:
+    """One attachment's bytes for the manager — looked up against the
+    reportee's own evaluation so an id from another employee's row resolves
+    to the missing shape, never a cross-ownership read."""
+    _cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
+    evaluation = _reportee_pair(employee_id, pairs)[1]
+    evaluation = _submitted_evaluation(evaluation)
+    document = await document_repository.get_for_evaluation(
+        evaluation.evaluation_id, document_id
+    )
+    if document is None:
+        raise _document_missing()
+    data = await document_repository.load_data(document)
+    return download_headers(document, data)
 
 
 async def save_manager_comments(
@@ -132,10 +193,29 @@ async def save_manager_comments(
     employee_repository: EmployeeRepository,
     cycle_repository: ReviewCycleRepository,
 ) -> SelfEvaluationOut:
+    # The validation lives once, in save_columns — the pre-check here
+    # predates the extracted rule set and would refuse a patch that carries
+    # only commitment comments (an empty-looking batch, but not).
+    cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
+    reportee, evaluation = _reportee_pair(employee_id, pairs)
+    evaluation = _submitted_evaluation(evaluation)
+    return save_columns(reportee, cycle, evaluation, patch)
+
+
+def save_columns(
+    reportee: Employee,
+    cycle: ReviewCycle,
+    evaluation: Evaluation,
+    patch: ManagerCommentsPatch,
+) -> SelfEvaluationOut:
+    """The manager columns' rule set the two authorized paths share — the
+    owner's save here and the covered save through the delegations
+    service — so the stamps and validations exist once, in save order."""
     if (
         patch.manager_comments is None
         and patch.manager_rating is None
         and patch.manager_overall_comments is None
+        and patch.commitment_comments is None
     ):
         raise AppError("Nothing to save.", code="empty_update", status_code=400)
     if patch.manager_rating is not None and not (1 <= patch.manager_rating <= 5):
@@ -144,10 +224,6 @@ async def save_manager_comments(
             code="manager_rating_range",
             status_code=400,
         )
-    cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
-    reportee, evaluation = _reportee_pair(employee_id, pairs)
-    evaluation = _submitted_evaluation(evaluation)
-
     if evaluation.manager_started_at is None:
         evaluation.manager_started_at = datetime.datetime.now(datetime.UTC)
     if patch.manager_comments is not None:
@@ -158,5 +234,8 @@ async def save_manager_comments(
         evaluation.manager_rating = patch.manager_rating
     if patch.manager_overall_comments is not None:
         evaluation.manager_overall_comments = patch.manager_overall_comments
+    if patch.commitment_comments is not None:
+        enforce_commitment_comments(evaluation, cycle, patch.commitment_comments)
+        evaluation.manager_commitment_comments = list(patch.commitment_comments)
 
     return render_document(reportee, cycle, evaluation)

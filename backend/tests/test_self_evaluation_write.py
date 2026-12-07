@@ -113,7 +113,7 @@ def test_more_commitments_than_the_cap_is_rejected() -> None:
     body = {
         "forwardCommitments": [
             {"commitment": f"#{index}", "support": ""}
-            for index in range(1, 5)
+            for index in range(1, 12)
         ],
     }
     response = save(client, body)

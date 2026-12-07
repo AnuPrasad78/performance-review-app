@@ -42,6 +42,27 @@ class QuestionResponses(ApiModel):
 class ForwardCommitmentOut(ApiModel):
     commitment: str
     support: str
+    #: The manager's word on the row — joined by the read boundary from
+    #: evaluations.manager_commitment_comments (index i speaks for row i).
+    #: Write-safe: the service's persistence drops this key when the EMPLOYEE
+    #: PATCH stores the rows, and the manager's saves write the column.
+    manager_comment: str | None = None
+    #: The manager's word on the row — joined by the read boundary from
+    #: evaluations.manager_commitment_comments (index i speaks for row i).
+    #: Write-safe: the service's persistence drops this key when the EMPLOYEE
+    #: PATCH stores the rows, and the manager's saves write the column.
+    #: The manager's word on the row — joined by the read boundary from
+    #: evaluations.manager_commitment_comments (index i speaks for row i).
+    #: Write-safe: the service's persistence drops this key when the EMPLOYEE
+    #: PATCH stores the rows, and the manager's saves write the column.
+    #: The manager's word on the row — joined by the read boundary from
+    #: evaluations.manager_commitment_comments (index i speaks for row i).
+    #: Write-safe: the service's persistence drops this key when the EMPLOYEE
+    #: PATCH stores the rows, and the manager's saves write the column.
+    #: The manager's word on the row — joined by the read boundary from
+    #: evaluations.manager_commitment_comments (index i speaks for row i).
+    #: Write-safe: the service's persistence drops this key when the EMPLOYEE
+    #: PATCH stores the rows, and the manager's saves write the column.
 
 
 class SelfEvaluationOut(ApiModel):

@@ -34,11 +34,14 @@ class ManagerReporteeList(ApiModel):
 class ManagerCommentsPatch(ApiModel):
     """Presence-shaped partial update over the manager's columns only — the
     schema cannot mention employee-owned fields, so the privilege line the
-    employee PATCH enforces by construction holds mirrored here."""
+    employee PATCH enforces by construction holds mirrored here. The
+    commitment comments are positional against forward_commitments (blank
+    entries allowed) and lock with the sheet — see rule 1."""
 
     manager_comments: QuestionResponses | None = None
     manager_rating: int | None = None
     manager_overall_comments: str | None = None
+    commitment_comments: list[str] | None = None
 
 
 class MeetingCreate(ApiModel):

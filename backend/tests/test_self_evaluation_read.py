@@ -81,8 +81,12 @@ def test_open_evaluation_marries_q_columns_to_topics() -> None:
     assert payload["overallRating"] == 4
     assert payload["overallSummary"] == "Strong year."
     assert payload["forwardCommitments"] == [
-        {"commitment": "Own the intake rewrite", "support": "Lead mentoring"},
-        {"commitment": "", "support": ""},
+        {
+            "commitment": "Own the intake rewrite",
+            "support": "Lead mentoring",
+            "managerComment": None,
+        },
+        {"commitment": "", "support": "", "managerComment": None},
     ]
     assert payload["submittedAt"] is None
     assert payload["employeeSignedAt"] is None

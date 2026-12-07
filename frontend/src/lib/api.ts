@@ -191,7 +191,14 @@ export function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
     forwardCommitments: (Array.isArray(value.forwardCommitments) ? value.forwardCommitments : [])
       .flatMap((entry: unknown) =>
         isRecord(entry) && typeof entry.commitment === 'string' && typeof entry.support === 'string'
-          ? [{ commitment: entry.commitment, support: entry.support }]
+          ? [
+              {
+                commitment: entry.commitment,
+                support: entry.support,
+                managerComment:
+                  typeof entry.managerComment === 'string' ? entry.managerComment : undefined,
+              },
+            ]
           : [],
       ),
     commitmentsEditable: value.commitmentsEditable,
@@ -1145,7 +1152,7 @@ export async function saveCycleSettings(
 
 /** One supporting attachment's metadata as GET /documents serves it — the
     wire keys are camelCase (ApiModel), and uploadAt never carries bytes. */
-function supportingDocumentFrom(value: unknown): SupportingDocument | null {
+export function supportingDocumentFrom(value: unknown): SupportingDocument | null {
   if (!isRecord(value)) return null
   if (typeof value.documentId !== 'number' || typeof value.fileName !== 'string') return null
   if (typeof value.contentType !== 'string' || typeof value.sizeBytes !== 'number') return null

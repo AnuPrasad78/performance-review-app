@@ -79,9 +79,10 @@ def deadline_passed(cycle: ReviewCycle) -> bool:
         moment = moment.replace(tzinfo=datetime.UTC)
     return now > moment
 
-#: Mirrors the DB's valid_forward_commitments check (array ≤ 3); migration A8
-#: is the change that raises both together — never this alone.
-COMMITMENT_CAP = 3
+#: Mirrors the DB's valid_forward_commitments check (array ≤ 10), raised
+#: together with the words column by pr_0018_manager_commitment_comments —
+#: the check and this constant exist once each and move together.
+COMMITMENT_CAP = 10
 
 
 def enforce_eligible(employee: Employee, cycle: ReviewCycle) -> None:
@@ -119,14 +120,24 @@ def _topic_values(
 
 def _commitments(evaluation: Evaluation | None) -> list[ForwardCommitmentOut]:
     entries = evaluation.forward_commitments if evaluation is not None else []
+    words = (
+        (evaluation.manager_commitment_comments or [])
+        if evaluation is not None
+        else []
+    )
     return [
         # Stored rows own exactly the two keys the screen renders; anything a
-        # stale or malformed row might carry is dropped at this boundary.
+        # stale or malformed row might carry is dropped at this boundary. The
+        # manager's words join BY POSITION from their own column — index i
+        # speaks for row i — and a row without a word reads as None.
         ForwardCommitmentOut(
             commitment=str(entry.get("commitment", "")) if isinstance(entry, dict) else "",
             support=str(entry.get("support", "")) if isinstance(entry, dict) else "",
+            manager_comment=(
+                words[index] if index < len(words) and words[index] is not None else None
+            ),
         )
-        for entry in entries
+        for index, entry in enumerate(entries)
     ]
 
 
@@ -160,6 +171,29 @@ def _commitments_editable(evaluation: Evaluation | None, cycle: ReviewCycle) -> 
         # the submission deadline's day.
         return not deadline_passed(cycle)
     return cycle.goal_submission_deadline >= datetime.date.today()
+
+
+def enforce_commitment_comments(
+    evaluation: Evaluation, cycle: ReviewCycle, comments: list[str]
+) -> None:
+    """Rule 1 of the goal sheet's words: the manager may speak on a row only
+    after the employee no longer owns the sheet — while _commitments_editable
+    is true the rows can still be added, removed and reworded, and a
+    positional array would silently mis-associate the words with rows. The
+    same error-envelope shape every employee-side guard uses; the covered
+    save and the owner's save inherit the rule through manager_view.save_columns."""
+    if _commitments_editable(evaluation, cycle):
+        raise AppError(
+            "Commitment comments unlock after the goal submission deadline closes the sheet.",
+            code="commitment_comments_locked",
+            status_code=409,
+        )
+    if len(comments) != len(evaluation.forward_commitments):
+        raise AppError(
+            "The commitment comments must cover every row of the goal sheet.",
+            code="commitment_comments_length",
+            status_code=400,
+        )
 
 
 def render_document(

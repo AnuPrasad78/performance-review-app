@@ -479,6 +479,28 @@ class EmployeeRepository:
         )
         return [(employee, evaluation) for employee, evaluation in result]
 
+
+    async def distinct_covering_managers(self) -> list[Employee]:
+        """The roster's reporting managers — the names other rows carry in
+        their reporting_manager column, resolved to employee rows: the
+        coverage-assignment modal's delegate list. Name-joins in this schema
+        are case-insensitive by the service's own matching rule, so the
+        in_-list lowercases both sides; blank reporting-manager cells never
+        name anyone. Order follows the listing convention (name, then id)."""
+        named = select(func.lower(func.btrim(Employee.reporting_manager))).where(
+            func.btrim(Employee.reporting_manager) != ""
+        )
+        statement = (
+            select(Employee)
+            .where(
+                func.lower(func.btrim(Employee.employee_name)).in_(named),
+                func.btrim(Employee.employee_name) != "",
+            )
+            .order_by(asc(Employee.employee_name), asc(Employee.employee_id))
+        )
+        rows = await self._session.scalars(statement)
+        return list(rows)
+
     async def insert_many(self, employees: list[Employee]) -> None:
         # Flush so key/e-mail collisions surface inside the request instead of
         # at commit time, where they would bypass the error envelope.

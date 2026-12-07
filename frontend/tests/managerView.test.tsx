@@ -9,6 +9,7 @@ import type {
   ManagerMeetingMode,
   ReviewStatusWire,
   SelfEvaluationWire,
+  SupportingDocument,
 } from '../src/lib/types'
 import { todayIsoDate } from '../src/lib/dates'
 
@@ -52,6 +53,7 @@ function wireDocument(overrides: Partial<SelfEvaluationWire> = {}): SelfEvaluati
     deadlinePassed: false,
     submittedAt: '2026-11-25',
     employeeSignedAt: '2026-11-25',
+    priorManagerReview: null,
     responses: { contribution: 'Led the intake rewrite.', strengths: '', development: '', support: '' },
     managerComments: { contribution: '', strengths: '', development: '', support: '' },
     managerRating: null,
@@ -63,6 +65,14 @@ function wireDocument(overrides: Partial<SelfEvaluationWire> = {}): SelfEvaluati
     lastSavedAt: null,
     ...overrides,
   }
+}
+
+const NO_DOCS = {
+  documents: [] as readonly SupportingDocument[],
+  docsLoading: false,
+  docsBusy: false,
+  docsError: null as string | null,
+  onDownload: () => undefined,
 }
 
 describe('ReporteesBoard', () => {
@@ -121,12 +131,203 @@ describe('ManagerSubmissionView', () => {
         onBack={() => undefined}
         onSchedule={() => undefined}
         onSave={() => Promise.resolve({ ok: true })}
+        {...NO_DOCS}
       />,
     )
 
     expect(screen.getByLabelText('Q1. Key contributions and achievements — employee response')).toBeDisabled()
     expect(screen.getByLabelText('Q1. Key contributions and achievements — employee response')).toHaveValue('Led the intake rewrite.')
     expect(screen.getAllByLabelText('Manager comments')).toHaveLength(4)
+  })
+
+  it("renders the employee's forward commitments read-only except the manager's words", () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument({
+          forwardCommitments: [
+            { commitment: 'Own the intake rewrite', support: 'Lead mentoring', managerComment: 'Reword to be sharper.' },
+          ],
+        })}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        {...NO_DOCS}
+      />,
+    )
+
+    expect(screen.getByLabelText('Commitment 1')).toBeDisabled()
+    expect(screen.getByLabelText('Support required')).toBeDisabled()
+    const word = screen.getByLabelText('Manager comment 1')
+    expect(word).toHaveValue('Reword to be sharper.')
+    // The manager's word surface is THE editable column here.
+    expect(word).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Add commitment' })).toBeNull()
+  })
+
+  it('sends the words positionally, one entry per stored row', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => ({ ok: true as const }))
+    render(
+      <ManagerSubmissionView
+        data={wireDocument({
+          forwardCommitments: [
+            { commitment: 'Own the intake rewrite', support: 'Lead mentoring' },
+            { commitment: 'Document the runbook', support: 'N/A' },
+          ],
+        })}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={onSave}
+        {...NO_DOCS}
+      />,
+    )
+
+    const first = screen.getByLabelText('Manager comment 1')
+    await user.type(first, 'Reword to be sharper.')
+    await user.click(screen.getByRole('button', { name: 'Save commitment comments' }))
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith({ commitmentComments: ['Reword to be sharper.', ''] })
+      expect(screen.getByText('Commitment comments saved.')).toBeInTheDocument()
+    })
+  })
+
+  it('carries the second row even when only the first is edited', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => ({ ok: true as const }))
+    render(
+      <ManagerSubmissionView
+        data={wireDocument({
+          forwardCommitments: [
+            { commitment: 'Own the intake rewrite', support: 'Lead mentoring', managerComment: 'Existing word.' },
+            { commitment: 'Document the runbook', support: 'N/A' },
+          ],
+        })}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={onSave}
+        {...NO_DOCS}
+      />,
+    )
+
+    const first = screen.getByLabelText('Manager comment 1')
+    await user.clear(first)
+    await user.type(first, 'New word.')
+    await user.click(screen.getByRole('button', { name: 'Save commitment comments' }))
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith({ commitmentComments: ['New word.', ''] })
+    })
+  })
+
+  it('surfaces the server\'s lock refusal on the words', async () => {
+    const onSave = vi.fn(async () => ({ ok: false as const, detail: 'Commitment comments unlock after the goal submission deadline closes the sheet.' }))
+    render(
+      <ManagerSubmissionView
+        data={wireDocument({
+          forwardCommitments: [{ commitment: 'Own the intake rewrite', support: 'Lead mentoring' }],
+        })}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={onSave}
+        {...NO_DOCS}
+      />,
+    )
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Save commitment comments' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Commitment comments unlock after')
+    })
+  })
+
+  it('names the empty commitments state instead of an empty grid', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        {...NO_DOCS}
+      />,
+    )
+
+    expect(screen.getByText('No forward commitments recorded.')).toBeInTheDocument()
+  })
+
+  it('lists the reportee\'s attached documents with a wired download', async () => {
+    const user = userEvent.setup()
+    const onDownload = vi.fn()
+    const attachments: readonly SupportingDocument[] = [
+      {
+        documentId: 3,
+        fileName: 'Asha_2025_annual_review.pdf',
+        contentType: 'application/pdf',
+        sizeBytes: 4096,
+        uploadedAt: null,
+      },
+    ]
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        documents={attachments}
+        docsLoading={false}
+        docsBusy={false}
+        docsError={null}
+        onDownload={onDownload}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Download Asha_2025_annual_review.pdf' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Download Asha_2025_annual_review.pdf' }))
+
+    const attachment = attachments[0]
+    if (attachment === undefined) throw new Error('attachment fixture not found')
+    expect(onDownload).toHaveBeenCalledWith(attachment)
+  })
+
+  it('shows the documents error inside the attachments card', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        documents={[]}
+        docsLoading={false}
+        docsBusy={false}
+        docsError="The review API could not list the attachments."
+        onDownload={() => undefined}
+      />,
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent('could not list the attachments')
+  })
+
+  it('shows no attachments row instead of an empty list', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        {...NO_DOCS}
+      />,
+    )
+
+    expect(screen.queryByText('Attached documents')).toBeNull()
+    expect(screen.queryByRole('list')).toBeNull()
   })
 
   it('enables save only after an edit and sends the merged comment map', async () => {
@@ -139,6 +340,7 @@ describe('ManagerSubmissionView', () => {
         onBack={() => undefined}
         onSchedule={() => undefined}
         onSave={onSave}
+        {...NO_DOCS}
       />,
     )
 
@@ -176,6 +378,7 @@ describe('ManagerSubmissionView', () => {
         onBack={() => undefined}
         onSchedule={() => undefined}
         onSave={onSave}
+        {...NO_DOCS}
       />,
     )
 
