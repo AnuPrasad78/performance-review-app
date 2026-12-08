@@ -623,5 +623,5 @@ def save(client: TestClient, body: object) -> object:
     return client.patch("/api/evaluations/me", json=body, headers=IDENTITY)
 
 
-def submit(client: TestClient) -> object:
-    return client.post("/api/evaluations/me/submit", headers=IDENTITY)
+def submit(client: TestClient, body: object | None = None) -> object:
+    return client.post("/api/evaluations/me/submit", json=body, headers=IDENTITY)

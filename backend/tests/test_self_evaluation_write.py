@@ -3,6 +3,7 @@ presence-shaped partial saves, the freeze rules, submission completeness, and
 the deadline guard. Repositories are stubbed, so no database is involved."""
 
 import datetime
+import re
 
 import pytest
 
@@ -345,6 +346,76 @@ def test_submit_mails_the_receipt_to_the_roster_address(monkeypatch) -> None:
     assert captured["url"].startswith("https://graph.microsoft.com")
     assert message["toRecipients"][0]["emailAddress"]["address"] == "asha_menon@emids.com"
     assert "2026" in message["subject"]
+
+
+def test_submit_stamps_the_receipt_in_the_browsers_zone(monkeypatch) -> None:
+    captured: dict = {}
+
+    async def fake_token(_settings: object) -> str:
+        return "token-stub"
+
+    def fake_send(url: str, headers: dict, payload: dict) -> None:
+        captured["payload"] = payload
+
+    monkeypatch.setattr("app.services.mail._acquire_token", fake_token)
+    monkeypatch.setattr("app.services.mail._send_sync", fake_send)
+    client, _ = make_client(
+        evaluation_row=complete_row(),
+        settings=Settings(
+            database_url="postgresql+asyncpg://ignored:ignored@localhost:5432/ignored",
+            mail_sender_address="noreply@emids.com",
+        ),
+    )
+
+    response = submit(client, {"clientTimezone": "Asia/Kolkata"})
+
+    assert response.status_code == 200
+    content = captured["payload"]["message"]["body"]["content"]
+    # The submitter's own wall clock, am/pm — never a "UTC" suffix.
+    assert re.search(
+        r"at \d{1,2}:\d{2} (am|pm)", content
+    ), content
+    assert "UTC" not in content
+
+
+def test_submit_accepts_the_chrome_zone_alias(monkeypatch) -> None:
+    # Chrome reports legacy IANA links ("Asia/Calcutta", not "Asia/Kolkata");
+    # the shipped tzdata package carries them — a live submission must not
+    # die in validation on a name the browser is right to send.
+    captured: dict = {}
+
+    async def fake_token(_settings: object) -> str:
+        return "token-stub"
+
+    def fake_send(url: str, headers: dict, payload: dict) -> None:
+        captured["payload"] = payload
+
+    monkeypatch.setattr("app.services.mail._acquire_token", fake_token)
+    monkeypatch.setattr("app.services.mail._send_sync", fake_send)
+    client, _ = make_client(
+        evaluation_row=complete_row(),
+        settings=Settings(
+            database_url="postgresql+asyncpg://ignored:ignored@localhost:5432/ignored",
+            mail_sender_address="noreply@emids.com",
+        ),
+    )
+
+    response = submit(client, {"clientTimezone": "Asia/Calcutta"})
+
+    assert response.status_code == 200
+    assert "IST" not in captured["payload"]["message"]["body"]["content"]
+    assert re.search(r"at \d{1,2}:\d{2} (am|pm)", captured["payload"]["message"]["body"]["content"])
+
+
+def test_submit_rejects_an_unknown_timezone() -> None:
+    # The zone never reaches the mail: it is validated at the boundary, so a
+    # tampered client gets 422 instead of a silently wrong receipt stamp.
+    client, evaluations = make_client(evaluation_row=complete_row())
+
+    response = submit(client, {"clientTimezone": "Mars/Olympus"})
+
+    assert response.status_code == 422
+    assert evaluations.row.status == "SELF_EVALUATION_IN_PROGRESS"
 
 
 def test_a_mail_outage_does_not_fail_the_submit(monkeypatch) -> None:

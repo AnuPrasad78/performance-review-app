@@ -32,6 +32,7 @@ from app.schemas.self_evaluation import (
     ReviewStatusList,
     SelfEvaluationOut,
     SelfEvaluationPatch,
+    SelfEvaluationSubmit,
 )
 from app.schemas.table_query import TableQuery, board_query, roster_query
 from app.services.evaluation_export import completed_count, completed_documents, employee_document
@@ -147,6 +148,7 @@ async def submit_my_evaluation(
     cycle_repository: Annotated[ReviewCycleRepository, Depends(get_review_cycle_repository)],
     settings: Annotated[Settings, Depends(get_settings)],
     document_repository: Annotated["DocumentRepository", Depends(get_document_repository)],
+    payload: SelfEvaluationSubmit | None = None,
 ) -> SelfEvaluationOut:
     return await submit_self_evaluation(
         user,
@@ -155,6 +157,7 @@ async def submit_my_evaluation(
         cycle_repository=cycle_repository,
         settings=settings,
         document_repository=document_repository,
+        client_timezone=payload.client_timezone if payload else None,
     )
 
 

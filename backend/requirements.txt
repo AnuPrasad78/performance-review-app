@@ -18,3 +18,7 @@ pyjwt[crypto]==2.15.1
 sqlalchemy[asyncio]==2.0.44
 asyncpg==0.32.0
 alembic==1.17.2
+
+# IANA tz database for zoneinfo on Windows — the receipt's submitted-at stamp
+# converts UTC into the submitter's browser timezone (Linux ships tzdata).
+tzdata==2026.6

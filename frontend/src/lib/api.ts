@@ -1065,7 +1065,10 @@ export async function submitSelfEvaluation(): Promise<SelfEvaluationApiResult> {
     response = await fetch(`${API_BASE}/api/evaluations/me/submit`, {
       method: 'POST',
       credentials: CREDENTIALS,
-      headers: identityHeaders(),
+      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      body: JSON.stringify({
+        clientTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
     })
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }

@@ -52,6 +52,26 @@ def test_receipt_bodies_name_the_employee_and_the_locking() -> None:
         assert phrase in body
 
 
+def test_receipt_stamp_renders_in_the_submitters_zone() -> None:
+    # 04:30 UTC + the +05:30 IST offset the browser reports as its zone.
+    moment = datetime.datetime(2027, 1, 10, 4, 30, tzinfo=datetime.UTC)
+    content = mail.receipt_message(
+        roster_employee(), CYCLE, moment, display_timezone="Asia/Kolkata"
+    )["message"]["body"]["content"]
+
+    assert "10 January 2027 at 10:00 am" in content
+    assert "UTC" not in content and "IST" not in content
+
+
+def test_receipt_stamp_falls_back_to_utc_for_an_unknown_zone() -> None:
+    moment = datetime.datetime(2027, 1, 10, 14, 5, tzinfo=datetime.UTC)
+    content = mail.receipt_message(
+        roster_employee(), CYCLE, moment, display_timezone="Mars/Olympus"
+    )["message"]["body"]["content"]
+
+    assert "10 January 2027 at 2:05 pm" in content
+
+
 async def test_blank_sender_is_disabled_before_any_network(monkeypatch) -> None:
     # The default dev/test configuration: the exchange must never even start —
     # calling _fetch_token_sync here is a test failure on its own terms.

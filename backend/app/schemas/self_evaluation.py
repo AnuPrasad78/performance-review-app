@@ -15,6 +15,9 @@ client-side from the list order.
 import datetime
 from typing import Literal
 
+from pydantic import field_validator
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 from app.schemas.base import ApiModel
 from app.schemas.employee import RosterEmployeeOut
 
@@ -122,6 +125,26 @@ FormStatus = Literal["pending", "completed"]
 class FormStatusOut(ApiModel):
     employee_id: str
     form_status: FormStatus
+
+
+class SelfEvaluationSubmit(ApiModel):
+    """Submit request body. The browser's IANA zone is the only honest source
+    of the submitter's local time — the receipt mail renders its stamp in it.
+    An absent, blank or unknown zone is an explicit None here; the service
+    falls back to UTC, so old round-trips without a body behave as before."""
+
+    client_timezone: str | None = None
+
+    @field_validator("client_timezone")
+    @classmethod
+    def _must_be_a_known_zone(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError("unknown IANA timezone") from None
+        return value
 
 
 class SelfEvaluationPatch(ApiModel):

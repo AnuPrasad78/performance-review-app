@@ -420,6 +420,7 @@ async def submit_self_evaluation(
     cycle_repository: ReviewCycleRepository,
     settings: Settings,
     document_repository: DocumentRepository,
+    client_timezone: str | None = None,
 ) -> SelfEvaluationOut:
     cycle, evaluation = await _scoped(user, evaluation_repository, cycle_repository)
     employee = await _roster_employee(user, employee_repository)
@@ -472,7 +473,9 @@ async def submit_self_evaluation(
     # The moment of record — the row is complete and the transaction commits
     # at request end — is exactly when the receipt fires. Sent-status mail is
     # best-effort: an outage logs, it never fails the submission.
-    await send_submission_receipt(employee, cycle, submitted_at, settings)
+    await send_submission_receipt(
+        employee, cycle, submitted_at, settings, display_timezone=client_timezone
+    )
     return render_document(employee, cycle, evaluation)
 
 

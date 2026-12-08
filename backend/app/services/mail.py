@@ -28,6 +28,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Final
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.core.config import Settings
 from app.models.employee import Employee
@@ -145,12 +146,27 @@ def _send_sync(
         raise MailDeliveryError("the sendMail call failed") from exc
 
 
-def _format_slot(slot: datetime.datetime | None) -> str:
+def _format_slot(slot: datetime.datetime | None, display_timezone: str | None = None) -> str:
+    """The receipt's "submitted successfully on …" stamp — the submitter's
+    own wall clock (their browser sends its IANA zone with the submit
+    request; the server clock alone can only name UTC). A plain 12-hour
+    time with am/pm: no zone suffix, the submitter needs no reminder of
+    which zone their laptop is in. An absent or unknown zone falls back
+    to UTC."""
     if slot is None:
         slot = datetime.datetime.now(datetime.UTC)
     if slot.tzinfo is None:
         slot = slot.replace(tzinfo=datetime.UTC)
-    return slot.strftime("%d %B %Y at %H:%M UTC")
+    zone: datetime.tzinfo = datetime.UTC
+    if display_timezone:
+        try:
+            zone = ZoneInfo(display_timezone)
+        except (ZoneInfoNotFoundError, ValueError):
+            zone = datetime.UTC
+    local = slot.astimezone(zone)
+    hour_12 = local.hour % 12 or 12
+    suffix = "am" if local.hour < 12 else "pm"
+    return f"{local.strftime('%d %B %Y at')} {hour_12}:{local.minute:02d} {suffix}"
 
 
 #: The one team signature both mails share — the sign-off is written once
@@ -358,14 +374,19 @@ def _portal_phrase(url: str, html: bool) -> str:
 
 
 def _receipt_text(
-    employee: Employee, cycle: ReviewCycle, submitted_at: datetime.datetime | None, portal_url: str
+    employee: Employee,
+    cycle: ReviewCycle,
+    submitted_at: datetime.datetime | None,
+    portal_url: str,
+    display_timezone: str | None = None,
 ) -> str:
     return (
         f"Hello {employee.employee_name},\n"
         "\n"
         "Thank you for completing your self-evaluation. This confirms that "
         f"your self-evaluation form for the {cycle.review_year} Annual "
-        f"Performance Review was submitted successfully on {_format_slot(submitted_at)}.\n"
+        "Performance Review was submitted successfully on "
+        f"{_format_slot(submitted_at, display_timezone)}.\n"
         "\n"
         "What happens next:\n"
         "- Your self-evaluation is now locked and has moved to your "
@@ -386,8 +407,9 @@ def _receipt_html(
     submitted_at: datetime.datetime | None,
     portal_url: str,
     assets: dict[str, tuple[str, str, bytes]],
+    display_timezone: str | None = None,
 ) -> str:
-    slot = _format_slot(submitted_at)
+    slot = _format_slot(submitted_at, display_timezone)
     if portal_url.strip() == "":
         invite = (
             f"<p style=\"margin:0 0 16px;\">You can review your submission any time in "
@@ -434,6 +456,7 @@ def receipt_message(
     *,
     portal_url: str = "",
     asset_dir: str = "",
+    display_timezone: str | None = None,
 ) -> dict:
     """The exact Graph sendMail payload this service sends — pure, so the
     composition is testable without any network."""
@@ -442,7 +465,9 @@ def receipt_message(
         "has been submitted"
     )
     assets = _load_assets(asset_dir)
-    content = _receipt_html(employee, cycle, submitted_at, portal_url, assets)
+    content = _receipt_html(
+        employee, cycle, submitted_at, portal_url, assets, display_timezone
+    )
     return {
         "message": {
             "subject": subject,
@@ -464,6 +489,7 @@ async def send_submission_receipt(
     cycle: ReviewCycle,
     submitted_at: datetime.datetime | None,
     settings: Settings,
+    display_timezone: str | None = None,
 ) -> None:
     """Email the submission acknowledgment. Disabled (no sender mailbox) or
     failed (any transport error) = a silent no-op the submit flow never
@@ -473,7 +499,11 @@ async def send_submission_receipt(
     try:
         token = await _acquire_token(settings)
         payload = receipt_message(
-            employee, cycle, submitted_at, portal_url=settings.portal_url
+            employee,
+            cycle,
+            submitted_at,
+            portal_url=settings.portal_url,
+            display_timezone=display_timezone,
         )
         await asyncio.to_thread(
             _send_sync,
