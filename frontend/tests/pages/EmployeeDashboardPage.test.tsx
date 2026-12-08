@@ -889,6 +889,46 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     expect(screen.queryByRole('heading', { name: 'Manager evaluation response documents' })).not.toBeInTheDocument()
   })
 
+  it('lets the Rating section tick once a Yes answer has its document', async () => {
+    // The ledger's default carries one attachment: the whole rule is met.
+    vi.stubGlobal('fetch', apiReturning(openWire({ priorManagerReview: true })))
+
+    render(page())
+    await userNote()
+
+    const ratingStep = document.querySelectorAll('.steps-nav__step')[1]
+    expect(ratingStep?.className).toContain('is-done')
+  })
+
+  it('keeps the Rating tick off while a Yes answer has no document attached', async () => {
+    // Same facts as above but an empty ledger — the tick withholds because
+    // the mandatory document is part of what "done" means.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const payload = String(input).includes('/documents')
+          ? documentsWire([])
+          : openWire({ priorManagerReview: true })
+        return { ok: true, status: 200, json: async () => payload } as unknown as Response
+      }) as unknown as typeof fetch,
+    )
+
+    render(page())
+    await screen.findByRole('heading', { name: 'Lets start with your performance' })
+    await userNote()
+    const ratingStep = document.querySelectorAll('.steps-nav__step')[1]
+    expect(ratingStep?.className).not.toContain('is-done')
+  })
+
+  /** The documents panel renders on the Rating step, so the tick tests
+      navigate there from the opening questions step first. */
+  async function userNote(): Promise<void> {
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'Lets start with your performance' })
+    await user.click(screen.getByRole('button', { name: /Rating/ }))
+    await screen.findByRole('button', { name: 'Upload documents' })
+  }
+
   it('saves the yes/no answer with the evaluation, not browser storage', async () => {
     const user = userEvent.setup()
     vi.stubGlobal('fetch', apiReturning(openWire()))

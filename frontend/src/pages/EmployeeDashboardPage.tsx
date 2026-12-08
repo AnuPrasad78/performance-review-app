@@ -393,10 +393,17 @@ export function EmployeeDashboardPage() {
       server's submitted truth counts as done by definition. The Sign-off
       row itself stays its own line. */
   const questionsDone = draft.questions.every((q) => q.employeeResponse.trim() !== '')
+  /** The gate's tick reads its whole rule: a Yes is only done with its
+      mandatory document attached (the same rule Submit enforces); a No stands
+      alone. While the attachments read is still loading the tick withholds. */
+  const priorManagerGateDone =
+    draft.priorManagerReview === false ||
+    (draft.priorManagerReview === true && supports.loading === false && supports.documents.length > 0)
   const overallDone =
     draft.overallRating !== null &&
     draft.overallSummary.trim() !== '' &&
-    draft.priorManagerReview !== null
+    draft.priorManagerReview !== null &&
+    priorManagerGateDone
   const commitmentStarted = draft.commitments.some(
     (row) => row.commitment.trim() !== '' || row.support.trim() !== '',
   )
