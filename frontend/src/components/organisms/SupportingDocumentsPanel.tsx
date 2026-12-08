@@ -89,7 +89,7 @@ export function SupportingDocumentsPanel({
             Upload documents
           </Button>
           <p className="muted documents-panel__hint">
-            PDF, DOC, DOCX, JPG, PNG · Max file size 5 MB
+            PDF, DOC, DOCX, JPG, PNG · 5 MB total across all files
           </p>
           <input
             ref={inputRef}

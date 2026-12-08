@@ -53,18 +53,25 @@ _EXTENSION_GROUPS: dict[str, str] = {
 
 
 def validate_upload(
-    file_name: str, content_type: str, data: bytes, settings: Settings
+    file_name: str,
+    content_type: str,
+    data: bytes,
+    settings: Settings,
+    attached_total_bytes: int = 0,
 ) -> None:
-    """The upload seam's whole rule set: empty, ceiling, a plain file name,
-    the extension and content-type vocabularies, and the two agreeing.
-    Called by the upload use case after the freeze/deadline guards — a closed
-    form answers with its guard's envelope, not with a format lesson."""
+    """The upload seam's whole rule set: empty, the attachment ceiling, a
+    plain file name, the extension and content-type vocabularies, and the
+    two agreeing. The ceiling counts the whole attachment set — this file
+    plus everything already attached — so a stack of individually small
+    files cannot outgrow the limit. Called by the upload use case after the
+    freeze/deadline guards — a closed form answers with its guard's
+    envelope, not with a format lesson."""
     if len(data) == 0:
         raise AppError("The file is empty.", code="document_empty", status_code=400)
-    if len(data) > settings.documents_max_upload_bytes:
+    if len(data) + attached_total_bytes > settings.documents_max_upload_bytes:
         limit_megabytes = settings.documents_max_upload_bytes // (1024 * 1024)
         raise AppError(
-            f"The file exceeds the {limit_megabytes} MB limit.",
+            f"The attachments together exceed the {limit_megabytes} MB limit.",
             code="document_too_large",
             status_code=413,
         )
@@ -166,7 +173,14 @@ async def upload_supporting_document(
     enforce_eligible(employee, cycle)
     evaluation = await _open_or_create(employee, cycle, evaluation, evaluation_repository)
     _guard_open(evaluation, cycle)
-    validate_upload(file_name, content_type, data, settings)
+    attached = await document_repository.list_for_evaluation(evaluation.evaluation_id)
+    validate_upload(
+        file_name,
+        content_type,
+        data,
+        settings,
+        attached_total_bytes=sum(row.size_bytes for row in attached),
+    )
     document = SupportingDocument(
         evaluation_id=evaluation.evaluation_id,
         file_name=file_name,

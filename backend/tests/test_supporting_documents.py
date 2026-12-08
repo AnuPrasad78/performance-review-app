@@ -157,6 +157,43 @@ def test_upload_is_rejected_over_the_ceiling() -> None:
     assert documents.rows == []
 
 
+def test_upload_counts_the_whole_attachment_set_against_the_ceiling() -> None:
+    """Individually-legal files are no license to stack: each new upload
+    carries the bytes already attached, so the set itself stays under."""
+    settings = Settings(
+        database_url="postgresql+asyncpg://ignored:ignored@localhost:5432/ignored",
+        documents_max_upload_bytes=1024,
+    )
+    client, documents = make_document_client(settings=settings)
+
+    within = upload(client, name="first.pdf", content=b"x" * 600)
+    over = upload(client, name="second.pdf", content=b"x" * 600)
+
+    assert within.status_code == 201
+    assert over.status_code == 413
+    assert over.json()["code"] == "document_too_large"
+    assert len(documents.rows) == 1
+
+
+def test_upload_fits_again_once_a_peer_is_deleted() -> None:
+    settings = Settings(
+        database_url="postgresql+asyncpg://ignored:ignored@localhost:5432/ignored",
+        documents_max_upload_bytes=1024,
+    )
+    client, documents = make_document_client(
+        settings=settings,
+        document_rows=[document(document_id=1, evaluation_id=42, data=b"x" * 900)],
+    )
+
+    blocked = upload(client, name="new.pdf", content=b"x" * 600)
+    client.delete("/api/evaluations/me/documents/1", headers=IDENTITY)
+    freed = upload(client, name="new.pdf", content=b"x" * 600)
+
+    assert blocked.status_code == 413
+    assert freed.status_code == 201
+    assert [row.file_name for row in documents.rows] == ["new.pdf"]
+
+
 def test_upload_with_a_disallowed_extension_is_rejected() -> None:
     client, _documents = make_document_client()
 
