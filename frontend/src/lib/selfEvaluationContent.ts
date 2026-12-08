@@ -91,3 +91,11 @@ export const RATING_SCALE_REFERENCE: readonly RatingScaleEntry[] = [
     description: 'Significantly exceeded targets; contributed to process improvement.',
   },
 ]
+
+/** How an employee fetches a prior manager review — one source shared by the
+    gate's guidance dialog and the attachments card's hover guide. */
+export const PRIOR_MANAGER_REVIEW_STEPS: readonly string[] = [
+  'Write to your previous manager — or to every manager you worked under during the review period — and ask them to share a written review of your performance for the time you spent on their team.',
+  'Once you receive their response, upload it in the documents section below. Any additional evidence that supports the review may be attached there as well.',
+  'Keep all attachments within the accepted file types (PDF, DOC, DOCX, JPG, PNG) and the combined size limit of 5 MB.',
+]

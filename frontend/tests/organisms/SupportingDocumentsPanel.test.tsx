@@ -36,6 +36,33 @@ describe('SupportingDocumentsPanel', () => {
     expect(screen.getByRole('button', { name: 'Upload documents' })).toBeEnabled()
   })
 
+  it('reveals the how-to steps while the card guide is hovered, and hides them on leave', () => {
+    render(
+      <SupportingDocumentsPanel
+        documents={[]}
+        loading={false}
+        busy={false}
+        actionError={null}
+        readOnly={false}
+        onUpload={noop}
+        onDelete={noop}
+        onDownload={noop}
+      />,
+    )
+
+    const guide = document.querySelector('.documents-guide')
+    if (!(guide instanceof HTMLElement)) throw new Error('missing guide anchor')
+    expect(screen.queryByText(/follow these steps/)).not.toBeInTheDocument()
+
+    fireEvent.mouseEnter(guide)
+    expect(screen.getByText(/follow these steps/)).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem')).toHaveLength(3)
+    expect(screen.getByText(/combined size limit of 5 MB/)).toBeInTheDocument()
+
+    fireEvent.mouseLeave(guide)
+    expect(screen.queryByText(/follow these steps/)).not.toBeInTheDocument()
+  })
+
   it('shows the attached rows with size and stamp, and download wired', async () => {
     const user = userEvent.setup()
     const onDownload = vi.fn()

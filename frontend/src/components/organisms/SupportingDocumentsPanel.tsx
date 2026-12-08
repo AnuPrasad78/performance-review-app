@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react'
 import { Button } from '../atoms/Button'
 import { Card } from '../atoms/Card'
+import { Icon } from '../atoms/Icon'
 import { formatInstant } from '../../lib/dates'
+import { PRIOR_MANAGER_REVIEW_STEPS } from '../../lib/selfEvaluationContent'
 import type { SupportingDocument } from '../../lib/types'
 
 export interface SupportingDocumentsPanelProps {
@@ -38,6 +40,9 @@ export function SupportingDocumentsPanel({
 }: SupportingDocumentsPanelProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
+  /** The card's hover guide: the icon reveals the how-to steps without the
+      gate's dialog, which the Yes click already told the employee about. */
+  const [guideOpen, setGuideOpen] = useState(false)
 
   function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -80,8 +85,41 @@ export function SupportingDocumentsPanel({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
+      <div
+        className="documents-guide"
+        onMouseEnter={() => setGuideOpen(true)}
+        onMouseLeave={() => setGuideOpen(false)}
+      >
+        <button
+          type="button"
+          className="documents-guide__trigger"
+          aria-label="How to attach a prior manager review"
+          aria-expanded={guideOpen}
+          onClick={() => setGuideOpen((open) => !open)}
+        >
+          <Icon name="info" size={27.5} />
+        </button>
+        {guideOpen ? (
+          <div
+            className="documents-guide__popover"
+            role="group"
+            aria-label="How to attach a prior manager review"
+          >
+            <p className="documents-guide__intro">
+              If you reported to a manager at any time during the review period of Jan 1st, 2026 to
+              Dec 31st, 2026, follow these steps:
+            </p>
+            <ol className="guide-steps">
+              {PRIOR_MANAGER_REVIEW_STEPS.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </div>
+        ) : null}
+      </div>
       <p className="muted documents-panel__prompt">
-        Upload the prior/another manager response for the current cycle.
+        Upload the prior/another manager response for the review period of Jan 1st 2026 to
+        Dec 31st 2026.
       </p>
       {!readOnly ? (
         <>

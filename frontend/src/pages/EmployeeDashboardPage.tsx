@@ -25,7 +25,7 @@ import {
   type SelfEvaluationRecord,
 } from '../lib/selfEvaluationStore'
 import { validateSelfEvaluation } from '../lib/selfEvaluationValidation'
-import { WIZARD_QUESTION_HEADINGS } from '../lib/selfEvaluationContent'
+import { PRIOR_MANAGER_REVIEW_STEPS, WIZARD_QUESTION_HEADINGS } from '../lib/selfEvaluationContent'
 import { useAutoSave } from '../hooks/useAutoSave'
 import { useSupportingDocuments } from '../hooks/useSupportingDocuments'
 import { useDelaySkeleton } from '../hooks/useDelaySkeleton'
@@ -80,6 +80,10 @@ export function EmployeeDashboardPage() {
   /** After submission the page shows only the editable goals; Submit swaps
       them for the read-only preview they sign to. */
   const [goalsPreviewOpen, setGoalsPreviewOpen] = useState(false)
+  /** Choosing Yes opens the guidance the attachments section hangs on; OK
+      hands the reader onward to the upload card. It never gates the
+      answer itself — a returning employee goes straight to the panel. */
+  const [gateGuideOpen, setGateGuideOpen] = useState(false)
   const lastResumeRef = useRef('')
 
   // The hook reads the payload through this ref, so its closures stay stable
@@ -474,13 +478,14 @@ export function EmployeeDashboardPage() {
                   onSummaryChange={(summary) => updateDraft((current) => ({ ...current, overallSummary: summary }))}
                 />
                 <BinaryChoice
-                  question="Do you have prior manager review for the current cycle?"
+                  question="Did you work under another manager for the review period of Jan 1st 2026 to Dec 31st 2026?"
                   value={draft.priorManagerReview}
                   disabled={!answersEditable}
                   error={validation?.fieldErrors.priorManagerReview ?? null}
-                  onChange={(value) =>
+                  onChange={(value) => {
                     updateDraft((current) => ({ ...current, priorManagerReview: value }))
-                  }
+                    if (value) setGateGuideOpen(true)
+                  }}
                 />
                 {draft.priorManagerReview === true ? (
                   <SupportingDocumentsPanel
@@ -744,6 +749,26 @@ export function EmployeeDashboardPage() {
         </div>
         <div className="modal__actions">
           <Button onClick={() => setSubmitOutcome(null)}>OK</Button>
+        </div>
+      </Modal>
+      <Modal
+        open={gateGuideOpen}
+        label="How to attach a prior manager review"
+        onClose={() => setGateGuideOpen(false)}
+      >
+        <div className="modal__body">
+          <p>
+            If you reported to a manager at any time during the review period of Jan 1st, 2026 to
+            Dec 31st, 2026, please follow these steps, then click OK to continue.
+          </p>
+          <ol className="guide-steps">
+            {PRIOR_MANAGER_REVIEW_STEPS.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </div>
+        <div className="modal__actions">
+          <Button onClick={() => setGateGuideOpen(false)}>OK</Button>
         </div>
       </Modal>
     </div>

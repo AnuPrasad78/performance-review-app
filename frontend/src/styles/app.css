@@ -1149,6 +1149,19 @@ a { color: var(--teal-deep); }
 .modal__body { padding: 19.2px; overflow: auto; font-family: 'Inter', var(--font); font-size: 14px; }
 /* centered body copy — the profile grids keep their own alignment */
 .modal__body p { text-align: center; }
+/* the step-by-step guidance (the gate dialog and the attachments card's
+   hover guide share one list voice): teal-marked items read left-aligned */
+.guide-steps {
+  margin: 9.6px 0 0;
+  padding: 0 0 0 20.8px;
+  display: flex;
+  flex-direction: column;
+  gap: 9.6px;
+  text-align: left;
+}
+.guide-steps li::marker { color: var(--teal-deep); font-weight: 700; }
+.guide-steps li { padding-left: 3.2px; }
+.modal__note { margin: 9.6px 0 0; font-size: 12.8px; }
 .modal__actions {
   display: flex;
   flex-wrap: wrap;
@@ -1406,7 +1419,36 @@ a { color: var(--teal-deep); }
 /* Supporting Documents panel — the self-evaluation's attachment sheet.
    Same flex stack as .rating-panel; rows keep a hairline divider and
    consume tokens only. */
-.documents-panel { display: flex; flex-direction: column; gap: 12.8px; }
+.documents-panel { display: flex; flex-direction: column; gap: 12.8px; position: relative; }
+/* the card's hover guide: an info chip at the top-right whose popover
+   repeats the gate's how-to without leaving the form */
+.documents-guide { position: absolute; top: 14.4px; right: 14.4px; }
+.documents-guide__trigger {
+  display: inline-flex;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--teal-deep);
+  cursor: pointer;
+}
+.documents-guide__trigger:hover { color: var(--teal); }
+.documents-guide__popover {
+  position: absolute;
+  top: calc(100% + 6.4px);
+  right: 0;
+  z-index: 30;
+  width: min(464px, 82vw);
+  padding: 16px;
+  background: var(--surface, #ffffff);
+  border: 0.8px solid var(--hairline);
+  border-radius: 6.4px;
+  box-shadow: 0 1.6px 6.4px rgba(14, 14, 14, 0.12);
+  color: var(--black);
+  cursor: default;
+}
+.documents-guide__intro { margin: 0; text-align: left; }
+.documents-guide__trigger:hover + .documents-guide__popover,
+.documents-guide__trigger:focus-visible ~ .documents-guide__popover { opacity: 1; }
 /* the mandatory yes/no gate above the attachments panel — same button voice
    as the wizard's actions, prompt at housekeeping-copy size */
 .binary-choice { display: flex; flex-direction: column; gap: 9.6px; }
