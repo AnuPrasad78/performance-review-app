@@ -217,35 +217,36 @@ def test_receipt_without_a_portal_says_the_door_in_words() -> None:
     assert "<a href" not in body
 
 
-def test_mails_render_the_brand_chrome_when_assets_are_configured() -> None:
-    payload = mail.receipt_message(
-        roster_employee(),
-        CYCLE,
-        None,
-        logo_url="https://cdn.example/logo.png",
-        hero_url="https://cdn.example/hero.png",
-        footer_url="https://cdn.example/footer.png",
-        icon_url="https://cdn.example/timer.svg",
-    )
-    reminder_payload = mail.reminder_message(
-        roster_employee(),
-        CYCLE,
-        0,
-        9,
-        logo_url="https://cdn.example/logo.png",
-        hero_url="https://cdn.example/hero.png",
-        footer_url="https://cdn.example/footer.png",
-        icon_url="https://cdn.example/alert.svg",
-    )
+def test_mails_embed_inline_attachments_for_every_cid_reference() -> None:
+    import re
 
-    assert payload["message"]["body"]["content"].count("<img") == 4
-    assert reminder_payload["message"]["body"]["content"].count("<img") == 4
+    payloads = [
+        (
+            mail.receipt_message(roster_employee(), CYCLE, None, portal_url=PORTAL_URL),
+            {"hero-photo", "icon-timer", "footer-band", "icon-arrow"},
+        ),
+        (
+            mail.reminder_message(
+                roster_employee(), CYCLE, 33, 12, portal_url=PORTAL_URL
+            ),
+            {"hero-photo-meeting", "icon-alert", "footer-band", "icon-arrow"},
+        ),
+    ]
+
+    for payload, expected_cids in payloads:
+        message = payload["message"]
+        cids = set(re.findall(r"cid:([a-z0-9-]+)", message["body"]["content"]))
+        attached = {a["contentId"] for a in message["attachments"]}
+        assert cids == attached == expected_cids
+        for attachment in message["attachments"]:
+            assert attachment["isInline"] is True
+            assert attachment["contentBytes"] != ""
 
 
 def test_mails_fall_back_to_text_chrome_without_assets() -> None:
     payloads = [
-        mail.receipt_message(roster_employee(), CYCLE, None),
-        mail.reminder_message(roster_employee(), CYCLE, 0, 9),
+        mail.receipt_message(roster_employee(), CYCLE, None, asset_dir="/nonexistent"),
+        mail.reminder_message(roster_employee(), CYCLE, 0, 9, asset_dir="/nonexistent"),
     ]
 
     for payload in payloads:

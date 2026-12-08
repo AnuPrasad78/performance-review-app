@@ -18,12 +18,15 @@ cluster around the deadline.
 """
 
 import asyncio
+import base64
 import datetime
 import json
 import logging
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from typing import Final
 
 from app.core.config import Settings
@@ -155,9 +158,6 @@ def _format_slot(slot: datetime.datetime | None) -> str:
 _TEAM_SIGN_OFF_HTML = "Warm regards,<br>Emids Talent and Culture Team"
 _TEAM_SIGN_OFF_TEXT = "Warm regards,\nEmids Talent and Culture Team"
 
-# Email-safe styling: clients strip <style> blocks and web fonts, so every
-# rule is inline and the face is a system stack. The dark nav + hero layout
-# mirrors email-samples/self-eval-reminder.html (the approved design).
 _FONT_STACK = "Aptos,Segoe UI,Arial,sans-serif"
 _ACCENT = "#57a6b3"
 _ACCENT_DARK = "#12626d"
@@ -167,18 +167,61 @@ _BODY_BG = "#1c1c1c"
 _MUTE = "#8fa1a8"
 _CTA_BG = "#47a2b0"
 
+# Brand artwork ships with the app in the repo's assets/ folder and is
+# embedded in every mail as an inline Graph fileAttachment the body
+# references by content id (cid:) — nothing is ever hosted. When a file is
+# absent, its slot degrades to text (wordmark, plain links, text footer).
+_ASSETS_DIR_FALLBACK = "assets"
+_ASSET_MIME = {
+    ".jpg": "image/jpeg",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".webp": "image/webp",
+}
+_RECEIPT_FILES = ("hero-photo.jpg", "icon-timer.svg")
+_REMINDER_FILES = ("hero-photo-meeting.jpg", "icon-alert.svg")
+_SHARED_FILES = ("footer-band.png", "icon-arrow.svg")
 
-def _header_chrome(logo_url: str) -> str:
-    if logo_url.strip() == "":
-        logo = (
-            f'<span style="font-family:{_FONT_STACK};font-size:24px;font-weight:700;'
-            'letter-spacing:.08em;color:#ffffff;">EMIDS</span>'
+
+def _load_assets(extra_dir: str = "") -> dict[str, tuple[str, str, bytes]]:
+    """The repo's assets/ folder, read once per message build: stem →
+    (file name, mime, bytes). A file that is not there simply drops out of
+    the map, and its slot in the markup degrades to text."""
+    base = (
+        Path(extra_dir) if extra_dir else Path(__file__).resolve().parents[3]
+    ) / _ASSETS_DIR_FALLBACK
+    assets: dict[str, tuple[str, str, bytes]] = {}
+    for name in (*_RECEIPT_FILES, *_REMINDER_FILES, *_SHARED_FILES):
+        source = base / name
+        if source.is_file():
+            assets[source.stem] = (name, _ASSET_MIME[source.suffix], source.read_bytes())
+    return assets
+
+
+def _attachments_for(html: str, assets: dict[str, tuple[str, str, bytes]]) -> list[dict]:
+    """One inline Graph fileAttachment per cid: the markup references, in
+    first-use order — nothing is attached that the body does not render."""
+    attachments = []
+    for stem in dict.fromkeys(re.findall(r"cid:([a-z0-9-]+)", html)):
+        name, mime, data = assets[stem]
+        attachments.append(
+            {
+                "@odata.type": "#microsoft.graph.fileAttachment",
+                "name": name,
+                "isInline": True,
+                "contentId": stem,
+                "contentType": mime,
+                "contentBytes": base64.b64encode(data).decode("ascii"),
+            }
         )
-    else:
-        logo = (
-            f'<img src="{logo_url.strip()}" alt="Emids" width="146" height="58" '
-            'style="display:block;border:0;height:29px;width:auto;">'
-        )
+    return attachments
+
+
+def _header_chrome() -> str:
+    logo = (
+        f'<span style="font-family:{_FONT_STACK};font-size:24px;font-weight:700;'
+        'letter-spacing:.08em;color:#ffffff;">EMIDS</span>'
+    )
     return (
         f'<tr><td style="height:4px;background-color:{_ACCENT};font-size:0;line-height:0;">&nbsp;</td></tr>'
         '<tr><td style="background-color:#1b1b1b;padding:22px 32px;">'
@@ -191,22 +234,22 @@ def _header_chrome(logo_url: str) -> str:
     )
 
 
-def _hero_row(hero_url: str) -> str:
-    if hero_url.strip() == "":
+def _hero_row(hero_name: str, assets: dict[str, tuple[str, str, bytes]]) -> str:
+    if hero_name not in assets:
         return ""
     return (
         '<tr><td style="font-size:0;line-height:0;">'
-        f'<img src="{hero_url.strip()}" alt="" width="640" '
+        f'<img src="cid:{hero_name}" alt="" width="640" '
         'style="display:block;border:0;width:100%;max-width:640px;">'
         "</td></tr>"
     )
 
 
-def _footer_chrome(footer_url: str) -> str:
-    if footer_url.strip() != "":
+def _footer_chrome(assets: dict[str, tuple[str, str, bytes]]) -> str:
+    if "footer-band" in assets:
         return (
             '<tr><td style="font-size:0;line-height:0;">'
-            f'<img src="{footer_url.strip()}" '
+            '<img src="cid:footer-band" '
             'alt="Emids &mdash; All Rights Reserved. Copyright &copy; Emids" width="640" '
             'style="display:block;border:0;width:100%;max-width:640px;">'
             "</td></tr>"
@@ -222,7 +265,8 @@ def _status_band(
     title: str,
     subtitle_label: str,
     subtitle_value: str,
-    icon_url: str = "",
+    icon_name: str,
+    assets: dict[str, tuple[str, str, bytes]],
 ) -> str:
     text_cell = (
         f'<span style="font-family:{_FONT_STACK};font-size:17px;font-weight:700;color:{_ACCENT_DARK};">'
@@ -230,18 +274,18 @@ def _status_band(
         f'<span style="font-family:{_FONT_STACK};font-size:13px;color:{_ACCENT_DARK};">'
         f"{subtitle_label}&nbsp;&mdash;&nbsp;<strong style=\"color:{_INK};\">{subtitle_value}</strong></span>"
     )
-    if icon_url.strip() == "":
-        rows = f"<tr><td>{text_cell}</td></tr>"
-    else:
+    if icon_name in assets:
         rows = (
             "<tr>"
             '<td style="vertical-align:middle;width:40px;padding-right:12px;">'
-            f'<img src="{icon_url.strip()}" alt="" width="40" height="40" '
+            f'<img src="cid:{icon_name}" alt="" width="40" height="40" '
             'style="display:block;border:0;">'
             "</td>"
             f'<td style="vertical-align:middle;">{text_cell}</td>'
             "</tr>"
         )
+    else:
+        rows = f"<tr><td>{text_cell}</td></tr>"
     return (
         '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">'
         f'<tr><td style="background-color:{_BAND_BG};padding:16px 20px;">'
@@ -250,15 +294,15 @@ def _status_band(
     )
 
 
-def _portal_cta(portal_url: str, arrow_url: str = "") -> str:
+def _portal_cta(portal_url: str, assets: dict[str, tuple[str, str, bytes]]) -> str:
     """The call-out button — only when the environment carries a portal
     origin; without one nothing may look clickable (the tests pin that)."""
     if portal_url.strip() == "":
         return ""
     arrow = (
-        f'&nbsp;<img src="{arrow_url.strip()}" alt="" width="24" height="24" '
+        '&nbsp;<img src="cid:icon-arrow" alt="" width="24" height="24" '
         'style="display:inline-block;border:0;vertical-align:middle;">'
-        if arrow_url.strip() != ""
+        if "icon-arrow" in assets
         else "&nbsp;&rarr;"
     )
     return (
@@ -277,20 +321,20 @@ def _email_template(
     band_html: str,
     body_html: str,
     *,
-    logo_url: str = "",
-    hero_url: str = "",
-    footer_url: str = "",
+    hero_name: str = "",
+    assets: dict[str, tuple[str, str, bytes]] | None = None,
 ) -> str:
     """The shared table chrome both mails render inside — 640px wide, dark
     nav, hero slot, white body, dark footer."""
+    slot: dict[str, tuple[str, str, bytes]] = assets or {}
     return (
         '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" '
         f'style="background-color:{_BODY_BG};color:#25313f;">'
         '<tr><td align="center" style="padding:0 12px;">'
         '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="640" '
         'style="width:640px;max-width:640px;">'
-        + _header_chrome(logo_url)
-        + _hero_row(hero_url)
+        + _header_chrome()
+        + _hero_row(hero_name, slot)
         + '<tr><td style="background-color:#ffffff;padding:36px 40px 40px;">'
         + band_html
         + '<div style="font-family:'
@@ -298,7 +342,7 @@ def _email_template(
         + ';font-size:14px;color:#25313f;line-height:1.6;padding-top:24px;">'
         + body_html
         + "</div></td></tr>"
-        + _footer_chrome(footer_url)
+        + _footer_chrome(slot)
         + "</table></td></tr></table>"
     )
 
@@ -342,12 +386,7 @@ def _receipt_html(
     cycle: ReviewCycle,
     submitted_at: datetime.datetime | None,
     portal_url: str,
-    *,
-    logo_url: str = "",
-    hero_url: str = "",
-    footer_url: str = "",
-    icon_url: str = "",
-    cta_arrow_url: str = "",
+    assets: dict[str, tuple[str, str, bytes]],
 ) -> str:
     slot = _format_slot(submitted_at)
     if portal_url.strip() == "":
@@ -360,7 +399,7 @@ def _receipt_html(
         invite = (
             "<p style=\"margin:0 0 16px;\">You can review your submission any time in "
             "the Performance Review Portal:&nbsp;</p>"
-            + _portal_cta(portal_url, cta_arrow_url)
+            + _portal_cta(portal_url, assets)
             + "<p style=\"margin:16px 0 0;\">If you need a correction after this point, "
             "contact your HR team.</p>"
         )
@@ -380,13 +419,12 @@ def _receipt_html(
         + invite
         + f"<p style=\"margin:32px 0 0;\">{_TEAM_SIGN_OFF_HTML}</p>"
     )
-    band = _status_band("Self-evaluation submitted", "Submitted on", slot, icon_url)
+    band = _status_band("Self-evaluation submitted", "Submitted on", slot, "icon-timer", assets)
     return _email_template(
         band,
         body_html,
-        logo_url=logo_url,
-        hero_url=hero_url,
-        footer_url=footer_url,
+        hero_name="hero-photo",
+        assets=assets,
     )
 
 
@@ -396,11 +434,7 @@ def receipt_message(
     submitted_at: datetime.datetime | None = None,
     *,
     portal_url: str = "",
-    logo_url: str = "",
-    hero_url: str = "",
-    footer_url: str = "",
-    icon_url: str = "",
-    cta_arrow_url: str = "",
+    asset_dir: str = "",
 ) -> dict:
     """The exact Graph sendMail payload this service sends — pure, so the
     composition is testable without any network."""
@@ -408,23 +442,16 @@ def receipt_message(
         f"Your {cycle.review_year} Performance Review self-evaluation "
         "has been submitted"
     )
+    assets = _load_assets(asset_dir)
+    content = _receipt_html(employee, cycle, submitted_at, portal_url, assets)
     return {
         "message": {
             "subject": subject,
             "body": {
                 "contentType": "HTML",
-                "content": _receipt_html(
-                    employee,
-                    cycle,
-                    submitted_at,
-                    portal_url,
-                    logo_url=logo_url,
-                    hero_url=hero_url,
-                    footer_url=footer_url,
-                    icon_url=icon_url,
-                    cta_arrow_url=cta_arrow_url,
-                ),
+                "content": content,
             },
+            "attachments": _attachments_for(content, assets),
             "toRecipients": [
                 {"emailAddress": {"address": employee.email.strip()}}
             ],
@@ -447,10 +474,7 @@ async def send_submission_receipt(
     try:
         token = await _acquire_token(settings)
         payload = receipt_message(
-            employee,
-            cycle,
-            submitted_at,
-            **_brand_urls(settings, settings.mail_receipt_icon_url),
+            employee, cycle, submitted_at, portal_url=settings.portal_url
         )
         await asyncio.to_thread(
             _send_sync,
@@ -558,30 +582,13 @@ def _next_steps(portal_url: str) -> tuple[str, str]:
     return html, text
 
 
-def _brand_urls(settings: Settings, icon_url: str = "") -> dict[str, str]:
-    hero = settings.mail_hero_image_url
-    return {
-        "portal_url": settings.portal_url,
-        "logo_url": settings.mail_logo_image_url,
-        "hero_url": hero,
-        "footer_url": settings.mail_footer_image_url,
-        "icon_url": icon_url,
-        "cta_arrow_url": settings.mail_cta_arrow_icon_url,
-    }
-
-
 def _reminder_html(
     employee: Employee,
     cycle: ReviewCycle,
     progress: int,
     days_left: int,
     portal_url: str,
-    *,
-    logo_url: str = "",
-    hero_url: str = "",
-    footer_url: str = "",
-    icon_url: str = "",
-    cta_arrow_url: str = "",
+    assets: dict[str, tuple[str, str, bytes]],
 ) -> str:
     deadline = _deadline_day(cycle.submission_deadline)
     steps_html, _ = _next_steps(portal_url)
@@ -593,21 +600,20 @@ def _reminder_html(
         f"<strong>{deadline}</strong>. {_days_statement(days_left, deadline)}</p>"
         "<p style=\"margin:0 0 8px;\"><strong>What happens next</strong></p>"
         f"{steps_html}"
-        + _portal_cta(portal_url, cta_arrow_url)
+        + _portal_cta(portal_url, assets)
         + "<p style=\"margin:16px 0 0;\">You can check your saved answers any time in the "
         "Performance Review Portal. If the portal does not show your form, "
         "contact your HR team.</p>"
         f"<p style=\"margin:32px 0 0;\">{_TEAM_SIGN_OFF_HTML}</p>"
     )
     band = _status_band(
-        "Reminder &mdash; self-evaluation due", "Deadline", deadline, icon_url
+        "Reminder &mdash; self-evaluation due", "Deadline", deadline, "icon-alert", assets
     )
     return _email_template(
         band,
         body_html,
-        logo_url=logo_url,
-        hero_url=hero_url,
-        footer_url=footer_url,
+        hero_name="hero-photo-meeting",
+        assets=assets,
     )
 
 
@@ -642,11 +648,7 @@ def reminder_message(
     days_left: int,
     *,
     portal_url: str = "",
-    logo_url: str = "",
-    hero_url: str = "",
-    footer_url: str = "",
-    icon_url: str = "",
-    cta_arrow_url: str = "",
+    asset_dir: str = "",
 ) -> dict:
     """The exact Graph sendMail payload a reminder sends — pure, so the
     composition is testable without any network. Shaped like receipt_message:
@@ -655,24 +657,16 @@ def reminder_message(
         f"Reminder: your {cycle.review_year} Annual Performance Review "
         f"self-evaluation is due by {_deadline_day(cycle.submission_deadline)}"
     )
+    assets = _load_assets(asset_dir)
+    content = _reminder_html(employee, cycle, progress, days_left, portal_url, assets)
     return {
         "message": {
             "subject": subject,
             "body": {
                 "contentType": "HTML",
-                "content": _reminder_html(
-                    employee,
-                    cycle,
-                    progress,
-                    days_left,
-                    portal_url,
-                    logo_url=logo_url,
-                    hero_url=hero_url,
-                    footer_url=footer_url,
-                    icon_url=icon_url,
-                    cta_arrow_url=cta_arrow_url,
-                ),
+                "content": content,
             },
+            "attachments": _attachments_for(content, assets),
             "toRecipients": [
                 {"emailAddress": {"address": employee.email.strip()}}
             ],
@@ -705,13 +699,7 @@ async def send_self_eval_reminder(
             cycle,
             progress,
             days_left,
-            **_brand_urls(settings, settings.mail_reminder_icon_url)
-            | {
-                # The reminder owns its hero artwork: the shared slot is the
-                # fallback when only one image is hosted.
-                "hero_url": settings.mail_reminder_hero_image_url
-                or settings.mail_hero_image_url,
-            },
+            portal_url=settings.portal_url,
         )
         await asyncio.to_thread(
             _send_sync,
