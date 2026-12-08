@@ -75,6 +75,9 @@ class Settings(BaseSettings):
     # the notification — same dev-safe pattern as the Entra endpoints above.
     mail_sender_address: str = ""
 
+    # Brand artwork is no longer configured by URL: both mails embed the
+    # repo's assets/ files themselves as inline Graph attachments referenced
+    # by content id. See services/mail.py.
     portal_url: str = ""
 
     # The reminder dispatch's one credential (PR_DISPATCH_TOKEN): the server

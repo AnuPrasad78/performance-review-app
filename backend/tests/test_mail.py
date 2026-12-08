@@ -199,15 +199,61 @@ def test_reminder_without_a_portal_stays_plain() -> None:
     assert "<a href" not in body
 
 
-def test_receipt_links_the_configured_portal() -> None:
+def test_receipt_offers_the_portal_cta() -> None:
     payload = mail.receipt_message(roster_employee(), CYCLE, None, portal_url=PORTAL_URL)
 
     body = payload["message"]["body"]["content"]
-    assert (
-        f'You can review your submission any time in <a href="{PORTAL_URL}">'
-        "the Performance Review Portal</a>." in body
-    )
+    assert f'<a href="{PORTAL_URL}"' in body
+    assert "Open Performance Review Portal" in body
     assert "Emids Talent and Culture Team" in body
+
+
+def test_receipt_without_a_portal_says_the_door_in_words() -> None:
+    body = mail.receipt_message(roster_employee(), CYCLE, None)[
+        "message"
+    ]["body"]["content"]
+
+    assert "You can review your submission any time in the Performance Review Portal." in body
+    assert "<a href" not in body
+
+
+def test_mails_embed_inline_attachments_for_every_cid_reference() -> None:
+    import re
+
+    payloads = [
+        (
+            mail.receipt_message(roster_employee(), CYCLE, None, portal_url=PORTAL_URL),
+            {"hero-photo", "icon-timer", "footer-band", "icon-arrow"},
+        ),
+        (
+            mail.reminder_message(
+                roster_employee(), CYCLE, 33, 12, portal_url=PORTAL_URL
+            ),
+            {"hero-photo-meeting", "icon-alert", "footer-band", "icon-arrow"},
+        ),
+    ]
+
+    for payload, expected_cids in payloads:
+        message = payload["message"]
+        cids = set(re.findall(r"cid:([a-z0-9-]+)", message["body"]["content"]))
+        attached = {a["contentId"] for a in message["attachments"]}
+        assert cids == attached == expected_cids
+        for attachment in message["attachments"]:
+            assert attachment["isInline"] is True
+            assert attachment["contentBytes"] != ""
+
+
+def test_mails_fall_back_to_text_chrome_without_assets() -> None:
+    payloads = [
+        mail.receipt_message(roster_employee(), CYCLE, None, asset_dir="/nonexistent"),
+        mail.reminder_message(roster_employee(), CYCLE, 0, 9, asset_dir="/nonexistent"),
+    ]
+
+    for payload in payloads:
+        body = payload["message"]["body"]["content"]
+        assert "<img" not in body
+        assert "EMIDS" in body
+        assert "Annual Performance Review" in body
 
 
 async def test_reminder_blank_sender_reads_false(monkeypatch) -> None:
