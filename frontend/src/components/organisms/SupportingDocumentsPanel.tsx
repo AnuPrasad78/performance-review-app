@@ -111,8 +111,8 @@ export function SupportingDocumentsPanel({
             aria-label="How to attach a prior manager review"
           >
             <p className="documents-guide__intro">
-              If you reported to a manager at any time during the review period of Jan 1st, 2026 to
-              Dec 31st, 2026, follow these steps:
+              If you reported to a manager at any time during the review period of Jan 2026 to
+              Dec 2026, follow these steps:
             </p>
             <ol className="guide-steps">
               {PRIOR_MANAGER_REVIEW_STEPS.map((step) => (
@@ -123,8 +123,7 @@ export function SupportingDocumentsPanel({
         ) : null}
       </div>
       <p className="muted documents-panel__prompt">
-        Upload the prior/another manager response for the review period of Jan 1st 2026 to
-        Dec 31st 2026.
+        Upload the prior/another manager response for the review period of Jan 2026 to Dec 2026.
       </p>
       {!readOnly ? (
         <>

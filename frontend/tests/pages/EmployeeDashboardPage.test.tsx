@@ -838,7 +838,7 @@ describe('EmployeeDashboardPage — supporting documents', () => {
 
     // The gate reads unanswered first, and the panel hides behind it.
     expect(
-      await screen.findByText(/Did you work under another manager for the review period of Jan 1st 2026 to Dec 31st 2026/),
+      await screen.findByText(/Did you work under any other manager apart from the current manager in between the period from Jan 2026 to Dec 2026/),
     ).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Manager evaluation response documents' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Yes' }))
@@ -930,7 +930,7 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     // Answered Yes on another machine: the record carries the choice, the
     // read-only form repeats no answered question or upload controls — the
     // sign-off summary is the record.
-    expect(screen.queryByText('Did you work under another manager for the review period of Jan 1st 2026 to Dec 31st 2026?')).not.toBeInTheDocument()
+    expect(screen.queryByText('Did you work under any other manager apart from the current manager in between the period from Jan 2026 to Dec 2026?')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Upload documents' })).not.toBeInTheDocument()
   })
 

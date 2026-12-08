@@ -485,7 +485,7 @@ export function EmployeeDashboardPage() {
                   onSummaryChange={(summary) => updateDraft((current) => ({ ...current, overallSummary: summary }))}
                 />
                 <BinaryChoice
-                  question="Did you work under another manager for the review period of Jan 1st 2026 to Dec 31st 2026?"
+                  question="Did you work under any other manager apart from the current manager in between the period from Jan 2026 to Dec 2026?"
                   value={draft.priorManagerReview}
                   disabled={!answersEditable}
                   error={validation?.fieldErrors.priorManagerReview ?? null}
@@ -766,8 +766,8 @@ export function EmployeeDashboardPage() {
       >
         <div className="modal__body">
           <p>
-            If you reported to a manager at any time during the review period of Jan 1st, 2026 to
-            Dec 31st, 2026, please follow these steps, then click OK to continue.
+            If you reported to a manager at any time during the review period of Jan 2026 to
+            Dec 2026, please follow these steps, then click OK to continue.
           </p>
           <ol className="guide-steps">
             {PRIOR_MANAGER_REVIEW_STEPS.map((step) => (
