@@ -171,16 +171,15 @@ _CTA_BG = "#47a2b0"
 # embedded in every mail as an inline Graph fileAttachment the body
 # references by content id (cid:) — nothing is ever hosted. When a file is
 # absent, its slot degrades to text (wordmark, plain links, text footer).
+# Icons are PNG, not SVG: Outlook desktop does not render vector images.
 _ASSETS_DIR_FALLBACK = "assets"
 _ASSET_MIME = {
     ".jpg": "image/jpeg",
     ".png": "image/png",
-    ".svg": "image/svg+xml",
-    ".webp": "image/webp",
 }
-_RECEIPT_FILES = ("hero-photo.jpg", "icon-timer.svg")
-_REMINDER_FILES = ("hero-photo-meeting.jpg", "icon-alert.svg")
-_SHARED_FILES = ("footer-band.png", "icon-arrow.svg")
+_RECEIPT_FILES = ("hero-photo.jpg", "icon-timer.png")
+_REMINDER_FILES = ("hero-photo-meeting.jpg", "icon-alert.png")
+_SHARED_FILES = ("footer-band.png", "icon-arrow.png")
 
 
 def _load_assets(extra_dir: str = "") -> dict[str, tuple[str, str, bytes]]:
