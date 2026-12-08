@@ -193,9 +193,9 @@ _ASSET_MIME = {
     ".jpg": "image/jpeg",
     ".png": "image/png",
 }
-_RECEIPT_FILES = ("hero-photo.jpg", "icon-timer.png")
-_REMINDER_FILES = ("hero-photo-meeting.jpg", "icon-alert.png")
-_SHARED_FILES = ("footer-band.png", "icon-arrow.png")
+_RECEIPT_FILES = ("hero-photo.jpg", "icon-thumbs-up.png")
+_REMINDER_FILES = ("hero-photo-meeting.jpg", "icon-timer.png")
+_SHARED_FILES = ("footer-band.png", "icon-arrow.png", "logo.png")
 
 
 def _load_assets(extra_dir: str = "") -> dict[str, tuple[str, str, bytes]]:
@@ -232,8 +232,15 @@ def _attachments_for(html: str, assets: dict[str, tuple[str, str, bytes]]) -> li
     return attachments
 
 
-def _header_chrome() -> str:
-    logo = (
+def _header_chrome(assets: dict[str, tuple[str, str, bytes]]) -> str:
+    logo = ""
+    if "logo" in assets:
+        logo = (
+            '<img src="cid:logo" alt="" width="25" height="20" '
+            'style="display:inline-block;border:0;vertical-align:-2px;'
+            'margin-right:10px;">'
+        )
+    wordmark = (
         f'<span style="font-family:{_FONT_STACK};font-size:24px;font-weight:700;'
         'letter-spacing:.08em;color:#ffffff;">EMIDS</span>'
     )
@@ -241,7 +248,7 @@ def _header_chrome() -> str:
         f'<tr><td style="height:4px;background-color:{_ACCENT};font-size:0;line-height:0;">&nbsp;</td></tr>'
         '<tr><td style="background-color:#1b1b1b;padding:22px 32px;">'
         '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr>'
-        f'<td style="font-size:0;line-height:0;">{logo}</td>'
+        f'<td style="font-size:0;line-height:0;">{logo}{wordmark}</td>'
         '<td align="right" style="font-family:'
         f'{_FONT_STACK};font-size:20px;font-weight:600;color:{_ACCENT};">Annual Performance Review</td>'
         "</tr></table></td></tr>"
@@ -287,7 +294,7 @@ def _status_band(
         f'<span style="font-family:{_FONT_STACK};font-size:17px;font-weight:700;color:{_ACCENT_DARK};">'
         f"{title}</span><br>"
         f'<span style="font-family:{_FONT_STACK};font-size:13px;color:{_ACCENT_DARK};">'
-        f"{subtitle_label}&nbsp;&mdash;&nbsp;<strong style=\"color:{_INK};\">{subtitle_value}</strong></span>"
+        f"{subtitle_label}:&nbsp;<strong style=\"color:{_INK};\">{subtitle_value}</strong></span>"
     )
     if icon_name in assets:
         rows = (
@@ -348,7 +355,7 @@ def _email_template(
         '<tr><td align="center" style="padding:0 12px;">'
         '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="640" '
         'style="width:640px;max-width:640px;">'
-        + _header_chrome()
+        + _header_chrome(slot)
         + _hero_row(hero_name, slot)
         + '<tr><td style="background-color:#ffffff;padding:36px 40px 40px;">'
         + band_html
@@ -440,7 +447,7 @@ def _receipt_html(
         + invite
         + f"<p style=\"margin:32px 0 0;\">{_TEAM_SIGN_OFF_HTML}</p>"
     )
-    band = _status_band("Self-evaluation submitted", "Submitted on", slot, "icon-timer", assets)
+    band = _status_band("Self Evaluation Submitted", "Submitted on", slot, "icon-thumbs-up", assets)
     return _email_template(
         band,
         body_html,
@@ -636,7 +643,7 @@ def _reminder_html(
         f"<p style=\"margin:32px 0 0;\">{_TEAM_SIGN_OFF_HTML}</p>"
     )
     band = _status_band(
-        "Reminder &mdash; self-evaluation due", "Deadline", deadline, "icon-alert", assets
+        "Reminder: Self Evaluation Due", "Deadline", deadline, "icon-timer", assets
     )
     return _email_template(
         band,

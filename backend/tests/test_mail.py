@@ -243,13 +243,13 @@ def test_mails_embed_inline_attachments_for_every_cid_reference() -> None:
     payloads = [
         (
             mail.receipt_message(roster_employee(), CYCLE, None, portal_url=PORTAL_URL),
-            {"hero-photo", "icon-timer", "footer-band", "icon-arrow"},
+            {"hero-photo", "icon-thumbs-up", "footer-band", "icon-arrow", "logo"},
         ),
         (
             mail.reminder_message(
                 roster_employee(), CYCLE, 33, 12, portal_url=PORTAL_URL
             ),
-            {"hero-photo-meeting", "icon-alert", "footer-band", "icon-arrow"},
+            {"hero-photo-meeting", "icon-timer", "footer-band", "icon-arrow", "logo"},
         ),
     ]
 
@@ -274,6 +274,31 @@ def test_mails_fall_back_to_text_chrome_without_assets() -> None:
         assert "<img" not in body
         assert "EMIDS" in body
         assert "Annual Performance Review" in body
+
+
+def test_status_band_titles_read_the_approved_copy() -> None:
+    receipt = mail.receipt_message(roster_employee(), CYCLE, None)[
+        "message"
+    ]["body"]["content"]
+    reminder_body = reminder()["message"]["body"]["content"]
+
+    assert "Self Evaluation Submitted" in receipt
+    assert "Submitted on:&nbsp;" in receipt
+    assert "Reminder: Self Evaluation Due" in reminder_body
+    assert "Deadline:&nbsp;" in reminder_body
+    # The old em-dash band titles are gone everywhere else too.
+    for band in ('>Submitted on &mdash;', '>Deadline &mdash;',
+                 'Self-evaluation submitted<', 'self-evaluation due<'):
+        assert band not in receipt + reminder_body
+
+
+def test_header_places_the_logo_mark_beside_the_wordmark() -> None:
+    body = mail.receipt_message(roster_employee(), CYCLE, None)["message"]["body"][
+        "content"
+    ]
+
+    mark = body.index('<img src="cid:logo"')
+    assert 0 < mark < body.index(">EMIDS</span>")
 
 
 async def test_reminder_blank_sender_reads_false(monkeypatch) -> None:
