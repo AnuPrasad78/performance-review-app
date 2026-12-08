@@ -290,14 +290,17 @@ client secret's expiry (24 months at most).
 
 ## Environments and lifecycle
 
-`dev` and `prod` share **nothing** in Azure except the Entra app registration:
-each has its own resource group, registry, Key Vault, identity, Postgres,
-Container Apps environment and archive. Pausing, deleting or breaking one
-cannot affect the other.
+`dev` and `prod` share nothing in Azure except the Entra app registration:
+each has its own resource group, Key Vault, identity, Postgres, Container Apps
+environment and archive. Pausing, deleting or breaking one cannot affect the
+other. Prod pulls from the AITnC registry shared with the Apex portal
+(`acrapexdevemids` in `rg-apex-dev`), which no perfreview teardown deletes.
 
 | | dev | prod |
 |---|---|---|
+| Region | Canada Central | South India |
 | Resource group | `rg-perfreview-dev` | `rg-perfreview-prod` |
+| Registry | `acrperfreviewdevemids` (own) | `acrapexdevemids` (shared with Apex) |
 | Archive resource group | `rg-perfreview-dev-archive` | `rg-perfreview-prod-archive` |
 | Releases from | any branch (`develop` in practice) | `main` only (`DEPLOY_BRANCH`) |
 | Network | public Postgres, Azure-only firewall | VNet, no public database endpoint |
