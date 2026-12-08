@@ -28,7 +28,7 @@ kv_allow() { # <object-id> <secret permissions...>
 log "Resource group, providers, logs ($ENV_NAME)"
 exists az group show -n "$RESOURCE_GROUP" || az group create -n "$RESOURCE_GROUP" -l "$LOCATION" -o none
 for p in Microsoft.App Microsoft.OperationalInsights Microsoft.DBforPostgreSQL \
-         Microsoft.KeyVault Microsoft.ContainerRegistry Microsoft.Network; do
+         Microsoft.KeyVault Microsoft.ContainerRegistry Microsoft.Network Microsoft.Storage; do
   [[ $(az provider show -n "$p" --query registrationState -o tsv) == Registered ]] ||
     az provider register -n "$p" --wait -o none
 done
@@ -73,7 +73,10 @@ ID_PRINCIPAL=$(az identity show -g "$RESOURCE_GROUP" -n "$IDENTITY_NAME" --query
 
 if ! exists az keyvault show -n "$KEY_VAULT_NAME" -g "$RESOURCE_GROUP"; then
   kv_args=(-n "$KEY_VAULT_NAME" -g "$RESOURCE_GROUP" -l "$LOCATION"
-    --enable-rbac-authorization false --retention-days 90 -o none)
+    --enable-rbac-authorization false --retention-days 90 -o none
+    # Self-permissions need a Graph lookup, which Conditional Access may block;
+    # the kv_allow "$ME" below grants the same access without Graph.
+    --no-self-perms true)
   [[ ${KV_PURGE_PROTECTION:-true} == true ]] && kv_args+=(--enable-purge-protection true)
   az keyvault create "${kv_args[@]}"
 fi
@@ -83,7 +86,7 @@ fi
 
 kv_allow "$ID_PRINCIPAL" get list
 [[ -n ${SECRETS_OFFICER_GROUP_ID:-} ]] && kv_allow "$SECRETS_OFFICER_GROUP_ID" get list set delete
-ME=$(az ad signed-in-user show --query id -o tsv 2>/dev/null || true)
+ME=$(signed_in_object_id || true)
 if [[ -n $ME ]]; then kv_allow "$ME" get list set delete
 else warn "could not resolve your Entra object id; make sure you have a Key Vault access policy"; fi
 
