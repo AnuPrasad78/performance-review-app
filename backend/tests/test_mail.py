@@ -199,15 +199,60 @@ def test_reminder_without_a_portal_stays_plain() -> None:
     assert "<a href" not in body
 
 
-def test_receipt_links_the_configured_portal() -> None:
+def test_receipt_offers_the_portal_cta() -> None:
     payload = mail.receipt_message(roster_employee(), CYCLE, None, portal_url=PORTAL_URL)
 
     body = payload["message"]["body"]["content"]
-    assert (
-        f'You can review your submission any time in <a href="{PORTAL_URL}">'
-        "the Performance Review Portal</a>." in body
-    )
+    assert f'<a href="{PORTAL_URL}"' in body
+    assert "Open Performance Review Portal" in body
     assert "Emids Talent and Culture Team" in body
+
+
+def test_receipt_without_a_portal_says_the_door_in_words() -> None:
+    body = mail.receipt_message(roster_employee(), CYCLE, None)[
+        "message"
+    ]["body"]["content"]
+
+    assert "You can review your submission any time in the Performance Review Portal." in body
+    assert "<a href" not in body
+
+
+def test_mails_render_the_brand_chrome_when_assets_are_configured() -> None:
+    payload = mail.receipt_message(
+        roster_employee(),
+        CYCLE,
+        None,
+        logo_url="https://cdn.example/logo.png",
+        hero_url="https://cdn.example/hero.png",
+        footer_url="https://cdn.example/footer.png",
+        icon_url="https://cdn.example/timer.svg",
+    )
+    reminder_payload = mail.reminder_message(
+        roster_employee(),
+        CYCLE,
+        0,
+        9,
+        logo_url="https://cdn.example/logo.png",
+        hero_url="https://cdn.example/hero.png",
+        footer_url="https://cdn.example/footer.png",
+        icon_url="https://cdn.example/alert.svg",
+    )
+
+    assert payload["message"]["body"]["content"].count("<img") == 4
+    assert reminder_payload["message"]["body"]["content"].count("<img") == 4
+
+
+def test_mails_fall_back_to_text_chrome_without_assets() -> None:
+    payloads = [
+        mail.receipt_message(roster_employee(), CYCLE, None),
+        mail.reminder_message(roster_employee(), CYCLE, 0, 9),
+    ]
+
+    for payload in payloads:
+        body = payload["message"]["body"]["content"]
+        assert "<img" not in body
+        assert "EMIDS" in body
+        assert "Annual Performance Review" in body
 
 
 async def test_reminder_blank_sender_reads_false(monkeypatch) -> None:

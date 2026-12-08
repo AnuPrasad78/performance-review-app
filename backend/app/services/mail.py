@@ -155,6 +155,153 @@ def _format_slot(slot: datetime.datetime | None) -> str:
 _TEAM_SIGN_OFF_HTML = "Warm regards,<br>Emids Talent and Culture Team"
 _TEAM_SIGN_OFF_TEXT = "Warm regards,\nEmids Talent and Culture Team"
 
+# Email-safe styling: clients strip <style> blocks and web fonts, so every
+# rule is inline and the face is a system stack. The dark nav + hero layout
+# mirrors email-samples/self-eval-reminder.html (the approved design).
+_FONT_STACK = "Aptos,Segoe UI,Arial,sans-serif"
+_ACCENT = "#57a6b3"
+_ACCENT_DARK = "#12626d"
+_BAND_BG = "#dff0f1"
+_INK = "#0e0e0e"
+_BODY_BG = "#1c1c1c"
+_MUTE = "#8fa1a8"
+_CTA_BG = "#47a2b0"
+
+
+def _header_chrome(logo_url: str) -> str:
+    if logo_url.strip() == "":
+        logo = (
+            f'<span style="font-family:{_FONT_STACK};font-size:24px;font-weight:700;'
+            'letter-spacing:.08em;color:#ffffff;">EMIDS</span>'
+        )
+    else:
+        logo = (
+            f'<img src="{logo_url.strip()}" alt="Emids" width="146" height="58" '
+            'style="display:block;border:0;height:29px;width:auto;">'
+        )
+    return (
+        f'<tr><td style="height:4px;background-color:{_ACCENT};font-size:0;line-height:0;">&nbsp;</td></tr>'
+        '<tr><td style="background-color:#1b1b1b;padding:22px 32px;">'
+        '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr>'
+        f'<td style="font-size:0;line-height:0;">{logo}</td>'
+        '<td align="right" style="font-family:'
+        f'{_FONT_STACK};font-size:20px;font-weight:600;color:{_ACCENT};">Annual Performance Review</td>'
+        "</tr></table></td></tr>"
+        f'<tr><td style="height:2px;background-color:{_ACCENT};font-size:0;line-height:0;">&nbsp;</td></tr>'
+    )
+
+
+def _hero_row(hero_url: str) -> str:
+    if hero_url.strip() == "":
+        return ""
+    return (
+        '<tr><td style="font-size:0;line-height:0;">'
+        f'<img src="{hero_url.strip()}" alt="" width="640" '
+        'style="display:block;border:0;width:100%;max-width:640px;">'
+        "</td></tr>"
+    )
+
+
+def _footer_chrome(footer_url: str) -> str:
+    if footer_url.strip() != "":
+        return (
+            '<tr><td style="font-size:0;line-height:0;">'
+            f'<img src="{footer_url.strip()}" '
+            'alt="Emids &mdash; All Rights Reserved. Copyright &copy; Emids" width="640" '
+            'style="display:block;border:0;width:100%;max-width:640px;">'
+            "</td></tr>"
+        )
+    return (
+        '<tr><td style="background-color:#1b1b1b;padding:18px 32px;text-align:center;'
+        f'font-family:{_FONT_STACK};font-size:12px;color:{_MUTE};">'
+        "Emids &mdash; All Rights Reserved. Copyright &copy; Emids</td></tr>"
+    )
+
+
+def _status_band(
+    title: str,
+    subtitle_label: str,
+    subtitle_value: str,
+    icon_url: str = "",
+) -> str:
+    text_cell = (
+        f'<span style="font-family:{_FONT_STACK};font-size:17px;font-weight:700;color:{_ACCENT_DARK};">'
+        f"{title}</span><br>"
+        f'<span style="font-family:{_FONT_STACK};font-size:13px;color:{_ACCENT_DARK};">'
+        f"{subtitle_label}&nbsp;&mdash;&nbsp;<strong style=\"color:{_INK};\">{subtitle_value}</strong></span>"
+    )
+    if icon_url.strip() == "":
+        rows = f"<tr><td>{text_cell}</td></tr>"
+    else:
+        rows = (
+            "<tr>"
+            '<td style="vertical-align:middle;width:40px;padding-right:12px;">'
+            f'<img src="{icon_url.strip()}" alt="" width="40" height="40" '
+            'style="display:block;border:0;">'
+            "</td>"
+            f'<td style="vertical-align:middle;">{text_cell}</td>'
+            "</tr>"
+        )
+    return (
+        '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">'
+        f'<tr><td style="background-color:{_BAND_BG};padding:16px 20px;">'
+        '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">'
+        f"{rows}</table></td></tr></table>"
+    )
+
+
+def _portal_cta(portal_url: str, arrow_url: str = "") -> str:
+    """The call-out button — only when the environment carries a portal
+    origin; without one nothing may look clickable (the tests pin that)."""
+    if portal_url.strip() == "":
+        return ""
+    arrow = (
+        f'&nbsp;<img src="{arrow_url.strip()}" alt="" width="24" height="24" '
+        'style="display:inline-block;border:0;vertical-align:middle;">'
+        if arrow_url.strip() != ""
+        else "&nbsp;&rarr;"
+    )
+    return (
+        '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>'
+        f'<td align="center" bgcolor="{_CTA_BG}" '
+        f'style="border:1px solid {_CTA_BG};border-radius:4px;">'
+        f'<a href="{portal_url.strip()}" '
+        'style="display:inline-block;color:#ffffff;text-decoration:none;'
+        f"font-family:{_FONT_STACK};font-size:16px;font-weight:600;"
+        f'line-height:150%;padding:8px 16px;">Open Performance Review Portal{arrow}</a>'
+        "</td></tr></table>"
+    )
+
+
+def _email_template(
+    band_html: str,
+    body_html: str,
+    *,
+    logo_url: str = "",
+    hero_url: str = "",
+    footer_url: str = "",
+) -> str:
+    """The shared table chrome both mails render inside — 640px wide, dark
+    nav, hero slot, white body, dark footer."""
+    return (
+        '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" '
+        f'style="background-color:{_BODY_BG};color:#25313f;">'
+        '<tr><td align="center" style="padding:0 12px;">'
+        '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="640" '
+        'style="width:640px;max-width:640px;">'
+        + _header_chrome(logo_url)
+        + _hero_row(hero_url)
+        + '<tr><td style="background-color:#ffffff;padding:36px 40px 40px;">'
+        + band_html
+        + '<div style="font-family:'
+        + _FONT_STACK
+        + ';font-size:14px;color:#25313f;line-height:1.6;padding-top:24px;">'
+        + body_html
+        + "</div></td></tr>"
+        + _footer_chrome(footer_url)
+        + "</table></td></tr></table>"
+    )
+
 
 def _portal_phrase(url: str, html: bool) -> str:
     """The portal mention — linked once the environment carries its origin,
@@ -191,27 +338,55 @@ def _receipt_text(
 
 
 def _receipt_html(
-    employee: Employee, cycle: ReviewCycle, submitted_at: datetime.datetime | None, portal_url: str
+    employee: Employee,
+    cycle: ReviewCycle,
+    submitted_at: datetime.datetime | None,
+    portal_url: str,
+    *,
+    logo_url: str = "",
+    hero_url: str = "",
+    footer_url: str = "",
+    icon_url: str = "",
+    cta_arrow_url: str = "",
 ) -> str:
-    return (
-        '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;'
-        'color:#25313f;line-height:1.6;max-width:640px;">'
-        f"<p>Hello {employee.employee_name},</p>"
-        "<p>Thank you for completing your self-evaluation. This confirms that "
-        f"your self-evaluation form for the {cycle.review_year} Annual "
-        "Performance Review was <strong>submitted successfully</strong> on "
-        f"{_format_slot(submitted_at)}.</p>"
-        "<p><strong>What happens next</strong></p>"
-        "<ul>"
-        "<li>Your self-evaluation is now locked and has moved to your "
-        "reporting manager's evaluation phase.</li>"
-        "<li>Your forward commitments stay editable until the manager review "
-        f"window closes on {cycle.manager_review_end.strftime('%d %B %Y')}.</li>"
+    slot = _format_slot(submitted_at)
+    if portal_url.strip() == "":
+        invite = (
+            f"<p style=\"margin:0 0 16px;\">You can review your submission any time in "
+            f"{_portal_phrase(portal_url, html=True)}. If you need a correction after "
+            "this point, contact your HR team.</p>"
+        )
+    else:
+        invite = (
+            "<p style=\"margin:0 0 16px;\">You can review your submission any time in "
+            "the Performance Review Portal:&nbsp;</p>"
+            + _portal_cta(portal_url, cta_arrow_url)
+            + "<p style=\"margin:16px 0 0;\">If you need a correction after this point, "
+            "contact your HR team.</p>"
+        )
+    body_html = (
+        f"<p style=\"margin:0 0 16px;\">Hello {employee.employee_name},</p>"
+        "<p style=\"margin:0 0 16px;\">Thank you for completing your self-evaluation. "
+        "This confirms that your self-evaluation form for the "
+        f"{cycle.review_year} Annual Performance Review was "
+        f"<strong>submitted successfully</strong> on {slot}.</p>"
+        "<p style=\"margin:0 0 8px;\"><strong>What happens next</strong></p>"
+        "<ul style=\"margin:0 0 16px;padding-left:22px;\">"
+        "<li>Your self-evaluation is now locked and has moved to your reporting "
+        "manager's evaluation phase.</li>"
+        "<li>Your forward commitments stay editable until the manager review window "
+        f"closes on {cycle.manager_review_end.strftime('%d %B %Y')}.</li>"
         "</ul>"
-        f"<p>You can review your submission any time in {_portal_phrase(portal_url, html=True)}. "
-        "If you need a correction after this point, contact your HR team.</p>"
-        f"<p style=\"margin-top:32px;\">{_TEAM_SIGN_OFF_HTML}</p>"
-        "</div>"
+        + invite
+        + f"<p style=\"margin:32px 0 0;\">{_TEAM_SIGN_OFF_HTML}</p>"
+    )
+    band = _status_band("Self-evaluation submitted", "Submitted on", slot, icon_url)
+    return _email_template(
+        band,
+        body_html,
+        logo_url=logo_url,
+        hero_url=hero_url,
+        footer_url=footer_url,
     )
 
 
@@ -221,6 +396,11 @@ def receipt_message(
     submitted_at: datetime.datetime | None = None,
     *,
     portal_url: str = "",
+    logo_url: str = "",
+    hero_url: str = "",
+    footer_url: str = "",
+    icon_url: str = "",
+    cta_arrow_url: str = "",
 ) -> dict:
     """The exact Graph sendMail payload this service sends — pure, so the
     composition is testable without any network."""
@@ -233,7 +413,17 @@ def receipt_message(
             "subject": subject,
             "body": {
                 "contentType": "HTML",
-                "content": _receipt_html(employee, cycle, submitted_at, portal_url),
+                "content": _receipt_html(
+                    employee,
+                    cycle,
+                    submitted_at,
+                    portal_url,
+                    logo_url=logo_url,
+                    hero_url=hero_url,
+                    footer_url=footer_url,
+                    icon_url=icon_url,
+                    cta_arrow_url=cta_arrow_url,
+                ),
             },
             "toRecipients": [
                 {"emailAddress": {"address": employee.email.strip()}}
@@ -257,7 +447,10 @@ async def send_submission_receipt(
     try:
         token = await _acquire_token(settings)
         payload = receipt_message(
-            employee, cycle, submitted_at, portal_url=settings.portal_url
+            employee,
+            cycle,
+            submitted_at,
+            **_brand_urls(settings, settings.mail_receipt_icon_url),
         )
         await asyncio.to_thread(
             _send_sync,
@@ -347,7 +540,7 @@ def _days_statement(days_left: int, deadline: str) -> str:
 
 def _next_steps(portal_url: str) -> tuple[str, str]:
     html = (
-        "<ul>"
+        '<ul style="margin:0 0 16px;padding-left:22px;">'
         f"<li>Sign in to {_portal_phrase(portal_url, html=True)}.</li>"
         "<li>Open your self-evaluation.</li>"
         "<li>Complete each section, your self rating, and the overall "
@@ -365,25 +558,56 @@ def _next_steps(portal_url: str) -> tuple[str, str]:
     return html, text
 
 
+def _brand_urls(settings: Settings, icon_url: str = "") -> dict[str, str]:
+    hero = settings.mail_hero_image_url
+    return {
+        "portal_url": settings.portal_url,
+        "logo_url": settings.mail_logo_image_url,
+        "hero_url": hero,
+        "footer_url": settings.mail_footer_image_url,
+        "icon_url": icon_url,
+        "cta_arrow_url": settings.mail_cta_arrow_icon_url,
+    }
+
+
 def _reminder_html(
-    employee: Employee, cycle: ReviewCycle, progress: int, days_left: int, portal_url: str
+    employee: Employee,
+    cycle: ReviewCycle,
+    progress: int,
+    days_left: int,
+    portal_url: str,
+    *,
+    logo_url: str = "",
+    hero_url: str = "",
+    footer_url: str = "",
+    icon_url: str = "",
+    cta_arrow_url: str = "",
 ) -> str:
     deadline = _deadline_day(cycle.submission_deadline)
     steps_html, _ = _next_steps(portal_url)
-    return (
-        '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;'
-        'color:#25313f;line-height:1.6;max-width:640px;">'
-        f"<p>Hello {employee.employee_name},</p>"
-        f"<p>{_progress_statement_html(progress, cycle.review_year)}</p>"
-        f"<p>Please complete and submit it by <strong>{deadline}</strong>. "
-        f"{_days_statement(days_left, deadline)}</p>"
-        "<p><strong>How to finish</strong></p>"
+    body_html = (
+        f"<p style=\"margin:0 0 16px;\">Hello {employee.employee_name},</p>"
+        "<p style=\"margin:0 0 16px;\">"
+        f"{_progress_statement_html(progress, cycle.review_year)}</p>"
+        f"<p style=\"margin:0 0 16px;\">Please complete and submit it by "
+        f"<strong>{deadline}</strong>. {_days_statement(days_left, deadline)}</p>"
+        "<p style=\"margin:0 0 8px;\"><strong>What happens next</strong></p>"
         f"{steps_html}"
-        f"<p>You can check your saved answers any time in "
-        f"{_portal_phrase(portal_url, html=True)}. If the portal does not "
-        "show your form, contact your HR team.</p>"
-        f"<p style=\"margin-top:32px;\">{_TEAM_SIGN_OFF_HTML}</p>"
-        "</div>"
+        + _portal_cta(portal_url, cta_arrow_url)
+        + "<p style=\"margin:16px 0 0;\">You can check your saved answers any time in the "
+        "Performance Review Portal. If the portal does not show your form, "
+        "contact your HR team.</p>"
+        f"<p style=\"margin:32px 0 0;\">{_TEAM_SIGN_OFF_HTML}</p>"
+    )
+    band = _status_band(
+        "Reminder &mdash; self-evaluation due", "Deadline", deadline, icon_url
+    )
+    return _email_template(
+        band,
+        body_html,
+        logo_url=logo_url,
+        hero_url=hero_url,
+        footer_url=footer_url,
     )
 
 
@@ -418,6 +642,11 @@ def reminder_message(
     days_left: int,
     *,
     portal_url: str = "",
+    logo_url: str = "",
+    hero_url: str = "",
+    footer_url: str = "",
+    icon_url: str = "",
+    cta_arrow_url: str = "",
 ) -> dict:
     """The exact Graph sendMail payload a reminder sends — pure, so the
     composition is testable without any network. Shaped like receipt_message:
@@ -431,7 +660,18 @@ def reminder_message(
             "subject": subject,
             "body": {
                 "contentType": "HTML",
-                "content": _reminder_html(employee, cycle, progress, days_left, portal_url),
+                "content": _reminder_html(
+                    employee,
+                    cycle,
+                    progress,
+                    days_left,
+                    portal_url,
+                    logo_url=logo_url,
+                    hero_url=hero_url,
+                    footer_url=footer_url,
+                    icon_url=icon_url,
+                    cta_arrow_url=cta_arrow_url,
+                ),
             },
             "toRecipients": [
                 {"emailAddress": {"address": employee.email.strip()}}
@@ -461,7 +701,17 @@ async def send_self_eval_reminder(
     try:
         token = await _acquire_token(settings)
         payload = reminder_message(
-            employee, cycle, progress, days_left, portal_url=settings.portal_url
+            employee,
+            cycle,
+            progress,
+            days_left,
+            **_brand_urls(settings, settings.mail_reminder_icon_url)
+            | {
+                # The reminder owns its hero artwork: the shared slot is the
+                # fallback when only one image is hosted.
+                "hero_url": settings.mail_reminder_hero_image_url
+                or settings.mail_hero_image_url,
+            },
         )
         await asyncio.to_thread(
             _send_sync,

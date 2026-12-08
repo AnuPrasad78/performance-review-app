@@ -75,6 +75,22 @@ class Settings(BaseSettings):
     # the notification — same dev-safe pattern as the Entra endpoints above.
     mail_sender_address: str = ""
 
+    # Brand chrome for the styled mails: publicly hosted images (Outlook
+    # cannot render base64 data URIs). Empty falls back to a text wordmark,
+    # no hero band and a plain text footer.
+    mail_logo_image_url: str = ""
+    mail_hero_image_url: str = ""
+    mail_footer_image_url: str = ""
+    # Status-band icons: hosted 40×40 SVGs — the receipt carries the timer,
+    # the reminder the alert mark. Empty renders the band without an icon.
+    mail_receipt_icon_url: str = ""
+    mail_reminder_icon_url: str = ""
+    # The reminder may carry its own hero artwork (falls back to the shared
+    # mail_hero_image_url) and the button its arrow glyph (falls back to a
+    # unicode arrow character when unhosted).
+    mail_reminder_hero_image_url: str = ""
+    mail_cta_arrow_icon_url: str = ""
+
     portal_url: str = ""
 
     # The reminder dispatch's one credential (PR_DISPATCH_TOKEN): the server
