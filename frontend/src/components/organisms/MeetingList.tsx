@@ -13,7 +13,7 @@ export interface MeetingListProps {
 }
 
 const MODE_LABELS: Record<ManagerMeeting['mode'], string> = {
-  ONLINE: 'Online',
+  ONLINE: 'Teams',
   IN_PERSON: 'In person',
 }
 

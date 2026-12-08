@@ -953,9 +953,6 @@ a { color: var(--teal-deep); }
   gap: 18px;
   align-items: start;
 }
-.manager-comments__actions { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
-.manager-comments__saved { color: var(--ink-3); font-size: 11.5px; }
-
 /* rating panel */
 .rating-panel { display: flex; flex-direction: column; gap: 12.8px; }.rating-panel__reference { font-size: 10.4px; line-height: 1.6; max-width: 576px; }
 .rating-panel__value { font-size: 16.8px; font-weight: 800; color: var(--black); }

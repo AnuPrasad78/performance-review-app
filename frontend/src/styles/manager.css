@@ -54,23 +54,10 @@
 /* 3. Global focus rule — the spec's exact treatment (§7) */
 .theme-manager :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 
-/* 4. Chrome — the flat, white, hairline header; the manager file drops the
-   mock's text box for a plain title treatment */
-.theme-manager .header {
-  background: var(--surface);
-  border-bottom: 1px solid var(--hairline-2);
-}
-.theme-manager .header::before { content: none; }
-.theme-manager .header__title {
-  font-family: var(--font);
-  font-variant-numeric: normal;
-  letter-spacing: 0;
-  text-transform: none;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--teal-deep);
-}
-.theme-manager .header__title::after { display: none; }
+/* 4. Chrome — the shell renders the employee brand bar itself (AppShell's
+   brandLabel mode); the manager layer only sizes the chrome it drops in
+   before the lockup and restyles the drawer it opens */
+.theme-manager .brand-bar .icon-btn .icon { width: 19px; height: 19px; }
 .theme-manager .icon-btn:hover { background: var(--wash); color: var(--teal-deep); }
 
 /* drawer — the overlay restyles into the spec's panel: wash hover/active,
@@ -105,6 +92,9 @@
   padding: 8px 14px;
   font-weight: 600;
   font-size: 14px;
+  font-family: var(--font);
+  letter-spacing: 0;
+  text-transform: none;
 }
 .theme-manager .btn--primary { background: var(--teal); border-color: var(--teal); color: #ffffff; }
 .theme-manager .btn--primary:hover:not(:disabled) { background: var(--teal-deep); border-color: var(--teal-deep); }
@@ -113,6 +103,16 @@
 .theme-manager .btn--ghost { background: var(--surface); color: var(--ink); border-color: var(--line-grey); }
 .theme-manager .btn--ghost:hover:not(:disabled) { background: var(--surface); border-color: var(--teal); color: var(--ink); }
 .theme-manager .btn--sm { padding: 5px 10px; font-size: 12.5px; }
+/* the disabled state keeps its opaque white fill over the dark backdrop —
+   only the label and hairline dim, not the whole control */
+.theme-manager .btn:disabled {
+  opacity: 1;
+  background-color: var(--surface);
+  color: var(--ink);
+  border-color: var(--line-grey);
+}
+.theme-manager .btn:disabled .icon,
+.theme-manager .btn:disabled svg { opacity: 0.45; }
 
 /* 6. Inputs — §4 base recipe: 10px radius, teal border focus over wash ring */
 .theme-manager .input,
@@ -137,15 +137,19 @@
   outline-offset: 0;
 }
 .theme-manager .textarea { min-height: 84px; }
-.theme-manager .field__label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.theme-manager .field__label { font-size: 12px; font-weight: 600; color: var(--ink-2); letter-spacing: 0; text-transform: none; }
 
 /* 7. Cards — 14px radius on hairlines; the employee hero-frame de-sheets so
-   manager pages read as white cards on the flat canvas, exactly the mock's
-   floating-card page (not one big box wrapping nested cards) */
+   manager pages read as white cards floating over the backdrop: the dark
+   digital-city gradient the employee dashboard's band uses */
 .theme-manager .card { background: var(--surface); border: 1px solid var(--line-grey); border-radius: 14px; }
+.theme-manager {
+  background: linear-gradient(180deg, rgba(8, 24, 32, 0.86) 0%, rgba(8, 24, 32, 0.92) 46.36%, rgba(8, 24, 32, 0.91) 103.03%),
+    url('../assets/manager-backdrop.jpg') center 35% / cover no-repeat fixed;
+}
 .theme-manager .hero-page {
   min-height: auto;
-  background: var(--canvas);
+  background: transparent;
 }
 .theme-manager .hero-card {
   width: 100%;
@@ -194,10 +198,48 @@
   font-size: 14px;
   font-weight: 600;
   color: var(--ink-2);
+  font-family: var(--font);
+  letter-spacing: 0;
+  text-transform: none;
 }
 .theme-manager .chip:hover:not(:disabled) { border-color: var(--teal); color: var(--teal-deep); }
 .theme-manager .chip--on { background: var(--teal); border-color: var(--teal); color: #ffffff; }
 .theme-manager .chip--on:hover:not(:disabled) { color: #ffffff; }
+
+/* the custom duration entry rides inside the chip row as a compact number
+   pill (big-numbers-only input already keeps keystrokes numeric) */
+.theme-manager .scheduler-custom-minutes-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  width: 92px;
+  padding: 2px 14px 2px 8px;
+  border: 1px solid var(--line-grey);
+  border-radius: 99px;
+  background: var(--surface);
+  flex: none;
+}
+.theme-manager .scheduler-custom-minutes-wrap:focus-within {
+  border-color: var(--teal);
+  outline: 2px solid var(--wash);
+  outline-offset: 0;
+}
+.theme-manager .scheduler-custom-minutes {
+  width: 38px;
+  padding: 3px 0;
+  border: none;
+  background: none;
+  font-size: 13.5px;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.theme-manager .scheduler-custom-minutes::-webkit-inner-spin-button,
+.theme-manager .scheduler-custom-minutes::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.theme-manager .scheduler-custom-minutes__unit { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.theme-manager .scheduler-custom-minutes::-webkit-inner-spin-button,
+.theme-manager .scheduler-custom-minutes::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.theme-manager .scheduler-custom-minutes { -moz-appearance: textfield; appearance: textfield; }
 
 /* the 1–5 score boxes (§5.3): render at the spec's 44px box on a 10px radius,
    whether the panel wraps them in .rating-row or leaves them bare in .seg */
@@ -225,3 +267,132 @@
 .theme-manager .modal { border-radius: 16px; background: var(--surface); }
 .theme-manager .modal__bar { background: transparent; }
 .theme-manager .modal__body { font-family: var(--font); }
+
+/* 12. Team page — §3.1: filter chips with dimmed counts, the pill search
+   input, and the employee card list (avatar / body / actions grid). */
+.theme-manager .card__caption {
+  font-family: var(--font);
+  font-size: 17px;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--ink);
+}
+.theme-manager .chip.btn--primary { background: var(--teal); border-color: var(--teal); color: #ffffff; }
+.theme-manager .chip.btn--primary:hover:not(:disabled) { background: var(--teal-deep); color: #ffffff; }
+.theme-manager .reportees-board__filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.theme-manager .reportees-board__filters--second { margin-top: 10px; }
+.theme-manager .chip b { opacity: 0.75; font-weight: 600; margin-left: 4px; }
+.theme-manager .reportees-board__search {
+  flex: 1;
+  min-width: 180px;
+  background: var(--surface);
+  border: 1px solid var(--line-grey);
+  border-radius: 99px;
+  padding: 6px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--ink);
+}
+.theme-manager .reportees-board__search:focus {
+  border-color: var(--teal);
+  outline: 2px solid var(--wash);
+  outline-offset: 0;
+}
+
+/* the away-cover strip (§3.1.4): wash band, bold lead, actions right */
+.theme-manager .coverage-strip {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  background: var(--wash);
+  border-radius: 12px;
+  padding: 12px 16px;
+  font-size: 14px;
+}
+.theme-manager .coverage-strip > span { flex: 1 1 auto; }
+.theme-manager .coverage-strip__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* the card list: white rows, 14px radius, avatar–body–actions grid */
+.theme-manager .reportees-board__row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 14px;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line-grey);
+  border-radius: 14px;
+  padding: 18px;
+}
+.theme-manager .reportees-board__av {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--wash);
+  color: var(--teal-deep);
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  flex: none;
+}
+.theme-manager .reportees-board__body { min-width: 0; }
+.theme-manager .reportees-board__name {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.theme-manager .reportees-board__meta {
+  color: var(--ink-2);
+  font-size: 13px;
+  margin: 2px 0 0;
+}
+.theme-manager .reportees-board__list { display: grid; gap: 12px; margin-top: 18px; }
+.theme-manager .reportees-board__acts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* §6 manager tags — grey / amber / blue / green pairs */
+.theme-manager .mtag {
+  display: inline-flex;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 2px 10px;
+  border-radius: 99px;
+}
+.theme-manager .mtag--grey { background: var(--surface); color: var(--ink-2); border: 1px solid var(--line-grey); }
+.theme-manager .mtag--amber { background: #fff3e0; color: #b45f06; }
+.theme-manager .mtag--blue { background: #e8f1fb; color: #2c6fb5; }
+.theme-manager .mtag--green { background: #e3f5ee; color: #1b7f5c; }
+
+/* narrow rows: the actions drop under the body, the grid stacks */
+@media (max-width: 640px) {
+  .theme-manager .reportees-board__row {
+    grid-template-columns: auto 1fr;
+  }
+  .theme-manager .reportees-board__acts {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
+/* 13. Review workspace — the four question panels read on one white sheet,
+   the two columns' text boxes line up (the read-only response has no label
+   head, so it drops by the head's own height: 12px label at 1.5 + the
+   5.6px field gap), and both columns carry 12px text. */
+.theme-manager .card .question-panel { flex: none; }
+.theme-manager .card .question-panel + .question-panel { margin-top: 14.4px; }
+.theme-manager .question-panel__columns > .textarea:first-child { margin-top: 23.6px; }
+.theme-manager .question-panel__columns .textarea { font-size: 12px; }

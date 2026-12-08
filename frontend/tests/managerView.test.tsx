@@ -76,11 +76,13 @@ const NO_DOCS = {
 }
 
 describe('ReporteesBoard', () => {
-  it('lists reportees with their status and submission date', () => {
+  it('lists reportees with their status tag and staged actions', () => {
     const onOpen = vi.fn()
     render(
       <ReporteesBoard
         reportees={[ASHA, PENDERS]}
+        coverage={null}
+        onPlanCover={() => undefined}
         onOpen={onOpen}
         onSchedule={() => undefined}
       />,
@@ -88,25 +90,73 @@ describe('ReporteesBoard', () => {
 
     expect(screen.getByText('Asha Menon')).toBeInTheDocument()
     expect(screen.getByText('Olevia Fernandes')).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Schedule meeting' })).toHaveLength(2)
-    expect(screen.getAllByRole('button', { name: 'Open review' })[0]).toBeEnabled()
-    expect(screen.getAllByRole('button', { name: 'Open review' })[1]).toBeDisabled()
+    expect(screen.getByText('Ready for your review')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start review' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Send reminder' })).toBeEnabled()
+    // Only the submitted row schedules a meeting; Olevia's form is still hers.
+    expect(screen.getAllByRole('button', { name: 'Schedule meeting' })).toHaveLength(1)
+    expect(screen.getByText("Hasn't submitted yet")).toBeInTheDocument()
+  })
+
+  it('filters by the active chip and searches by name', async () => {
+    const user = userEvent.setup()
+    const DONE: ReviewStatusWire = {
+      employee: employee('EMP-C', 'Divya Iyer'),
+      status: 'manager_evaluation_completed',
+      submittedAt: '2026-11-20',
+    }
+    render(
+      <ReporteesBoard
+        reportees={[ASHA, PENDERS, DONE]}
+        coverage={null}
+        onPlanCover={() => undefined}
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: /Done/ }))
+
+    expect(screen.getByText('Divya Iyer')).toBeInTheDocument()
+    expect(screen.queryByText('Asha Menon')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: /Everyone/ }))
+    await user.type(screen.getByLabelText('Search team'), 'Asha')
+
+    expect(screen.getByText('Asha Menon')).toBeInTheDocument()
+    expect(screen.queryByText('Divya Iyer')).toBeNull()
   })
 
   it('opens a submitted review on click', async () => {
     const user = userEvent.setup()
     const onOpen = vi.fn()
-    render(<ReporteesBoard reportees={[ASHA]} onOpen={onOpen} onSchedule={() => undefined} />)
+    render(
+      <ReporteesBoard
+        reportees={[ASHA]}
+        coverage={null}
+        onPlanCover={() => undefined}
+        onOpen={onOpen}
+        onSchedule={() => undefined}
+      />,
+    )
 
-    await user.click(screen.getByRole('button', { name: 'Open review' }))
+    await user.click(screen.getByRole('button', { name: 'Start review' }))
 
-    expect(onOpen).toHaveBeenCalledWith('EMP-A', true)
+    expect(onOpen).toHaveBeenCalledWith('EMP-A')
   })
 
-  it('navigates to scheduling from the row', async () => {
+  it('navigates to scheduling from the card', async () => {
     const user = userEvent.setup()
     const onSchedule = vi.fn()
-    render(<ReporteesBoard reportees={[ASHA]} onOpen={() => undefined} onSchedule={onSchedule} />)
+    render(
+      <ReporteesBoard
+        reportees={[ASHA]}
+        coverage={null}
+        onPlanCover={() => undefined}
+        onOpen={() => undefined}
+        onSchedule={onSchedule}
+      />,
+    )
 
     await user.click(screen.getByRole('button', { name: 'Schedule meeting' }))
 
@@ -115,7 +165,13 @@ describe('ReporteesBoard', () => {
 
   it('shows the "no direct reports" empty state', () => {
     render(
-      <ReporteesBoard reportees={[]} onOpen={() => undefined} onSchedule={() => undefined} />,
+      <ReporteesBoard
+        reportees={[]}
+        coverage={null}
+        onPlanCover={() => undefined}
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+      />,
     )
 
     expect(screen.getByText(/No direct reports/i)).toBeInTheDocument()
@@ -186,11 +242,11 @@ describe('ManagerSubmissionView', () => {
 
     const first = screen.getByLabelText('Manager comment 1')
     await user.type(first, 'Reword to be sharper.')
-    await user.click(screen.getByRole('button', { name: 'Save commitment comments' }))
+    await user.click(screen.getByRole('button', { name: 'Save comments' }))
 
     await waitFor(() => {
       expect(onSave).toHaveBeenCalledWith({ commitmentComments: ['Reword to be sharper.', ''] })
-      expect(screen.getByText('Commitment comments saved.')).toBeInTheDocument()
+      expect(screen.getByText('Comments saved.')).toBeInTheDocument()
     })
   })
 
@@ -216,7 +272,7 @@ describe('ManagerSubmissionView', () => {
     const first = screen.getByLabelText('Manager comment 1')
     await user.clear(first)
     await user.type(first, 'New word.')
-    await user.click(screen.getByRole('button', { name: 'Save commitment comments' }))
+    await user.click(screen.getByRole('button', { name: 'Save comments' }))
 
     await waitFor(() => {
       expect(onSave).toHaveBeenCalledWith({ commitmentComments: ['New word.', ''] })
@@ -224,6 +280,7 @@ describe('ManagerSubmissionView', () => {
   })
 
   it('surfaces the server\'s lock refusal on the words', async () => {
+    const user = userEvent.setup()
     const onSave = vi.fn(async () => ({ ok: false as const, detail: 'Commitment comments unlock after the goal submission deadline closes the sheet.' }))
     render(
       <ManagerSubmissionView
@@ -238,7 +295,11 @@ describe('ManagerSubmissionView', () => {
       />,
     )
 
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Save commitment comments' }))
+    // The stored word alone is not an edit: the save stays until the row moves.
+    const first = screen.getByLabelText('Manager comment 1')
+    await user.clear(first)
+    await user.type(first, 'Reword again.')
+    await user.click(screen.getByRole('button', { name: 'Save comments' }))
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Commitment comments unlock after')
@@ -330,7 +391,7 @@ describe('ManagerSubmissionView', () => {
     expect(screen.queryByRole('list')).toBeNull()
   })
 
-  it('enables save only after an edit and sends the merged comment map', async () => {
+  it('saves all unsaved words through the one action at the page end', async () => {
     const user = userEvent.setup()
     const onSave = vi.fn(async () => ({ ok: true as const }))
     render(
@@ -344,11 +405,10 @@ describe('ManagerSubmissionView', () => {
       />,
     )
 
-    const saves = screen.getAllByRole('button', { name: 'Save comment' })
-    expect(saves).toHaveLength(4)
-    const save = saves[0]
-    if (save === undefined) throw new Error('Save comment button not found')
+    const save = screen.getByRole('button', { name: 'Save comments' })
     expect(save).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Save rating & comments' })).toBeNull()
+
     const comments = screen.getAllByLabelText('Manager comments')
     expect(comments).toHaveLength(4)
     const first = comments[0]
@@ -368,7 +428,7 @@ describe('ManagerSubmissionView', () => {
     })
   })
 
-  it('saves a manager rating once one is chosen', async () => {
+  it('saves the manager rating only once a rating and the required comments exist', async () => {
     const user = userEvent.setup()
     const onSave = vi.fn(async () => ({ ok: true as const }))
     render(
@@ -382,13 +442,22 @@ describe('ManagerSubmissionView', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'Save rating & comments' })).toBeDisabled()
+    const save = screen.getByRole('button', { name: 'Save comments' })
+    expect(save).toBeDisabled()
+
     await user.click(screen.getByRole('button', { name: '4' }))
-    await user.click(screen.getByRole('button', { name: 'Save rating & comments' }))
+    expect(save).toBeDisabled()
+
+    await user.type(screen.getByLabelText(/Overall manager comments/), 'Good year overall.')
+    expect(save).toBeEnabled()
+    await user.click(save)
 
     await waitFor(() => {
-      expect(onSave).toHaveBeenCalledWith({ managerRating: 4, managerOverallComments: '' })
-      expect(screen.getByText('Rating saved.')).toBeInTheDocument()
+      expect(onSave).toHaveBeenCalledWith({
+        managerRating: 4,
+        managerOverallComments: 'Good year overall.',
+      })
+      expect(screen.getByText('Comments saved.')).toBeInTheDocument()
     })
   })
 })
@@ -437,8 +506,10 @@ describe('MeetingScheduler', () => {
     expect(draft.employeeId).toBe('EMP-A')
     const day = todayIsoDate()
     expect(new Date(draft.startsAt).getTime()).toBe(new Date(`${day}T10:00:00`).getTime())
-    expect(new Date(draft.endsAt).getTime()).toBe(new Date(`${day}T10:30:00`).getTime())
-    expect(draft.mode).toBe('ONLINE')
+    // the 45-minute default: the first duration chip, preselected
+    expect(new Date(draft.endsAt).getTime()).toBe(new Date(`${day}T10:45:00`).getTime())
+    // in person is the preselected mode
+    expect(draft.mode).toBe('IN_PERSON')
   })
 
   it('renders the server conflict verdict inline', () => {

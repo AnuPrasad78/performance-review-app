@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '../atoms/Icon'
 import { SessionMenu } from './SessionMenu'
+import { BrandBar } from './BrandBar'
 import { useAuth } from '../../state/AuthContext'
 import { initialsOf, ROLE_LABELS } from '../../lib/authUsers'
 import logoUrl from '../../assets/emids-logo.svg'
@@ -22,36 +23,47 @@ export interface NavSubItem {
 }
 
 export interface AppShellProps {
-  headerTitle: string
+  /** The admin header's centered title text; omitted in the brand-bar regime. */
+  headerTitle?: string
+  /** Set only where the shell is a manager's own team surface: the shell
+      renders the employee brand bar (label + chip) instead of the admin
+      title header, with the drawer opener dropped in before the lockup. */
+  brandLabel?: string
   /** Single-page shells render without the drawer; nav sections opt the shell back in. */
   navSections?: readonly NavSection[]
   children: ReactNode
 }
 
-export function AppShell({ headerTitle, navSections, children }: AppShellProps) {
+export function AppShell({ headerTitle, brandLabel, navSections, children }: AppShellProps) {
   const hasDrawer = navSections !== undefined && navSections.length > 0
   const [navOpen, setNavOpen] = useState(false)
   const { session } = useAuth()
 
+  const drawerOpener = hasDrawer ? (
+    <button
+      className="icon-btn"
+      aria-label="Open navigation"
+      aria-expanded={navOpen}
+      onClick={() => setNavOpen(true)}
+    >
+      <Icon name="menu" size={22} />
+    </button>
+  ) : null
+
   return (
     <div className="admin-scale">
-      <header className="header">
-        {hasDrawer ? (
-          <button
-            className="icon-btn"
-            aria-label="Open navigation"
-            aria-expanded={navOpen}
-            onClick={() => setNavOpen(true)}
-          >
-            <Icon name="menu" size={22} />
-          </button>
-        ) : null}
-        <span className="header__logo">
-          <img src={logoUrl} alt="Emids" />
-        </span>
-        <span className="header__title">{headerTitle}</span>
-        {session !== null ? <SessionMenuSlot /> : null}
-      </header>
+      {brandLabel !== undefined ? (
+        <BrandBar label={brandLabel} leading={drawerOpener} />
+      ) : (
+        <header className="header">
+          {drawerOpener}
+          <span className="header__logo">
+            <img src={logoUrl} alt="Emids" />
+          </span>
+          <span className="header__title">{headerTitle}</span>
+          {session !== null ? <SessionMenuSlot /> : null}
+        </header>
+      )}
       <main className="content">{children}</main>
       {hasDrawer && navOpen ? (
         <>

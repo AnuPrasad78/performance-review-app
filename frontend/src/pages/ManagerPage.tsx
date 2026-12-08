@@ -291,43 +291,22 @@ function ReviewsSection({
     return { ok: false, detail: result.detail }
   }
 
-  const coverageActions = (
-    <div style={{ display: 'flex', gap: 8 }}>
-      <Button size="sm" variant="ghost" onClick={() => setCoverageModalOpen(true)}>
-        Assign delegate
-      </Button>
-      {activeCoverage !== null ? (
-        <Button
-          size="sm"
-          variant="ghost"
-          busy={coverageBusy}
-          onClick={() => endCoverage(activeCoverage.delegationId)}
-        >
-          End coverage
-        </Button>
-      ) : null}
-    </div>
-  )
-
   const tabsRow = (
-    <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <Button
-          size="sm"
-          variant={tab === 'team' ? 'primary' : 'ghost'}
-          onClick={() => setTab('team')}
-        >
-          Team submissions
-        </Button>
-        <Button
-          size="sm"
-          variant={tab === 'delegated' ? 'primary' : 'ghost'}
-          onClick={() => setTab('delegated')}
-        >
-          Delegated to me
-        </Button>
-      </div>
-      {coverageActions}
+    <div style={{ display: 'flex', gap: 8, alignContent: 'flex-start' }}>
+      <Button
+        size="sm"
+        variant={tab === 'team' ? 'primary' : 'ghost'}
+        onClick={() => setTab('team')}
+      >
+        Team submissions
+      </Button>
+      <Button
+        size="sm"
+        variant={tab === 'delegated' ? 'primary' : 'ghost'}
+        onClick={() => setTab('delegated')}
+      >
+        Delegated to me
+      </Button>
     </div>
   )
 
@@ -404,16 +383,25 @@ function ReviewsSection({
     <div className="page-stack">
       {tabsRow}
       {activeCoverage !== null ? (
-        <p className="muted" role="status">
-          <strong>Coverage planned:</strong>{' '}
-          {activeCoverage.delegate.name} will review{' '}
-          {activeCoverage.teamWide
-            ? 'your whole team'
-            : `${activeCoverage.coveringEmployees.length} member(s)`}{' '}
-          {activeCoverage.startsOn !== null ? `from ${activeCoverage.startsOn} ` : ''}
-          {activeCoverage.endsOn !== null ? `until ${activeCoverage.endsOn}` : ''}. Change or end this
-          from the Assign delegate action while it is active.
-        </p>
+        <div className="coverage-strip" role="status">
+          <strong>Away cover planned</strong>
+          <span>
+            {activeCoverage.delegate.name} will review{' '}
+            {activeCoverage.teamWide
+              ? 'your whole team'
+              : `${activeCoverage.coveringEmployees.length} member(s)`}{' '}
+            {activeCoverage.startsOn !== null ? `from ${activeCoverage.startsOn} ` : ''}
+            {activeCoverage.endsOn !== null ? `until ${activeCoverage.endsOn}` : ''}.
+          </span>
+          <div className="coverage-strip__actions">
+            <Button size="sm" variant="ghost" onClick={() => setCoverageModalOpen(true)}>
+              Change
+            </Button>
+            <Button size="sm" variant="ghost" busy={coverageBusy} onClick={() => endCoverage(activeCoverage.delegationId)}>
+              End cover
+            </Button>
+          </div>
+        </div>
       ) : null}
       {coverageError !== null && coverageLoaded ? (
         <p className="muted" role="status">
@@ -422,6 +410,8 @@ function ReviewsSection({
       ) : null}
       <ReporteesBoard
         reportees={reportees}
+        coverage={activeCoverage}
+        onPlanCover={() => setCoverageModalOpen(true)}
         onOpen={(employeeId) => setOpenId(employeeId)}
         onSchedule={onSchedule}
       />

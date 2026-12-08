@@ -1,11 +1,12 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Spinner } from './components/atoms/Spinner'
 import { AppShell, type NavSection } from './components/organisms/AppShell'
 import { BrandBar } from './components/organisms/BrandBar'
 import { AdminStoreProvider } from './state/AdminContext'
 import { AuthProvider, useAuth } from './state/AuthContext'
-import { SessionProfileProvider } from './state/SessionProfileContext'
+import { SessionProfileProvider, useSessionProfile } from './state/SessionProfileContext'
+import { fetchSelfEvaluation } from './lib/api'
 import { LoginPage, ROLE_HOME } from './pages/LoginPage'
 import { NotifyPage } from './pages/NotifyPage'
 import { UsersPage } from './pages/UsersPage'
@@ -62,6 +63,24 @@ function EmployeeLayout() {
     held behind the roster's manager verdict. The gate read answers before
     anything renders — a non-manager is sent back to the dashboard instead
     of being shown the shell. */
+/** The manager brand bar's chip shows the signing person's real roster row:
+    the same session-profile bridge the employee dashboard runs, fed by the
+    own-evaluation read (a manager is an employee too). The provider tears
+    down with this layout, so no explicit reset is needed. */
+function ManagerProfileBridge(): ReactNode {
+  const { setProfile } = useSessionProfile()
+  useEffect(() => {
+    let cancelled = false
+    void fetchSelfEvaluation().then((result) => {
+      if (!cancelled && result.ok) setProfile(result.data.employee)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [setProfile])
+  return null
+}
+
 function ManagerLayout() {
   const { isManager, loaded } = useManagerStatus()
   if (!loaded) {
@@ -76,9 +95,12 @@ function ManagerLayout() {
   }
   return (
     <div className="theme-manager">
-      <AppShell headerTitle="Manager view" navSections={MANAGER_NAV_SECTIONS}>
-        <Outlet />
-      </AppShell>
+      <SessionProfileProvider>
+        <ManagerProfileBridge />
+        <AppShell brandLabel="Talent & Culture" navSections={MANAGER_NAV_SECTIONS}>
+          <Outlet />
+        </AppShell>
+      </SessionProfileProvider>
     </div>
   )
 }

@@ -31,8 +31,8 @@ const SLOTS: readonly string[] = [
   '15:00', '15:30', '16:00', '16:30', '17:00', '17:30',
 ]
 const MODES: readonly { value: ManagerMeetingMode; label: string }[] = [
-  { value: 'ONLINE', label: 'Online' },
   { value: 'IN_PERSON', label: 'In person' },
+  { value: 'ONLINE', label: 'Teams' },
 ]
 
 const hhmm = (totalMinutes: number): string =>
@@ -69,22 +69,30 @@ export function MeetingScheduler({
   )
   const [date, setDate] = useState(todayIsoDate())
   const [slot, setSlot] = useState('10:00')
-  const [minutes, setMinutes] = useState(30)
-  const [mode, setMode] = useState<ManagerMeetingMode>('ONLINE')
+  const [minutes, setMinutes] = useState(45)
+  const [customOpen, setCustomOpen] = useState(false)
+  const [customMinutes, setCustomMinutes] = useState('45')
+  const [mode, setMode] = useState<ManagerMeetingMode>('IN_PERSON')
   const [title, setTitle] = useState('')
   const [note, setNote] = useState('')
 
+  /** The custom slot's minutes only count once they parse to a positive
+      number; a blank field keeps the form blocked like an empty employee. */
+  const customValue = Number.parseInt(customMinutes, 10)
+  const duration = customOpen ? (Number.isNaN(customValue) ? 0 : customValue) : minutes
+  const durationValid = duration > 0
+
   const employeeOptions = [{ value: '', label: 'Select an employee' }, ...options]
-  const blocked = employeeId === '' || busy
+  const blocked = employeeId === '' || busy || !durationValid
 
   const submit = (): void => {
-    if (employeeId === '') return
+    if (employeeId === '' || !durationValid) return
     const [hour, minute] = slot.split(':').map((part) => Number(part))
     const offset = offsetSuffix()
     void onCreate({
       employeeId,
       startsAt: `${date}T${slot}:00${offset}`,
-      endsAt: `${date}T${hhmm((hour ?? 0) * 60 + (minute ?? 0) + minutes)}:00${offset}`,
+      endsAt: `${date}T${hhmm((hour ?? 0) * 60 + (minute ?? 0) + duration)}:00${offset}`,
       mode,
       title,
       note,
@@ -138,17 +146,44 @@ export function MeetingScheduler({
       </div>
       <FormField id="meeting-duration" label="Duration">
         <div className="seg" role="group" aria-label="Meeting duration">
-          {[30, 45, 60].map((candidate) => (
+          {[45, 60].map((candidate) => (
             <button
               key={candidate}
               type="button"
-              className={`chip${minutes === candidate ? ' chip--on' : ''}`}
-              aria-pressed={minutes === candidate}
-              onClick={() => setMinutes(candidate)}
+              className={`chip${!customOpen && minutes === candidate ? ' chip--on' : ''}`}
+              aria-pressed={!customOpen && minutes === candidate}
+              onClick={() => {
+                setCustomOpen(false)
+                setMinutes(candidate)
+                setCustomMinutes(String(candidate))
+              }}
             >
-              {candidate === 60 ? '1 hour' : `${candidate} min`}
+              {candidate} min
             </button>
           ))}
+          <button
+            type="button"
+            className={`chip${customOpen ? ' chip--on' : ''}`}
+            aria-pressed={customOpen}
+            onClick={() => setCustomOpen(true)}
+          >
+            Custom
+          </button>
+          {customOpen ? (
+            <span className="scheduler-custom-minutes-wrap">
+              <Input
+                id="meeting-custom-duration"
+                type="number"
+                min={1}
+                max={480}
+                value={customMinutes}
+                aria-label="Custom minutes"
+                className="scheduler-custom-minutes"
+                onChange={(event) => setCustomMinutes(event.target.value)}
+              />
+              <span className="scheduler-custom-minutes__unit" aria-hidden="true">min</span>
+            </span>
+          ) : null}
         </div>
       </FormField>
       <FormField id="meeting-title" label="Title (optional)">
