@@ -20,6 +20,7 @@ Instructions for AI coding assistants (Claude Code, Codex, etc.) working in this
 ## Design & Branding (mandatory reads before UI work)
 
 - `docs/ui.md` — the frontend design system (light theme, tokens, component spec). **Read before building or modifying any UI.** All visual code must conform to it; consume design tokens, never hardcode hex values.
+- `docs/manager_view_design.md` — the manager-view UI spec. **For the manager view this file is the design law instead of `ui.md`** (approved divergence: mock styling, radii 10–14px, teal `#47a2b0`, Inter, collapsible sidebar). Read it before building or modifying any manager-side UI; do not map its styles onto `ui.md` tokens.
 - `docs/branding.md` — Emids Brand System digest (logo contract, color philosophy, voice). Consulted for intent and anything `ui.md` doesn't cover.
 - Brand assets (logos) live in `branding/`. Use the supplied lockups; never redraw or recolor the mark.
 
