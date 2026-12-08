@@ -94,16 +94,11 @@ log "Updating $WEB_APP_NAME -> $WEB_IMAGE"
 az containerapp update -n "$WEB_APP_NAME" -g "$RESOURCE_GROUP" --image "$WEB_IMAGE" -o none
 
 # ---- 5. smoke test through the public proxy ------------------------------------
-FQDN=$(az containerapp show -n "$WEB_APP_NAME" -g "$RESOURCE_GROUP" \
-  --query properties.configuration.ingress.fqdn -o tsv)
+FQDN=$(app_fqdn "$WEB_APP_NAME")
 log "Checking https://$FQDN/api/ready"
-for _ in $(seq 1 30); do
-  if body=$(curl -fsS --max-time 15 "https://$FQDN/api/ready" 2>/dev/null); then
-    echo "  $body"
-    log "Deployed $TAG to $ENV_NAME: https://$FQDN"
-    echo "Roll back with: $0 $ENV_NAME --tag ${PREVIOUS##*:}"
-    exit 0
-  fi
-  sleep 10
-done
+if wait_until_ready "$FQDN"; then
+  log "Deployed $TAG to $ENV_NAME: https://$FQDN"
+  echo "Roll back with: $0 $ENV_NAME --tag ${PREVIOUS##*:}"
+  exit 0
+fi
 die "readiness check failed for https://$FQDN/api/ready; roll back with: $0 $ENV_NAME --tag ${PREVIOUS##*:}"

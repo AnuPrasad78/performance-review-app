@@ -6,12 +6,17 @@ CLI, and needs only **Contributor** on the subscription:
 
 | Path | Purpose |
 |---|---|
-| `deploy/<env>.env` | Per-environment resource names, scale and **non-secret** settings. Committed. Only `dev` exists today. |
+| `deploy/<env>.env` | Per-environment resource names, scale and **non-secret** settings. Committed. `dev` and `prod`. |
 | `scripts/azure/setup.sh <env>` | Creates whatever is missing; re-run any time to apply config changes. Idempotent. |
 | `scripts/azure/deploy.sh <env>` | Releases the current commit: build → migrate → roll → readiness check. `--tag <sha>` rolls back. |
 | `scripts/azure/run-job.sh <env> migrate\|downgrade <rev>` | Runs the migration job by hand and waits. |
 | `scripts/azure/monitor.sh <env>` | Monthly budget (`BUDGET_MONTHLY`) and, with `METRIC_ALERTS=true`, alerts (web/api down, 5xx, restarts, Postgres) to `ALERT_EMAILS`. Idempotent. |
-| `scripts/azure/lib.sh` | Shared helpers (config loading, Key Vault refs, image build, job runner, probes). |
+| `scripts/azure/pause.sh <env>` / `resume.sh <env>` | Stop / start both apps and Postgres; everything else stays. For breaks of up to 7 days. |
+| `scripts/azure/archive.sh <env> [--list]` | Dumps the database to the environment's archive share and verifies it. Non-destructive. |
+| `scripts/azure/teardown.sh <env>` | Archives, then deletes the environment's resource group. The archive survives. |
+| `scripts/azure/restore.sh <env> --list\|<archive>` | Restores an archive into a freshly set-up, empty database. |
+| `scripts/azure/lib.sh` | Shared helpers (config loading, Key Vault refs, image build, job runner, probes, app start/stop). |
+| `scripts/azure/archive-lib.sh` | Archive share, Postgres tools image and the dump/restore jobs. |
 
 CI (`.github/workflows/ci.yml`) tests the code, the migrations and the images,
 and lints these scripts. It does not deploy.
@@ -73,6 +78,12 @@ internet ─HTTPS─▶ web  (nginx: SPA + /api proxy)        external ingress, 
     any roster address typed, so use it for test data only. In `prod` the
     form is closed and SSO is the only way in.
   - `prod` requires SSO, and setup refuses to configure prod without it.
+  - **prod also has `PASSWORD_SIGN_IN=true` — an accepted risk (decided
+    2026-12-08).** The form's one shared password signs in as *any* roster
+    employee or admin, so whoever holds it can read and change any review.
+    Share it only with the people who need it, rotate it when one of them
+    leaves, and set `PASSWORD_SIGN_IN=false` (then `setup.sh prod`) to leave
+    SSO as the only way in.
 - **Submission-receipt mail.** When `PR_MAIL_SENDER_ADDRESS` is set, a
   successful self-evaluation submit emails that employee an acknowledgment,
   sent through Microsoft Graph as that no-reply mailbox. The app registration
@@ -270,12 +281,83 @@ use **point-in-time restore**. Backups are kept for `POSTGRES_BACKUP_DAYS`.
 | Schema revision | `curl https://<web host>/api/ready` → `schemaRevision` / `codeRevision` |
 | Change a setting or scale | edit `deploy/<env>.env`, run `setup.sh <env>` |
 | Rotate a secret | `az keyvault secret set --vault-name <kv> -n <name> --value ...`, then `az containerapp revision restart -n <api app> -g <rg> --revision $(az containerapp show -n <api app> -g <rg> --query properties.latestRevisionName -o tsv)` |
-| Save dev cost | `az postgres flexible-server stop -g <rg> -n <pg>` (auto-starts after 7 days) |
+| Save cost | `pause.sh <env>` / `resume.sh <env>`, or `teardown.sh <env>` (see "Environments and lifecycle") |
 | Budget and alerts | edit `ALERT_EMAILS` / `BUDGET_MONTHLY` / `METRIC_ALERTS` in `deploy/<env>.env`, run `monitor.sh <env>` |
 
 Container Apps re-reads Key Vault references about every 30 minutes, but a
 running container only sees new values after a restart. Track the Entra
 client secret's expiry (24 months at most).
+
+## Environments and lifecycle
+
+`dev` and `prod` share **nothing** in Azure except the Entra app registration:
+each has its own resource group, registry, Key Vault, identity, Postgres,
+Container Apps environment and archive. Pausing, deleting or breaking one
+cannot affect the other.
+
+| | dev | prod |
+|---|---|---|
+| Resource group | `rg-perfreview-dev` | `rg-perfreview-prod` |
+| Archive resource group | `rg-perfreview-dev-archive` | `rg-perfreview-prod-archive` |
+| Releases from | any branch (`develop` in practice) | `main` only (`DEPLOY_BRANCH`) |
+| Network | public Postgres, Azure-only firewall | VNet, no public database endpoint |
+| Replicas | scale to zero when idle | always one warm replica |
+| Postgres | B1ms, 7-day backups | B2s, 35-day backups |
+| Sign-in | shared password (+ SSO) | SSO + shared password (accepted risk, above) |
+
+Entra: both use the "Performance Review Project" registration and its client
+secret (prod's Key Vault holds a copy). Each environment's redirect URI must
+be on the registration. Rotating that secret means updating **both** Key
+Vaults.
+
+### The yearly cycle
+
+| When | Do | Cost while in this state |
+|---|---|---|
+| Feature work starts | `resume.sh dev` (paused) or the dev rebuild below (torn down) | dev only |
+| Feature work pauses (< 7 days) | `pause.sh dev` | dev storage only |
+| Feature work stops for longer | `teardown.sh dev` | dev archive only |
+| Review period opens | merge `develop` → `main`, `deploy.sh prod` | prod (+ dev if running) |
+| Review period closes | `archive.sh prod` (keep a copy), then `teardown.sh prod` | prod archive only |
+
+`pause.sh` stops both apps and Postgres; the URL stops answering, compute
+stops billing, storage still bills. **Azure restarts a stopped Postgres by
+itself after 7 days** (the apps stay stopped), so for anything longer use
+`teardown.sh`, or re-run `pause.sh` weekly.
+
+`teardown.sh` asks you to type the environment name, then:
+
+1. runs `archive.sh`: a Container Apps job inside the environment runs
+   `pg_dump --format=custom`, reads the file back with `pg_restore --list`,
+   and only then gives it its final name on the archive share. It runs inside
+   the environment so it also works with the private network;
+2. deletes the environment's resource group (only if step 1 succeeded);
+3. purges the Key Vault so a rebuild can reuse its name. That is why prod has
+   `KV_PURGE_PROTECTION=false`: every secret in it is regenerated on rebuild
+   except the Entra client secret, which is re-seeded.
+
+The archive share (`pg-archive` in `ARCHIVE_STORAGE_ACCOUNT`) is HTTPS-only,
+zone-redundant, and keeps deleted files for 30 days. It holds confidential
+review data: anyone with Contributor on the subscription can read it.
+
+### Bringing an environment back
+
+```bash
+# Entra secret: copy it from the other environment's Key Vault (never echoed)
+export KV_SEED_ENTRA_CLIENT_SECRET=$(az keyvault secret show \
+  --vault-name kv-perfrev-dev-emids -n entra-client-secret --query value -o tsv)
+./scripts/azure/setup.sh prod                       # empty database, ~25 min
+./scripts/azure/restore.sh prod --list
+./scripts/azure/restore.sh prod <archive>.dump      # refuses a non-empty database
+git checkout main && git pull
+./scripts/azure/deploy.sh prod                      # migrates the restored schema to head
+./scripts/azure/monitor.sh prod
+```
+
+A rebuilt environment gets a **new** `*.azurecontainerapps.io` address (the
+environment's domain is random), so add the redirect URI that setup prints to
+the Entra registration, and tell users the new URL. A `CUSTOM_HOSTNAME` avoids
+both.
 
 ## Writing migrations (rules CI enforces or relies on)
 
@@ -306,13 +388,8 @@ client secret's expiry (24 months at most).
 
 ## Known gaps
 
-- **Only `dev` exists.** A prod environment is a new `deploy/prod.env`:
-  - `PRIVATE_NETWORK=true`;
-  - `APP_ENVIRONMENT=prod` with SSO configured;
-  - minimum replicas of 1, B2s, and longer backups;
-  - `KV_PURGE_PROTECTION=true`.
-  - `METRIC_ALERTS=true` and a `BUDGET_MONTHLY` (about ₹6,000), then run
-    `monitor.sh prod`.
+- **Shared-password sign-in in prod.** An accepted risk (see "Sign-in");
+  per-account credentials would remove it.
 - **Audit history.** Ratings and feedback still have none; CLAUDE.md requires
   them to be versioned.
 - **Custom domain.** The public address is the Container Apps default domain.

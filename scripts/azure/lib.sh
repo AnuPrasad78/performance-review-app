@@ -177,6 +177,60 @@ json.dump({"properties": {"template": t}}, sys.stdout)' "$port" "$live" "$ready"
   echo "  $app probes: added (liveness $live, readiness $ready)"
 }
 
+# ---- environment lifecycle -----------------------------------------------------
+
+# ARM API version for direct calls; read and write with one pinned version
+# (see ensure_probes).
+ARM_API=2025-01-01
+
+# Object id of whoever is signed in to az. Graph can be blocked by Conditional
+# Access (AADSTS53003); the ARM access token carries the same id in its claims.
+signed_in_object_id() {
+  local oid
+  if oid=$(az ad signed-in-user show --query id -o tsv 2>/dev/null) && [[ -n $oid ]]; then
+    echo "$oid"; return
+  fi
+  command -v python3 >/dev/null || return 1
+  az account get-access-token --query accessToken -o tsv 2>/dev/null | python3 -c '
+import base64, json, sys
+claims = sys.stdin.read().strip().split(".")[1]
+claims += "=" * (-len(claims) % 4)
+print(json.loads(base64.urlsafe_b64decode(claims))["oid"])' 2>/dev/null
+}
+
+# Destructive or disruptive commands make the operator type the environment
+# name; a pasted command or a wrong terminal tab cannot take prod down.
+confirm_env() { # <what is about to happen>
+  [[ -t 0 ]] || die "refusing to $1 without a terminal to confirm in"
+  local typed
+  read -rp "About to $1. Type the environment name ($ENV_NAME) to continue: " typed
+  [[ $typed == "$ENV_NAME" ]] || die "aborted: '$typed' is not '$ENV_NAME'"
+}
+
+app_fqdn() { # <app>
+  az containerapp show -n "$1" -g "$RESOURCE_GROUP" --query properties.configuration.ingress.fqdn -o tsv
+}
+
+# Start or stop a container app: a stopped app keeps its configuration and
+# revisions but runs (and bills) no replicas. az has no command for it.
+set_app_running() { # <app> start|stop
+  local id
+  id=$(az containerapp show -n "$1" -g "$RESOURCE_GROUP" --query id -o tsv)
+  az rest --method post --url "https://management.azure.com$id/$2?api-version=$ARM_API" -o none
+}
+
+# Poll /api/ready through the public proxy; prints the body on success.
+wait_until_ready() { # <fqdn> [attempts]
+  local body
+  for _ in $(seq 1 "${2:-30}"); do
+    if body=$(curl -fsS --max-time 15 "https://$1/api/ready" 2>/dev/null); then
+      echo "  $body"; return 0
+    fi
+    sleep 10
+  done
+  return 1
+}
+
 # ---- helpers for setup.sh ------------------------------------------------------
 
 # "--zone N" for regions with availability zones, nothing for regions without.
