@@ -73,7 +73,10 @@ ID_PRINCIPAL=$(az identity show -g "$RESOURCE_GROUP" -n "$IDENTITY_NAME" --query
 
 if ! exists az keyvault show -n "$KEY_VAULT_NAME" -g "$RESOURCE_GROUP"; then
   kv_args=(-n "$KEY_VAULT_NAME" -g "$RESOURCE_GROUP" -l "$LOCATION"
-    --enable-rbac-authorization false --retention-days 90 -o none)
+    --enable-rbac-authorization false --retention-days 90 -o none
+    # Self-permissions need a Graph lookup, which Conditional Access may block;
+    # the kv_allow "$ME" below grants the same access without Graph.
+    --no-self-perms true)
   [[ ${KV_PURGE_PROTECTION:-true} == true ]] && kv_args+=(--enable-purge-protection true)
   az keyvault create "${kv_args[@]}"
 fi
