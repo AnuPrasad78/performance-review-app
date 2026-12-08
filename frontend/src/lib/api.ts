@@ -63,6 +63,11 @@ const UNSUPPORTED_ENV_ERROR = {
   rowErrors: [],
 }
 
+const ROSTER_TOO_LARGE_AT_PROXY = {
+  detail: 'The roster file exceeds the request size limit.',
+  code: 'roster_too_large',
+}
+
 const REVIEW_UNAVAILABLE = {
   detail: 'Your review is only available where the review API is running.',
   code: 'unsupported_environment',
@@ -273,7 +278,12 @@ export async function importRosterCsv(file: File): Promise<RosterImportResult> {
     }
   }
   const parsed = await envelopeOf(response)
-  if (parsed === null) return UNSUPPORTED_ENV_ERROR
+  if (parsed === null) {
+    if (response.status === 413) {
+      return { ...ROSTER_TOO_LARGE_AT_PROXY, ok: false as const, rowErrors: [] }
+    }
+    return UNSUPPORTED_ENV_ERROR
+  }
 
   if (!response.ok) {
     const rowErrors = Array.isArray(parsed.errors) ? parsed.errors : []
@@ -1160,6 +1170,17 @@ const DOCUMENTS_UNAVAILABLE = {
   code: 'unsupported_environment',
 }
 
+/** A reverse proxy (the web container's nginx, an ingress in front of the
+    environment) can reject an oversized upload before the API ever sees it,
+    answering 413 with its own non-JSON error page. Such a body IS over the
+    app's ceiling — anything the proxy refused, the API would refuse — so
+    the client answers with the ceiling's own verdict, the backend's
+    wording, rather than the environment lesson. */
+const DOCUMENT_TOO_LARGE_AT_PROXY = {
+  detail: 'The attachments together exceed the 5 MB limit.',
+  code: 'document_too_large',
+}
+
 export async function fetchSupportingDocuments(): Promise<SupportingDocumentListResult> {
   let response: Response
   try {
@@ -1205,6 +1226,7 @@ export async function uploadSupportingDocument(file: File): Promise<SupportingDo
   }
   const parsed = await envelopeOf(response)
   if (parsed === null) {
+    if (response.status === 413) return { ok: false, ...DOCUMENT_TOO_LARGE_AT_PROXY }
     return { ok: false, ...DOCUMENTS_UNAVAILABLE }
   }
   if (!response.ok) return { ok: false, ...envelopeFields(parsed) }

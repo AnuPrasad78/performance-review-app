@@ -9,8 +9,13 @@ server {
 
     root /usr/share/nginx/html;
 
-    # Roster CSV uploads are the largest request bodies the app accepts.
-    client_max_body_size 5m;
+    # Roster CSV uploads and evaluation attachments are the largest request
+    # bodies the app accepts. The API owns the real attachment ceiling (its
+    # own configurably-set limit below this level, checked cumulatively
+    # across all attached files) and answers oversized bodies with the
+    # app's JSON envelope — nginx must never be the stricter gate, so this
+    # sits clear above the ceiling instead of level with it.
+    client_max_body_size 6m;
 
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;

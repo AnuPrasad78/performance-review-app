@@ -812,4 +812,45 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     expect(screen.queryByText('Do you have prior manager review for the current cycle?')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Upload documents' })).not.toBeInTheDocument()
   })
+
+  it('names the ceiling when a proxy rejects the upload body before the API answers', async () => {
+    const user = userEvent.setup()
+    // The deployed web container's nginx can refuse an oversized body with
+    // 413 and its own plain-HTML error page — nothing the response envelope
+    // can parse. The upload path must answer with the ceiling's verdict,
+    // never the environment lesson.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        calls.push({ url, method: init?.method })
+        const isDocumentsGet = url.includes('/documents') && (init?.method ?? 'GET') === 'GET'
+        if (isDocumentsGet) {
+          return { ok: true, status: 200, json: async () => documentsWire() } as unknown as Response
+        }
+        const isDocumentPost = url.includes('/documents') && init?.method === 'POST'
+        if (!isDocumentPost) {
+          return { ok: true, status: 200, json: async () => openWire() } as unknown as Response
+        }
+        return {
+          ok: false,
+          status: 413,
+          text: async () => '<html><head><title>413 Request Entity Too Large</title></head></html>',
+          json: async () => {
+            throw new SyntaxError('Unexpected token < in JSON')
+          },
+        } as unknown as Response
+      }) as unknown as typeof fetch,
+    )
+
+    render(page())
+    await screen.findByDisplayValue('Delivered the intake rewrite.')
+    await user.click(screen.getByRole('button', { name: /Rating/ }))
+    await user.click(screen.getByRole('button', { name: 'Yes' }))
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')
+    if (!(input instanceof HTMLInputElement)) throw new Error('missing upload input')
+    await user.upload(input, new File([new ArrayBuffer(8)], 'big.png', { type: 'image/png' }))
+
+    expect(await screen.findByText('The attachments together exceed the 5 MB limit.')).toBeInTheDocument()
+  })
 })
