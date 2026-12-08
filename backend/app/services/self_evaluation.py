@@ -44,6 +44,7 @@ from app.models.evaluation import (
     Evaluation,
 )
 from app.models.review_cycle import ReviewCycle
+from app.repositories.document_repository import DocumentRepository
 from app.repositories.employee_repository import EmployeeRepository
 from app.repositories.evaluation_repository import EvaluationRepository
 from app.repositories.review_cycle_repository import ReviewCycleRepository
@@ -418,6 +419,7 @@ async def submit_self_evaluation(
     evaluation_repository: EvaluationRepository,
     cycle_repository: ReviewCycleRepository,
     settings: Settings,
+    document_repository: DocumentRepository,
 ) -> SelfEvaluationOut:
     cycle, evaluation = await _scoped(user, evaluation_repository, cycle_repository)
     employee = await _roster_employee(user, employee_repository)
@@ -455,6 +457,14 @@ async def submit_self_evaluation(
             code="submission_incomplete",
             status_code=400,
         )
+    if evaluation.prior_manager_review is True:
+        attached = await document_repository.list_for_evaluation(evaluation.evaluation_id)
+        if len(attached) == 0:
+            raise AppError(
+                "Attach the prior manager review document before submitting.",
+                code="prior_manager_document_missing",
+                status_code=400,
+            )
 
     evaluation.status = STATUS_SELF_EVALUATION_COMPLETED
     submitted_at = datetime.datetime.now(datetime.UTC)

@@ -261,6 +261,10 @@ export interface SelfEvaluationFieldErrors {
   overallRating: string | null
   overallSummary: string | null
   priorManagerReview: string | null
+  /** The Yes answer's evidence rule: set when the gate is Yes but no
+      supporting document is attached (the count rides the hook, not the
+      draft, so it is the page's input to the rules). */
+  priorManagerDocs: string | null
 }
 
 export interface SelfEvaluationValidation {

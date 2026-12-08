@@ -204,9 +204,10 @@ a { color: var(--teal-deep); }
 /* cells never wrap: a table wider than its card overflows and scrolls,
    instead of the columns compressing out of readability */
 .table td { white-space: nowrap; }
-/* cells a phone can afford to wrap (an email address beats a scrollbar);
-   column defs opt in via `wrap: true` */
-.table td.table__wrap { white-space: normal; overflow-wrap: anywhere; }
+/* long free-form cells (an email address) keep their one full line; the
+   table-scroll wrapper carries the sideways scroll a narrow card needs —
+   column defs opt in via `wrap: true` to ask for the wider column */
+.table td.table__wrap { min-width: 132px; }
 /* the Notify page's pending-schedule strip and its picker field */
 .notify-schedules { display: flex; flex-direction: column; gap: 8px; }
 .notify-schedules__row {
@@ -684,6 +685,15 @@ a { color: var(--teal-deep); }
   background: var(--line-grey);
   pointer-events: none;
 }
+/* narrow screens keep the rail horizontal by shrinking instead of
+   scrolling: smaller circles and labels, long labels wrap onto two lines */
+@media (max-width: 600px) {
+  .steps-nav { padding: 16px 0 12px; }
+  .steps-nav__step { gap: 4.8px; }
+  .steps-nav__num { width: 24px; height: 24px; padding: 4px; font-size: 10.4px; }
+  .steps-nav__step:not(:last-child)::after { top: calc(12px - 1.2px); }
+  .steps-nav__label { font-size: 10px; line-height: 1.25; }
+}
 /* the opaque circle covers the line where it would pass through */
 .steps-nav__num {
   position: relative;
@@ -1091,9 +1101,19 @@ a { color: var(--teal-deep); }
 @media (max-width: 760px) {
   .question-panel__columns,
   .signoff__row,
-  .details-grid,
-  .commitments__row { grid-template-columns: 1fr; }
+  .details-grid { grid-template-columns: 1fr; }
   .profile { align-items: flex-start; }
+}
+/* phone: the commitments sheet keeps its three columns and scrolls
+   sideways in one shared container, so the column labels stay over their
+   cells and the sheet never compresses into a tall letter-stack */
+@media (max-width: 600px) {
+  .commitments { overflow-x: auto; }
+  .commitments__row {
+    grid-template-columns: minmax(200px, 1fr) minmax(200px, 1fr) minmax(230px, 1fr);
+    max-width: none;
+  }
+  .commitments__row .textarea { min-width: 0; }
 }
 
 /* the row-reveal popup keeps its auto-fill spread below the breakpoint —
@@ -1109,14 +1129,22 @@ a { color: var(--teal-deep); }
 .modal__body .profile__email { margin-bottom: 0; }
 /* phone: the two ≤480px refinements the mobile audit calls for — the admin
    toolbar stacks (each trigger keeps its right-anchored popover reachable)
-   and the wizard's step chips go full width */
+   and the form actions tighten; the step rail stays horizontal (a scroll
+   strip — see the rule beside the base .steps-nav) */
 @media (max-width: 600px) {
-  .steps-nav { flex-direction: column; align-items: stretch; padding: 19.2px 0; }
-  .steps-nav__step:not(:last-child)::after { display: none; }
   .commitments__action { width: 30.4px; height: 30.4px; }
   .chip { min-height: 30.4px; }
   .btn--sm { min-height: 30.4px; }
   .form-actions { padding: 11.2px 12.8px 14.4px; }
+  /* the split footer collapses into one shared item flow: the save stamp
+     and Save Draft ride the first line, Back and Next align on the bottom
+     row (Back left, Next right) instead of wrapping one button per line */
+  .form-actions--split > div { display: contents; }
+  .form-actions--split { row-gap: 9.6px; column-gap: 8px; align-items: center; }
+  .form-actions--split .save-stamp { order: 1; }
+  .form-actions--split .btn--link { order: 2; }
+  .form-actions--split .btn--back { order: 3; }
+  .form-actions--split .btn--sentence { order: 4; }
 }
 
 /* modal molecule — one overlay + one sharp-cornered surface with the gradient
@@ -1453,7 +1481,7 @@ a { color: var(--teal-deep); }
    as the wizard's actions, prompt at housekeeping-copy size */
 .binary-choice { display: flex; flex-direction: column; gap: 9.6px; }
 .binary-choice .question-panel__prompt { font-size: 13px; margin: 0; }
-.documents-panel .card__caption { font-size: 12.5px; text-transform: none; }
+.documents-panel .card__caption { font-size: 12.5px; text-transform: none; font-family: 'Inter', var(--font); letter-spacing: 0; }
 /* the upload button reads at the hint's size, lighter than the action row */
 .documents-panel .btn--ghost { font-size: 10px; }
 /* the card itself is the drop zone: while a drag hovers it, the hairline

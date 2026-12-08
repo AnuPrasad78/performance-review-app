@@ -11,6 +11,10 @@ from fastapi import APIRouter, Depends, Response
 
 from app.core.auth import AuthUser, get_admin_user, get_roster_user
 from app.core.config import Settings, get_settings
+from app.repositories.document_repository import (
+    DocumentRepository,
+    get_document_repository,
+)
 from app.repositories.employee_repository import EmployeeRepository, get_employee_repository
 from app.repositories.evaluation_repository import (
     EvaluationRepository,
@@ -142,6 +146,7 @@ async def submit_my_evaluation(
     evaluation_repository: Annotated[EvaluationRepository, Depends(get_evaluation_repository)],
     cycle_repository: Annotated[ReviewCycleRepository, Depends(get_review_cycle_repository)],
     settings: Annotated[Settings, Depends(get_settings)],
+    document_repository: Annotated["DocumentRepository", Depends(get_document_repository)],
 ) -> SelfEvaluationOut:
     return await submit_self_evaluation(
         user,
@@ -149,6 +154,7 @@ async def submit_my_evaluation(
         evaluation_repository=evaluation_repository,
         cycle_repository=cycle_repository,
         settings=settings,
+        document_repository=document_repository,
     )
 
 

@@ -44,8 +44,22 @@ function parseBody(body: unknown): Record<string, unknown> | undefined {
 /** The documents read the wizard page makes beside the evaluation: the
     shared echo stub answers it as an empty attachment list unless a test
     stubs fetch itself. */
-function documentsWire(): Record<string, unknown> {
-  return { documents: [] }
+/** The document ledger the attachments hook reads. The default carries one
+    attachment — the prior-manager document rule's happy path, so submit
+    tests don't re-attach per case — while a test overrides with `[]` to
+    read as nothing attached. */
+function documentsWire(rows: Record<string, unknown>[] = [documentsRow()]): Record<string, unknown> {
+  return { documents: rows }
+}
+
+function documentsRow(): Record<string, unknown> {
+  return {
+    documentId: 1,
+    fileName: 'prior-review.pdf',
+    contentType: 'application/pdf',
+    sizeBytes: 9,
+    uploadedAt: '2026-12-08T09:00:00+00:00',
+  }
 }
 
 function apiReturning(payload: unknown): typeof fetch {
@@ -442,6 +456,44 @@ describe('EmployeeDashboardPage — submit gate', () => {
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
   })
 
+  it('refuses submission on Yes until at least one document is attached', async () => {
+    const user = userEvent.setup()
+    // The gate reads Yes, the ledger is empty — the answer without its
+    // evidence is an incomplete form, here and on the backend alike.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        calls.push({ url, method: init?.method })
+        const method = init?.method ?? 'GET'
+        if (url.includes('/documents') && method === 'GET') {
+          return { ok: true, status: 200, json: async () => documentsWire([]) } as unknown as Response
+        }
+        return { ok: true, status: 200, json: async () => openWire() } as unknown as Response
+      }) as unknown as typeof fetch,
+    )
+
+    render(page())
+    await screen.findByDisplayValue('Delivered the intake rewrite.')
+    await user.click(screen.getByRole('button', { name: /^Next/ }))
+    await user.click(screen.getByRole('button', { name: 'Yes' }))
+    await user.click(await screen.findByRole('button', { name: 'OK' })) // the guide closes
+    for (let step = 0; step < 2; step += 1) {
+      await user.click(screen.getByRole('button', { name: /^Next/ }))
+    }
+    await user.click(screen.getByRole('checkbox', { name: 'Acknowledge the review discussion' }))
+
+    await user.click(screen.getByRole('button', { name: 'Submit my review' }))
+    // The standards jump to the Rating step, and the documents card carries
+    // the rule's verdict where the field is.
+    expect(
+      await screen.findByText(
+        'Mandatory field — attach the prior manager review document before submitting.',
+      ),
+    ).toBeInTheDocument()
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+  })
+
   it('keeps the commitments step free to leave but submission answers to the mandatory row check', async () => {
     const user = userEvent.setup()
     vi.stubGlobal(
@@ -476,6 +528,13 @@ describe('EmployeeDashboardPage — submit gate', () => {
           body: parseBody(init?.body),
         })
         const method = init?.method ?? 'GET'
+        // The attachments ledger answers its own GET and POST so the Yes
+        // answer has its mandatory document in place for the submit.
+        if (String(input).includes('/documents')) {
+          const payload =
+            method === 'POST' ? documentsRow() : documentsWire()
+          return { ok: true, status: 200, json: async () => payload } as unknown as Response
+        }
         // The GET/PATCH wire is complete (every answer filled) so the form
         // validates; POST /submit returns the frozen server state.
         const complete = openWire({
@@ -503,6 +562,24 @@ describe('EmployeeDashboardPage — submit gate', () => {
     await user.click(screen.getByRole('button', { name: /^Next/ }))
     // The gate is a submit rule like every other mandatory field.
     await user.click(screen.getByRole('button', { name: 'Yes' }))
+    // The how-to dialog waits for its acknowledgment before the page moves on.
+    await user.click(
+      within(await screen.findByRole('dialog', { name: 'How to attach a prior manager review' })).getByRole(
+        'button',
+        { name: 'OK' },
+      ),
+    )
+    // The Yes answer needs its document: the employee uploads one here, and
+    // the ledger answers the POST above so the attachment counts.
+    const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]')
+    if (!(fileInput instanceof HTMLInputElement)) throw new Error('missing upload input')
+    await user.upload(
+      fileInput,
+      new File([new ArrayBuffer(8)], 'prior-review.pdf', { type: 'application/pdf' }),
+    )
+    expect(
+      await screen.findByText('prior-review.pdf'),
+    ).toBeInTheDocument()
     for (let step = 0; step < 2; step += 1) {
       await user.click(screen.getByRole('button', { name: /^Next/ }))
     }
@@ -515,7 +592,7 @@ describe('EmployeeDashboardPage — submit gate', () => {
     // The disclaimer gate: nothing ships until the employee confirms.
     const confirmDialog = await screen.findByRole('dialog', { name: 'Confirm submission' })
     expect(within(confirmDialog).getByText(/Once submitted/)).toBeInTheDocument()
-    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+    expect(calls.filter((call) => call.method === 'POST' && !call.url.includes('/documents'))).toHaveLength(0)
 
     await user.click(within(confirmDialog).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('dialog', { name: 'Confirm submission' })).not.toBeInTheDocument()
@@ -524,7 +601,7 @@ describe('EmployeeDashboardPage — submit gate', () => {
     const confirmDialog2 = await screen.findByRole('dialog', { name: 'Confirm submission' })
     await user.click(within(confirmDialog2).getByRole('button', { name: 'OK' }))
 
-    const submitCall = calls.find((call) => call.method === 'POST')
+    const submitCall = calls.find((call) => call.method === 'POST' && !call.url.includes('/documents'))
     expect(submitCall?.url).toContain('/api/evaluations/me')
     // The success popup names the outcome; dismissing it reveals the
     // read-only state.
@@ -557,6 +634,12 @@ describe('EmployeeDashboardPage — submit gate', () => {
           body: parseBody(init?.body),
         })
         const method = init?.method ?? 'GET'
+        // The attachments ledger serves its reads so the Yes answer has its
+        // mandatory document in place; only the PATCH preamble fails.
+        if (String(input).includes('/documents')) {
+          const payload = method === 'POST' ? documentsRow() : documentsWire()
+          return { ok: true, status: 200, json: async () => payload } as unknown as Response
+        }
         const payload =
           method === 'PATCH'
             ? { detail: 'Internal server error.', code: 'internal_error' }
@@ -573,6 +656,19 @@ describe('EmployeeDashboardPage — submit gate', () => {
     await screen.findByDisplayValue('Delivered the intake rewrite.')
     await user.click(screen.getByRole('button', { name: /^Next/ }))
     await user.click(screen.getByRole('button', { name: 'Yes' }))
+    await user.click(
+      within(await screen.findByRole('dialog', { name: 'How to attach a prior manager review' })).getByRole(
+        'button',
+        { name: 'OK' },
+      ),
+    )
+    // The Yes answer claims a document was attached — POST /documents above.
+    const abortInput = document.querySelector<HTMLInputElement>('input[type="file"]')
+    if (!(abortInput instanceof HTMLInputElement)) throw new Error('missing upload input')
+    await user.upload(
+      abortInput,
+      new File([new ArrayBuffer(8)], 'prior-review.pdf', { type: 'application/pdf' }),
+    )
     for (let step = 0; step < 2; step += 1) {
       await user.click(screen.getByRole('button', { name: /^Next/ }))
     }
@@ -582,9 +678,10 @@ describe('EmployeeDashboardPage — submit gate', () => {
     const confirmDialog = await screen.findByRole('dialog', { name: 'Confirm submission' })
     await user.click(within(confirmDialog).getByRole('button', { name: 'OK' }))
 
-    // No POST escaped, and the notice names the failure instead of answering
+    // No submission POST escaped (the attachments upload is its own POST),
+    // and the notice names the failure instead of answering
     // with the server's stale-record verdict.
-    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+    expect(calls.filter((call) => call.method === 'POST' && !call.url.includes('/documents'))).toHaveLength(0)
     const failureDialog = await screen.findByRole('dialog', { name: 'Submission failed' })
     expect(
       within(failureDialog).getByText('Your self-evaluation was not submitted. Please try again.'),

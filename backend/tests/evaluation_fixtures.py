@@ -12,6 +12,7 @@ from app.main import create_app
 from app.models.employee import Employee
 from app.models.evaluation import Evaluation
 from app.models.review_cycle import ReviewCycle
+from app.repositories.document_repository import get_document_repository
 from app.repositories.employee_repository import RosterYearPage, get_employee_repository
 from app.repositories.evaluation_repository import get_evaluation_repository
 from app.repositories.reminder_receipt_repository import (
@@ -380,6 +381,54 @@ class _StubCycleRepository:
         return self._cycle
 
 
+class DocumentLedgerStub:
+    """In-memory document ledger the submit check reads. Linkage stays a
+    stub detail — the rows count, so a client with `documents=[]` reads as
+    "nothing attached" for the prior manager document rule."""
+
+    def __init__(self, rows: list | None = None) -> None:
+        self.rows = list(rows or [])
+        self.next_id = len(self.rows) + 1
+
+    async def list_for_evaluation(self, evaluation_id: int) -> list:
+        return list(self.rows)
+
+    async def get_for_evaluation(self, evaluation_id: int, document_id: int):
+        return next((row for row in self.rows if row.document_id == document_id), None)
+
+    async def get_by_id(self, document_id: int):
+        return self.get_for_evaluation(0, document_id)
+
+    async def add(self, document):
+        document.document_id = self.next_id
+        self.next_id += 1
+        self.rows.append(document)
+        return document
+
+    async def load_data(self, document) -> bytes:
+        return bytes(document.file_data or b"")
+
+    async def delete(self, document) -> None:
+        self.rows.remove(document)
+
+
+def default_documents() -> list:
+    """One attachment, the state every submit-completing path assumes: the
+    prior manager review the employee declared was indeed attached."""
+    from app.models.document import SupportingDocument
+
+    return [
+        SupportingDocument(
+            document_id=1,
+            evaluation_id=1,
+            file_name="prior-review.pdf",
+            content_type="application/pdf",
+            size_bytes=9,
+            file_data=b"pdf-bytes",
+        )
+    ]
+
+
 class ReminderReceiptRepositoryStub:
     """In-memory receipt ledger: collects whatever the send accepted."""
 
@@ -440,9 +489,12 @@ def make_client(
     cycle: ReviewCycle | None = CYCLE,
     evaluation_row: Evaluation | None = None,
     settings: Settings | None = None,
+    documents: list | None = None,
 ) -> tuple[TestClient, MutableEvaluationRepository]:
     """Builds the TestClient and hands back the mutable evaluation stub — the
-    same object the service mutated through the request."""
+    same object the service mutated through the request. The document ledger
+    defaults to one attachment (the submit rule's happy path); `documents=[]`
+    reads as nothing attached."""
     employee = employee if employee is not None else roster_employee()
     if settings is None:
         settings = Settings(
@@ -456,6 +508,9 @@ def make_client(
     evaluations = MutableEvaluationRepository(evaluation_row)
     app.dependency_overrides[get_evaluation_repository] = lambda: evaluations
     app.dependency_overrides[get_review_cycle_repository] = lambda: _StubCycleRepository(cycle)
+    app.dependency_overrides[get_document_repository] = lambda: DocumentLedgerStub(
+        default_documents() if documents is None else documents
+    )
     return TestClient(app), evaluations
 
 

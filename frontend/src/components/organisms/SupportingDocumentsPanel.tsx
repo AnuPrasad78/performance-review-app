@@ -11,6 +11,10 @@ export interface SupportingDocumentsPanelProps {
   loading: boolean
   busy: boolean
   actionError: string | null
+  /** The mandatory-document rule's verdict when the gate is Yes — the
+      panel displays it beside the action errors as part of the submit
+      rules the reader sees where the field is. */
+  submitError?: string | null
   readOnly: boolean
   onUpload(file: File): void
   onDelete(documentId: number): void
@@ -33,6 +37,7 @@ export function SupportingDocumentsPanel({
   loading,
   busy,
   actionError,
+  submitError = null,
   readOnly,
   onUpload,
   onDelete,
@@ -143,6 +148,11 @@ export function SupportingDocumentsPanel({
       {actionError !== null ? (
         <p className="field__error documents-panel__error" role="alert">
           {actionError}
+        </p>
+      ) : null}
+      {submitError !== null && submitError !== undefined ? (
+        <p className="field__error documents-panel__error" role="alert">
+          {submitError}
         </p>
       ) : null}
       {loading ? (

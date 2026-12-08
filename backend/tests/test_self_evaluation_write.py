@@ -284,6 +284,30 @@ def test_submit_admits_blank_and_na_cells_as_the_no_report() -> None:
     assert response.status_code == 200
 
 
+def test_submit_waits_for_the_declared_prior_manager_document() -> None:
+    """A Yes on the gate makes its document part of "complete": without an
+    attachment the submit refuses, and once one exists the same submit goes
+    through — an answer with no evidence is not a finished review."""
+    client, evaluations = make_client(
+        evaluation_row=complete_row(),
+        documents=[],
+    )
+
+    blocked = submit(client)
+    assert blocked.status_code == 400
+    assert blocked.json()["code"] == "prior_manager_document_missing"
+    assert "Attach the prior manager review document" in blocked.json()["detail"]
+    assert evaluations.row.status == "SELF_EVALUATION_IN_PROGRESS"
+
+
+def test_submit_passes_once_the_prior_manager_document_exists() -> None:
+    client, _ = make_client(evaluation_row=complete_row())
+
+    response = submit(client)
+
+    assert response.status_code == 200
+
+
 def test_submit_completes_the_review() -> None:
     client, evaluations = make_client(evaluation_row=complete_row())
     response = submit(client)

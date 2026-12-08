@@ -307,13 +307,20 @@ export function EmployeeDashboardPage() {
       field" errors written by openPreview/submit are where the eyes are. The
       questions sit one above another now, so the flagged errors are already
       in view once the Self-Evaluation section is active. */
+  /** The rules take the attachment count beside the draft: a Yes on the
+      gate makes its document a mandatory field, and the count is the
+      attachments hook's fact, not the record's. */
+  const runValidation = (): SelfEvaluationValidation =>
+    validateSelfEvaluation(draft, draft.priorManagerReview === true ? supports.documents.length : null)
+
   const jumpToFirstInvalid = (outcome: SelfEvaluationValidation): void => {
     if (draft.questions.some((question) => outcome.fieldErrors.questionErrors[question.id] !== undefined)) {
       setSectionIndex(0)
     } else if (
       outcome.fieldErrors.overallRating !== null ||
       outcome.fieldErrors.overallSummary !== null ||
-      outcome.fieldErrors.priorManagerReview !== null
+      outcome.fieldErrors.priorManagerReview !== null ||
+      outcome.fieldErrors.priorManagerDocs !== null
     ) {
       setSectionIndex(1)
     }
@@ -324,7 +331,7 @@ export function EmployeeDashboardPage() {
       dialog opens. */
   const requestSubmit = (): void => {
     if (answersEditable) {
-      const outcome = validateSelfEvaluation(draft)
+      const outcome = runValidation()
       if (!outcome.isValid) {
         setValidation(outcome)
         jumpToFirstInvalid(outcome)
@@ -345,7 +352,7 @@ export function EmployeeDashboardPage() {
       that fails stops the submission: the server never saw the draft, so its
       verdict on what "complete" means would read a stale record. */
   const submit = (): void => {
-    const outcome = validateSelfEvaluation(draft)
+    const outcome = runValidation()
     setValidation(outcome)
     if (!outcome.isValid) {
       jumpToFirstInvalid(outcome)
@@ -493,6 +500,7 @@ export function EmployeeDashboardPage() {
                     loading={supports.loading}
                     busy={supports.busy}
                     actionError={supports.actionError}
+                    submitError={validation?.fieldErrors.priorManagerDocs ?? null}
                     readOnly={!answersEditable}
                     onUpload={supports.handleUpload}
                     onDelete={supports.handleDelete}
