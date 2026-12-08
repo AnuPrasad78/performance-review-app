@@ -75,9 +75,11 @@ function ManagerLayout() {
     return <Navigate to="/dashboard" replace />
   }
   return (
-    <AppShell headerTitle="Manager view" navSections={MANAGER_NAV_SECTIONS}>
-      <Outlet />
-    </AppShell>
+    <div className="theme-manager">
+      <AppShell headerTitle="Manager view" navSections={MANAGER_NAV_SECTIONS}>
+        <Outlet />
+      </AppShell>
+    </div>
   )
 }
 
