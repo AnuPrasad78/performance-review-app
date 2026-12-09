@@ -39,8 +39,12 @@ const FOOTER_HEIGHT_MM = 14
 /** The lockup's mark viewBox region (x 0–254.96 of 1200.15) and its drawn
     height at that region — the glyph proportions the band image carries. */
 const MARK_REGION_RATIO = 254.96 / 212.82
-const MARK_HEADER_HEIGHT_MM = 6.4
-const MARK_FOOTER_HEIGHT_MM = 4.8
+const PT_TO_MM = 25.4 / 72
+const PX_MM = 25.4 / 96
+const MARK_FOOTER_HEIGHT_MM = 11 * 0.72 * PT_TO_MM
+/** The mail chrome's wordmark is 24px; the lockup geometry (icon hang, gap,
+    tracking) routes through its caps so the two chromes stay in step. */
+const wordmarkCapsMm = (): number => 24 * 0.75 * 0.72 * PT_TO_MM
 
 /** One raster per session: jsPDF cannot take SVG, so the lockup's mark is the
     brand asset drawn on a canvas and cached as a data URL. The image wait is
@@ -162,21 +166,22 @@ async function renderReviewPdf(
     doc.rect(0, HEADER_RULE_MM + HEADER_BAND_MM, A4_WIDTH_MM, HEADER_FOOT_MM, 'F')
 
     const bandCenter = HEADER_RULE_MM + HEADER_BAND_MM / 2
+    // The mail's header lockup, at one CSS px = PX_MM: a 25×20px mark hung
+    // 2px under the 24px wordmark's baseline (vertical-align:-2px), a 10px
+    // gap, .08em tracking — so the PDF band reads like the mail's.
+    const baseline = bandCenter + (wordmarkCapsMm() / 2)
     let textX = MARGIN_MM
     if (mark !== null) {
-      const height = MARK_HEADER_HEIGHT_MM
-      // The mark sits at the band's left, vertically centered; the wordmark
-      // moves just clear of it. A rasterization failure keeps the chrome
-      // text-only, the way the mails degrade a missing asset.
+      const height = 20 * PX_MM
       const width = markWidth(height)
-      doc.addImage(mark, 'png', MARGIN_MM, bandCenter - height / 2, width, height)
-      textX = MARGIN_MM + width + 3.4
+      doc.addImage(mark, 'png', MARGIN_MM, baseline + (2 * PX_MM) - height, width, height)
+      textX = MARGIN_MM + width + (10 * PX_MM)
     }
     doc.setTextColor(255, 255, 255)
     doc.setFont('helvetica', 'bold')
-    doc.setFontSize(15)
-    doc.setCharSpace(0.45)
-    doc.text('EMIDS', textX, bandCenter + 2.5)
+    doc.setFontSize(18)
+    doc.setCharSpace(0.08 * 24 * PX_MM)
+    doc.text('EMIDS', textX, baseline)
     doc.setCharSpace(0)
 
     doc.setFont('helvetica', 'bold')
