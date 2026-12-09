@@ -16,7 +16,38 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):
+class DatabaseSettings(BaseSettings):
+    """The database connection alone: everything a migration runner needs.
+
+    alembic/env.py loads this, not Settings, so the migration job runs with
+    nothing but PR_DATABASE_URL — and the app-only invariants on Settings
+    (prod requires SSO and a session key) never block a schema upgrade.
+    Settings extends this class, so the URL and its rule live here once.
+    """
+
+    # extra="ignore": a shared .env file carries the app's other PR_ keys.
+    model_config = SettingsConfigDict(env_prefix="PR_", env_file=".env", extra="ignore")
+
+    # Required with no default: neither the app nor a migration starts without it.
+    # postgresql+asyncpg://<user>:<password>@<host>:<port>/<database>
+    # Azure Database for PostgreSQL enforces TLS: append ?ssl=require there.
+    database_url: str
+
+    @field_validator("database_url")
+    @classmethod
+    def require_async_driver(cls, value: str) -> str:
+        # The engine in app.core.db is async-only; a sync `postgresql://`
+        # scheme would boot today and only fail at the first connection.
+        # Fail at boot instead.
+        if not value.startswith("postgresql+asyncpg://"):
+            raise ValueError(
+                "PR_DATABASE_URL must start with postgresql+asyncpg:// "
+                "(the async driver), got: " + value.split(":")[0]
+            )
+        return value
+
+
+class Settings(DatabaseSettings):
     model_config = SettingsConfigDict(env_prefix="PR_", env_file=".env", extra="forbid")
 
     app_name: str = "Performance Review API"
@@ -25,11 +56,6 @@ class Settings(BaseSettings):
     # validator below turns a misconfigured prod deploy into an instant boot
     # failure rather than an unauthenticated enterprise app.
     environment: Literal["dev", "prod"] = "dev"
-
-    # Required with no default: the app refuses to boot without a database URL.
-    # postgresql+asyncpg://<user>:<password>@<host>:<port>/<database>
-    # Azure Database for PostgreSQL enforces TLS: append ?ssl=require there.
-    database_url: str
 
     # Connection pool, per process. The total a deployment can open is
     # replicas x workers x (pool_size + max_overflow); keep it under the
@@ -114,19 +140,6 @@ class Settings(BaseSettings):
     # Vite's default dev-server origin; extend per environment via PR_CORS_ORIGINS.
     cors_origins: list[str] = ["http://localhost:5173"]
 
-    @field_validator("database_url")
-    @classmethod
-    def require_async_driver(cls, value: str) -> str:
-        # The engine in app.core.db is async-only; a sync `postgresql://`
-        # scheme would boot today and only fail at the first connection.
-        # Fail at boot instead.
-        if not value.startswith("postgresql+asyncpg://"):
-            raise ValueError(
-                "PR_DATABASE_URL must start with postgresql+asyncpg:// "
-                "(the async driver), got: " + value.split(":")[0]
-            )
-        return value
-
     @property
     def stub_admin_emails_normalized(self) -> frozenset[str]:
         return frozenset(
@@ -193,6 +206,13 @@ class Settings(BaseSettings):
             and self.sso_redirect_uri.strip() != ""
             and self.session_secret.strip() != ""
         )
+
+
+@lru_cache
+def get_database_settings() -> DatabaseSettings:
+    """Cached accessor for processes that only talk to the database
+    (alembic/env.py): it never applies the app's boot invariants."""
+    return DatabaseSettings()
 
 
 @lru_cache
