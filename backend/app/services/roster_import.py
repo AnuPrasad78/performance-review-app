@@ -13,7 +13,7 @@ Accepted shape — the 2026 master-data template, in its own column order:
 
 Row rules: the EMPLOYEE-evaluation columns are required — Employee ID,
 Name, Email, Designation, Date of Joining, Location, Org, Business Unit,
-Current Account, Project, Status. A row missing any of those is rejected
+Current Account, Project. A row missing any of those is rejected
 with a message naming every missing column at once. The LEADER-role
 columns (reporting/delivery manager, delivery head, business partner —
 names and their emails) are OPTIONAL as of the 2026-12 rule change: the
@@ -26,7 +26,8 @@ each leader's email column parses as its own comma-separated list of
 valid addresses, pairwise against its names — one email per name, same
 count, same order, whenever the pair carries values (a lone RM email
 with no RM name is the uneven-pair row error it always was). Cell-level
-rules: Email is shape-checked; Status is limited to Active/Inactive;
+rules: Email is shape-checked; Status may be blank, importing as Active,
+and otherwise is limited to Active/Inactive;
 the Date of Joining cell is one of the accepted spellings — ISO
 YYYY-MM-DD unchanged, day-first D/M/YYYY (separators / - ., leading
 zeros optional; the DAY wins when the cell is ambiguous), or a
@@ -81,7 +82,8 @@ ROSTER_HEADER_COLUMNS = [
 #: Values a row must carry to be importable at all — the employee-evaluation
 #: columns only, since the 2026-12 rule change: the team's master data does
 #: not yet carry leader assignments, so the eight leader cells are optional
-#: (and the DB columns are nullable to match).
+#: (and the DB columns are nullable to match). Status is excluded too: a
+#: blank cell imports as Active, leaving only a present value to validate.
 REQUIRED_COLUMNS = (
     "employee id",
     "employee name",
@@ -93,8 +95,10 @@ REQUIRED_COLUMNS = (
     "business unit",
     "current account",
     "project",
-    "status",
 )
+
+#: A row whose Status cell is blank imports with this value.
+BLANK_STATUS_DEFAULT = "active"
 
 #: Columns whose cell may hold several comma-separated values. The email
 #: columns below are lists too, but they validate through the pairing rule
@@ -312,7 +316,8 @@ def _row_values(row_index: dict[str, int], cells: list[str]) -> dict[str, object
 
     if not EMAIL_PATTERN.fullmatch(raw["email"].lower()):
         return "email is missing or invalid."
-    status = raw["status"]
+    status = raw["status"] or BLANK_STATUS_DEFAULT
+    values["status"] = status
     if status.lower() not in VALID_STATUSES:
         return f"status must be Active or Inactive, got '{status}'."
     try:
