@@ -840,10 +840,10 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     expect(
       await screen.findByText(/Did you work under any other manager apart from the current manager in between the period from Jan 2026 to Dec 2026/),
     ).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Manager evaluation response documents' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Response documents from Previous managers' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Yes' }))
 
-    expect(await screen.findByRole('heading', { name: 'Manager evaluation response documents' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Response documents from Previous managers' })).toBeInTheDocument()
     expect(
       calls.some(
         (call) => call.url.includes('/api/evaluations/me/documents') && call.method === undefined,
@@ -872,7 +872,7 @@ describe('EmployeeDashboardPage — supporting documents', () => {
 
     await user.click(within(guide).getByRole('button', { name: 'OK' }))
     expect(screen.queryByRole('dialog', { name: 'How to attach a prior manager review' })).not.toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: 'Manager evaluation response documents' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Response documents from Previous managers' })).toBeInTheDocument()
   })
 
   it('hides the attachments panel again when the gate turns No', async () => {
@@ -883,10 +883,10 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     await screen.findByDisplayValue('Delivered the intake rewrite.')
     await user.click(screen.getByRole('button', { name: /Rating/ }))
     await user.click(screen.getByRole('button', { name: 'Yes' }))
-    expect(await screen.findByRole('heading', { name: 'Manager evaluation response documents' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Response documents from Previous managers' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'No' }))
-    expect(screen.queryByRole('heading', { name: 'Manager evaluation response documents' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Response documents from Previous managers' })).not.toBeInTheDocument()
   })
 
   it('lets the Rating section tick once a Yes answer has its document', async () => {
@@ -952,7 +952,7 @@ describe('EmployeeDashboardPage — supporting documents', () => {
 
     render(page())
     await screen.findByRole('heading', { name: 'Annual Performance Review 2026' })
-    expect(screen.queryByRole('heading', { name: 'Manager evaluation response documents' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Response documents from Previous managers' })).not.toBeInTheDocument()
     // The read-only sign-off summary is the submitted form's document record.
     expect(await screen.findByText('Prior manager review documents')).toBeInTheDocument()
   })

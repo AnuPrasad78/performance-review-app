@@ -165,6 +165,17 @@ export function EmployeeDashboardPage() {
     saveResumeIndices(record.draft.employee.email, indices)
   }, [record, sectionIndex])
 
+  /** Every section opens from its own top: a switch never lands mid-form
+      with the previous section's scroll position, so the read starts at the
+      page start. Smooth unless the user asked the browser for reduced
+      motion — the jump lands the same place either way. */
+  useEffect(() => {
+    const reduced =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })
+  }, [sectionIndex])
+
   /** The layout's brand bar shows the session chip; it learns the real
       roster row from this page, the only place that loads it. */
   const { setProfile } = useSessionProfile()

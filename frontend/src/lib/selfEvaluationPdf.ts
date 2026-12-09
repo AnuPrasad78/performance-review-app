@@ -8,6 +8,7 @@
     renderReviewPdf, so individual and bulk exports are pixel-identical. */
 
 import { jsPDF } from 'jspdf'
+import logoUrl from '../assets/emids-logo.svg'
 import { QUESTION_LABELS, RATING_SCALE_REFERENCE, REVIEW_QUESTIONS } from './selfEvaluationContent'
 import { formatIsoDate } from './dates'
 import type {
@@ -18,6 +19,59 @@ import type {
 
 const MARGIN_MM = 18
 const PAGE_BOTTOM_MM = 284
+
+/** The lockup's mark viewBox region (x 0–254.96 of 1200.15) and its drawn
+    height at that region — the glyph proportions the band image carries. */
+const MARK_REGION_RATIO = 254.96 / 212.82
+const MARK_BAND_HEIGHT_MM = 6.4
+
+/** One raster per session: jsPDF cannot take SVG, so the band's logo is the
+    brand asset drawn on a canvas and cached as a data URL. The image wait is
+    raced against a short ceiling — an environment where the asset never
+    loads (tests) keeps every download working, just text-only. */
+let markCache: string | null = null
+
+async function emidsMarkPng(): Promise<string | null> {
+  if (markCache !== null) return markCache === '' ? null : markCache
+  try {
+    const image = new Image()
+    const decoded = new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve()
+      image.onerror = () => reject(new Error('logo asset unavailable'))
+    })
+    image.src = logoUrl
+    const ceiling = new Promise<void>((_, reject) =>
+      setTimeout(() => reject(new Error('logo load ceiling')), 300),
+    )
+    await Promise.race([decoded, ceiling])
+    if (!(image.naturalWidth > 0)) {
+      throw new Error('logo asset decoded empty')
+    }
+    const scale = 2
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(254.96 * scale)
+    canvas.height = Math.round(212.82 * scale)
+    const context = canvas.getContext('2d')
+    if (context === null) {
+      throw new Error('canvas unavailable')
+    }
+    context.drawImage(
+      image,
+      0,
+      0,
+      254.96,
+      212.82,
+      0,
+      0,
+      canvas.width,
+      canvas.height,
+    )
+    markCache = canvas.toDataURL('image/png')
+  } catch {
+    markCache = ''
+  }
+  return markCache === '' ? null : markCache
+}
 
 export interface ReviewPdfQuestion {
   label: string
@@ -70,11 +124,11 @@ export function reviewDocument(wire: SelfEvaluationWire): ReviewPdfDocument {
   }
 }
 
-function renderReviewPdf(
+async function renderReviewPdf(
   document: ReviewPdfDocument,
   signedAt: string | null,
   caption: string,
-): jsPDF {
+): Promise<jsPDF> {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const contentWidth = doc.internal.pageSize.getWidth() - MARGIN_MM * 2
   let y = MARGIN_MM
@@ -101,13 +155,22 @@ function renderReviewPdf(
 
   doc.setFillColor(71, 162, 176)
   doc.rect(0, 0, doc.internal.pageSize.getWidth(), 22, 'F')
+  const mark = await emidsMarkPng()
+  let titleX = MARGIN_MM
+  if (mark !== null) {
+    const markWidthMm = MARK_BAND_HEIGHT_MM * MARK_REGION_RATIO
+    // The mark sits at the band's left, vertically centered; the title moves
+    // just clear of it. A rasterization failure keeps the band text-only.
+    doc.addImage(mark, 'png', 8.5, (22 - MARK_BAND_HEIGHT_MM) / 2, markWidthMm, MARK_BAND_HEIGHT_MM)
+    titleX = 8.5 + markWidthMm + 3.4
+  }
   doc.setTextColor(255, 255, 255)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(12)
-  doc.text('Emids — Annual Performance Review 2026', MARGIN_MM, 13)
+  doc.text('Emids — Annual Performance Review 2026', titleX, 13)
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(9)
-  doc.text(caption, MARGIN_MM, 19)
+  doc.text(caption, titleX, 19)
   doc.setTextColor(0, 0, 0)
   y = 34
 
@@ -180,22 +243,21 @@ function renderReviewPdf(
   return doc
 }
 
-export function downloadSelfEvaluationPdf(
+export async function downloadSelfEvaluationPdf(
   draft: SelfEvaluationDraft,
   signedAt: string | null,
   fileNameBase: string,
-): void {
-  renderReviewPdf(
+): Promise<void> {
+  ;(await renderReviewPdf(
     documentFromDraft(draft),
     signedAt,
     'Employee Self-Evaluation & Manager Assessment',
-  ).save(`${fileNameBase}_${draft.employee.name}_${draft.employee.employeeId}.pdf`)
+  )).save(`${fileNameBase}_${draft.employee.name}_${draft.employee.employeeId}.pdf`)
 }
 
 /** The admin review PDF, as a Blob: the single format both the profile card's
     individual download and the bulk ZIP stream through. */
-export function selfEvaluationPdfBlob(wire: SelfEvaluationWire): Blob {
-  return renderReviewPdf(reviewDocument(wire), wire.employeeSignedAt, 'Employee Self-Evaluation').output(
-    'blob',
-  ) as Blob
+export async function selfEvaluationPdfBlob(wire: SelfEvaluationWire): Promise<Blob> {
+  const doc = await renderReviewPdf(reviewDocument(wire), wire.employeeSignedAt, 'Employee Self-Evaluation')
+  return doc.output('blob') as Blob
 }
