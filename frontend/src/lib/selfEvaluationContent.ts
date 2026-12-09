@@ -96,7 +96,7 @@ export const RATING_SCALE_REFERENCE: readonly RatingScaleEntry[] = [
     gate's guidance dialog and the attachments card's hover guide. */
 export const PRIOR_MANAGER_REVIEW_STEPS: readonly string[] = [
   'Write to your previous manager — or to every manager you worked under during the review period — and ask them to share a written review of your performance for the time you spent on their team.',
-  'If any such manager is no longer with the organization, please reach out to the next reporting authority of the respective project or team (for example, the Delivery Manager or Delivery Head), who may provide an equivalent written assessment on the former manager\'s behalf.',
-  'Once you receive their response, upload it in the documents section below. Any additional evidence that supports the review may be attached there as well.',
+  'If any such manager is no longer with the organization, please reach out to the next reporting authority of the respective project or team, who may provide an equivalent written assessment on the former manager\'s behalf.',
+  'Once you receive their response, upload it in the documents section below. Any additional evidence that supports the review, such as client appreciation emails or awards, may be attached there as well.',
   'Keep all attachments within the accepted file types (PDF, DOC, DOCX, JPG, PNG) and the combined size limit of 5 MB.',
 ]
