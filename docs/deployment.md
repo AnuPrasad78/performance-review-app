@@ -359,8 +359,28 @@ git checkout main && git pull
 
 A rebuilt environment gets a **new** `*.azurecontainerapps.io` address (the
 environment's domain is random), so add the redirect URI that setup prints to
-the Entra registration, and tell users the new URL. A `CUSTOM_HOSTNAME` avoids
-both.
+the Entra registration, and tell users the new URL. With a `CUSTOM_HOSTNAME`
+only the CNAME target changes; see "Custom domain".
+
+### Custom domain
+
+Prod answers on `https://myperformancehub.emids.com` (`CUSTOM_HOSTNAME`). The
+web app holds the name with a free managed certificate that Azure renews.
+Two DNS records in the emids.com zone, both **DNS only** (not proxied through
+Cloudflare, or Azure cannot validate or issue the certificate):
+
+| Type | Name | Value |
+|---|---|---|
+| CNAME | `myperformancehub` | the web app's default host, e.g. `ca-perfreview-web-prod.<env domain>` |
+| TXT | `asuid.myperformancehub` | the environment's `customDomainVerificationId` |
+
+`setup.sh` tries to bind the name on every run. Until both records resolve it
+prints them and leaves the app on its default host, so sign-in keeps working.
+Once bound, the app's URL and SSO redirect switch to the custom name: add
+`https://myperformancehub.emids.com/api/auth/sso/callback` to the Entra
+registration before that run. A rebuilt environment gets a new default host,
+so the CNAME must be repointed; the TXT value stays the same within the
+subscription.
 
 ## Writing migrations (rules CI enforces or relies on)
 
@@ -395,6 +415,3 @@ both.
   per-account credentials would remove it.
 - **Audit history.** Ratings and feedback still have none; CLAUDE.md requires
   them to be versioned.
-- **Custom domain.** The public address is the Container Apps default domain.
-  Setting `CUSTOM_HOSTNAME` changes the SSO redirect URI: update the Entra
-  registration in the same change.
