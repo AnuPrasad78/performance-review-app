@@ -205,6 +205,12 @@ if password_sign_in_enabled; then
     echo "  provision-password: set"
   fi
 fi
+# The reminder dispatch's credential: generated once per environment, never
+# shared between them.
+if scheduled_reminders_enabled; then
+  if [[ $(secret_state dispatch-token) == present ]]; then echo "  dispatch-token: present"
+  else set_secret dispatch-token "$(random_secret 32)"; echo "  dispatch-token: generated"; fi
+fi
 
 # ---- images for first creation -------------------------------------------------
 current_image() { # <app>
@@ -260,6 +266,8 @@ API_SECRET_REFS=(); API_ENV=("PR_ENVIRONMENT=$APP_ENVIRONMENT"
   # Same origin behind the web proxy: no browser calls the api directly.
   "PR_CORS_ORIGINS=[]"
   "PR_APP_URL=https://$PUBLIC_HOST"
+  # The link in notification mails: this environment's own address.
+  "PR_PORTAL_URL=https://$PUBLIC_HOST"
   "WEB_CONCURRENCY=${API_WORKERS:-2}")
 for s in $(api_secret_names); do
   API_SECRET_REFS+=("$(kv_ref "$s")")
@@ -273,6 +281,14 @@ else
   CLEARED+=(PR_ENTRA_TENANT_ID PR_ENTRA_CLIENT_ID PR_ENTRA_CLIENT_SECRET PR_SSO_REDIRECT_URI)
 fi
 password_sign_in_enabled || CLEARED+=(PR_PROVISION_PASSWORD)
+scheduled_reminders_enabled || CLEARED+=(PR_DISPATCH_TOKEN)
+# Optional settings: unset in the env file means the app's own default
+# (no mail; the config.py upload ceiling), so a stale value is removed.
+if [[ -n ${MAIL_SENDER_ADDRESS:-} ]]; then API_ENV+=("PR_MAIL_SENDER_ADDRESS=$MAIL_SENDER_ADDRESS")
+else CLEARED+=(PR_MAIL_SENDER_ADDRESS); fi
+if [[ -n ${DOCUMENTS_MAX_UPLOAD_BYTES:-} ]]; then
+  API_ENV+=("PR_DOCUMENTS_MAX_UPLOAD_BYTES=$DOCUMENTS_MAX_UPLOAD_BYTES")
+else CLEARED+=(PR_DOCUMENTS_MAX_UPLOAD_BYTES); fi
 API_SCALE=(--cpu "${API_CPU:-0.5}" --memory "${API_MEMORY:-1.0Gi}"
   --min-replicas "${API_MIN_REPLICAS:-1}" --max-replicas "${API_MAX_REPLICAS:-2}"
   --scale-rule-name http --scale-rule-type http

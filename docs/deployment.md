@@ -88,8 +88,17 @@ internet ─HTTPS─▶ web  (nginx: SPA + /api proxy)        external ingress, 
   successful self-evaluation submit emails that employee an acknowledgment,
   sent through Microsoft Graph as that no-reply mailbox. The app registration
   needs the **Mail.Send (Application)** permission, admin-consented, and the
-  mailbox must be mail-enabled in the tenant. An unset value (the dev
-  default) disables the mail quietly — a submit never fails because of it.
+  mailbox must be mail-enabled in the tenant. Set it per environment as
+  `MAIL_SENDER_ADDRESS` in `deploy/<env>.env`; empty disables the mail
+  quietly, and a submit never fails because of it. Mails link to the
+  environment's own URL (`PR_PORTAL_URL`, set by setup).
+- **Scheduled reminders.** `SCHEDULED_REMINDERS=true` makes setup generate a
+  per-environment `dispatch-token` in Key Vault and hand it to the api, which
+  then runs the dispatch heartbeat in every worker. Both environments keep it
+  `false` for now: the dispatch reads due rows without a lock, so two workers
+  can send the same batch twice.
+- **Upload ceiling.** `DOCUMENTS_MAX_UPLOAD_BYTES` (5 MB) is the per-file
+  limit; nginx admits 6 MB so the multipart overhead fits under it.
 - **Probes.** setup adds them once through ARM, because `az` has no probe
   flags.
   - api liveness `/api/health`: never touches the database, so a database
