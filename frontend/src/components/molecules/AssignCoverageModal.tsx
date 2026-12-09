@@ -57,7 +57,7 @@ export function AssignCoverageModal({
 
   return (
     <Modal open={open} label="Assign delegate" onClose={onClose}>
-      <div style={{ padding: '19.2px' }}>
+      <div style={{ padding: '19.2px', minHeight: 0, overflow: 'auto' }}>
         <h2 style={{ marginBottom: '4.8px' }}>Hand your reviews to someone while you're away</h2>
         <p className="muted" style={{ fontSize: 12 }}>
           Coverage can be assigned by the manager themselves, the HR VP, or an admin.
@@ -107,27 +107,29 @@ export function AssignCoverageModal({
           {!scopeAll ? (
             <div className="field">
               <span className="field__label">Employees</span>
-              {team.map((member) => (
-                <label
-                  key={member.employeeId}
-                  style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '4px 0' }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={picked.has(member.employeeId)}
-                    onChange={(event) => {
-                      const next = new Set(picked)
-                      if (event.target.checked) {
-                        next.add(member.employeeId)
-                      } else {
-                        next.delete(member.employeeId)
-                      }
-                      setPicked(next)
-                    }}
-                  />
-                  <span>{member.name}</span>
-                </label>
-              ))}
+              <div style={{ maxHeight: 168, overflow: 'auto' }}>
+                {team.map((member) => (
+                  <label
+                    key={member.employeeId}
+                    style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '4px 0' }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={picked.has(member.employeeId)}
+                      onChange={(event) => {
+                        const next = new Set(picked)
+                        if (event.target.checked) {
+                          next.add(member.employeeId)
+                        } else {
+                          next.delete(member.employeeId)
+                        }
+                        setPicked(next)
+                      }}
+                    />
+                    <span>{member.name}</span>
+                  </label>
+                ))}
+              </div>
             </div>
           ) : null}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
