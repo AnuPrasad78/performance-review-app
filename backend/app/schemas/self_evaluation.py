@@ -14,9 +14,9 @@ client-side from the list order.
 
 import datetime
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import field_validator
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.schemas.base import ApiModel
 from app.schemas.employee import RosterEmployeeOut
