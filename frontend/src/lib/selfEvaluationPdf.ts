@@ -41,7 +41,9 @@ const FOOTER_HEIGHT_MM = 14
 const MARK_REGION_RATIO = 254.96 / 212.82
 const PT_TO_MM = 25.4 / 72
 const PX_MM = 25.4 / 96
-const MARK_FOOTER_HEIGHT_MM = 11 * 0.72 * PT_TO_MM
+const FOOTER_WORDMARK_PT = 16
+const MARK_FOOTER_HEIGHT_MM = FOOTER_WORDMARK_PT * 0.72 * PT_TO_MM
+const FOOTER_COPY_PT = 12
 /** The mail chrome's wordmark is 24px; the lockup geometry (icon hang, gap,
     tracking) routes through its caps so the two chromes stay in step. */
 const wordmarkCapsMm = (): number => 24 * 0.75 * 0.72 * PT_TO_MM
@@ -205,30 +207,37 @@ async function renderReviewPdf(
     doc.rect(0, bandTop + HEADER_FOOT_MM, A4_WIDTH_MM, FOOTER_HEIGHT_MM - HEADER_FOOT_MM, 'F')
 
     const bandCenter = bandTop + FOOTER_HEIGHT_MM / 2
+    // The mail's footer band, measured off footer-band.png in wordmark-em:
+    // the mark bottoms out ON the baseline (caps-size), a .26em gap carries
+    // the .08em-tracked wordmark, a separator stands .5em after it spanning
+    // .85em above to .17em below the baseline, and the copyright line shares
+    // that baseline at .76em.
+    const em = FOOTER_WORDMARK_PT * PT_TO_MM
+    const capsHeight = MARK_FOOTER_HEIGHT_MM
+    const baseline = bandCenter + capsHeight / 2
+    const tracking = 0.08 * FOOTER_WORDMARK_PT * PT_TO_MM
     let textX = MARGIN_MM
     if (mark !== null) {
-      const height = MARK_FOOTER_HEIGHT_MM
-      const width = markWidth(height)
-      doc.addImage(mark, 'png', MARGIN_MM, bandCenter - height / 2, width, height)
-      textX = MARGIN_MM + width + 3
+      const width = markWidth(capsHeight)
+      doc.addImage(mark, 'png', MARGIN_MM, baseline - capsHeight, width, capsHeight)
+      textX = MARGIN_MM + width + 0.265 * em
     }
-    const baseline = bandCenter + 1.9
     doc.setTextColor(255, 255, 255)
     doc.setFont('helvetica', 'bold')
-    doc.setFontSize(11)
-    doc.setCharSpace(0.35)
+    doc.setFontSize(FOOTER_WORDMARK_PT)
+    doc.setCharSpace(tracking)
     doc.text('EMIDS', textX, baseline)
     doc.setCharSpace(0)
 
-    const lockupEnd = textX + doc.getTextWidth('EMIDS') + 0.35
+    const lockupEnd = textX + doc.getTextWidth('EMIDS') + tracking
     doc.setDrawColor(MAIL_ACCENT.r, MAIL_ACCENT.g, MAIL_ACCENT.b)
     doc.setLineWidth(0.4)
-    doc.line(lockupEnd + 3.5, bandTop + 3.5, lockupEnd + 3.5, A4_HEIGHT_MM - 3.5)
+    doc.line(lockupEnd + 0.505 * em, baseline - 0.845 * em, lockupEnd + 0.505 * em, baseline + 0.167 * em)
 
     doc.setFont('helvetica', 'normal')
-    doc.setFontSize(10)
+    doc.setFontSize(FOOTER_COPY_PT)
     doc.setTextColor(MAIL_ACCENT.r, MAIL_ACCENT.g, MAIL_ACCENT.b)
-    doc.text('All Rights Reserved. Copyright © Emids', lockupEnd + 7.5, baseline)
+    doc.text('All Rights Reserved. Copyright © Emids', lockupEnd + 1.034 * em, baseline)
     doc.setTextColor(0, 0, 0)
   }
 
