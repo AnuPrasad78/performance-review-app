@@ -46,6 +46,11 @@ sso_enabled() { [[ -n ${ENTRA_CLIENT_ID:-} ]]; }
 # this environment opts in (PASSWORD_SIGN_IN=true), as the Apex portal does.
 password_sign_in_enabled() { [[ ${PASSWORD_SIGN_IN:-false} == true ]]; }
 
+# Scheduled self-evaluation reminders fire only when the api holds a dispatch
+# token (Key Vault dispatch-token): with it, every api worker runs the
+# dispatch heartbeat (backend/app/core/scheduler.py).
+scheduled_reminders_enabled() { [[ ${SCHEDULED_REMINDERS:-false} == true ]]; }
+
 # Fail before touching Azure when the settings cannot produce a bootable app
 # (mirrors the validators in backend/app/core/config.py).
 validate_settings() {
@@ -70,6 +75,7 @@ api_secret_names() {
   echo database-url session-secret
   sso_enabled && echo entra-client-secret
   password_sign_in_enabled && echo provision-password
+  scheduled_reminders_enabled && echo dispatch-token
   return 0
 }
 secret_setting() {
@@ -78,6 +84,7 @@ secret_setting() {
     session-secret) echo PR_SESSION_SECRET ;;
     entra-client-secret) echo PR_ENTRA_CLIENT_SECRET ;;
     provision-password) echo PR_PROVISION_PASSWORD ;;
+    dispatch-token) echo PR_DISPATCH_TOKEN ;;
     *) die "no setting is mapped to secret '$1'" ;;
   esac
 }
