@@ -292,13 +292,14 @@ def test_status_band_titles_read_the_approved_copy() -> None:
         assert band not in receipt + reminder_body
 
 
-def test_header_places_the_logo_mark_beside_the_wordmark() -> None:
-    body = mail.receipt_message(roster_employee(), CYCLE, None)["message"]["body"][
-        "content"
-    ]
+def test_header_renders_the_inverted_logo_lockup() -> None:
+    payload = mail.receipt_message(roster_employee(), CYCLE, None)
+    body = payload["message"]["body"]["content"]
 
     mark = body.index('<img src="cid:logo"')
-    assert 0 < mark < body.index(">EMIDS</span>")
+    assert 0 < mark < body.index("Annual Performance Review")
+    spec_files = {a["name"] for a in payload["message"]["attachments"]}
+    assert "Emids_Logo_RGB_Inverted.png" in spec_files
 
 
 async def test_reminder_blank_sender_reads_false(monkeypatch) -> None:

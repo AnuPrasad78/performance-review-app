@@ -195,7 +195,8 @@ _ASSET_MIME = {
 }
 _RECEIPT_FILES = ("hero-photo.jpg", "icon-thumbs-up.png")
 _REMINDER_FILES = ("hero-photo-meeting.jpg", "icon-timer.png")
-_SHARED_FILES = ("footer-band.png", "icon-arrow.png", "logo.png")
+_LOGO_FILE = "Emids_Logo_RGB_Inverted.png"
+_SHARED_FILES = ("footer-band.png", "icon-arrow.png", _LOGO_FILE)
 
 
 def _load_assets(extra_dir: str = "") -> dict[str, tuple[str, str, bytes]]:
@@ -209,7 +210,11 @@ def _load_assets(extra_dir: str = "") -> dict[str, tuple[str, str, bytes]]:
     for name in (*_RECEIPT_FILES, *_REMINDER_FILES, *_SHARED_FILES):
         source = base / name
         if source.is_file():
-            assets[source.stem] = (name, _ASSET_MIME[source.suffix], source.read_bytes())
+            # The logo keeps the "logo" content id whatever file sits behind
+            # it — Graph cid links must be plain lowercase, and the header
+            # slot should not care which lockup the brand ships.
+            stem = "logo" if name == _LOGO_FILE else source.stem
+            assets[stem] = (name, _ASSET_MIME[source.suffix], source.read_bytes())
     return assets
 
 
@@ -233,22 +238,21 @@ def _attachments_for(html: str, assets: dict[str, tuple[str, str, bytes]]) -> li
 
 
 def _header_chrome(assets: dict[str, tuple[str, str, bytes]]) -> str:
-    logo = ""
     if "logo" in assets:
-        logo = (
-            '<img src="cid:logo" alt="" width="25" height="20" '
-            'style="display:inline-block;border:0;vertical-align:-2px;'
-            'margin-right:10px;">'
+        lockup = (
+            '<img src="cid:logo" alt="emids" width="135" height="24" '
+            'style="display:block;border:0;">'
         )
-    wordmark = (
-        f'<span style="font-family:{_FONT_STACK};font-size:24px;font-weight:700;'
-        'letter-spacing:.08em;color:#ffffff;">EMIDS</span>'
-    )
+    else:
+        lockup = (
+            f'<span style="font-family:{_FONT_STACK};font-size:24px;font-weight:700;'
+            'letter-spacing:.08em;color:#ffffff;">EMIDS</span>'
+        )
     return (
         f'<tr><td style="height:4px;background-color:{_ACCENT};font-size:0;line-height:0;">&nbsp;</td></tr>'
         '<tr><td style="background-color:#1b1b1b;padding:22px 32px;">'
         '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr>'
-        f'<td style="font-size:0;line-height:0;">{logo}{wordmark}</td>'
+        f'<td style="font-size:0;line-height:0;">{lockup}</td>'
         '<td align="right" style="font-family:'
         f'{_FONT_STACK};font-size:20px;font-weight:600;color:{_ACCENT};">Annual Performance Review</td>'
         "</tr></table></td></tr>"
