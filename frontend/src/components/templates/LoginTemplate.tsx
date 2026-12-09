@@ -39,7 +39,7 @@ export function LoginTemplate({ children }: { children: ReactNode }) {
         </svg>
         <div className="login__brand-copy">
           <header className="login__wordmark">
-            <img src={logoUrl} alt="emids" className="login__wordmark-logo" />
+            <img src={logoUrl} alt="Emids" className="login__wordmark-logo" />
             <span className="login__program">Performance Review</span>
           </header>
           <h2 className="login__title">

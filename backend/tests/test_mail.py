@@ -272,7 +272,7 @@ def test_mails_fall_back_to_text_chrome_without_assets() -> None:
     for payload in payloads:
         body = payload["message"]["body"]["content"]
         assert "<img" not in body
-        assert "EMIDS" in body
+        assert ">Emids</span>" in body
         assert "Annual Performance Review" in body
 
 

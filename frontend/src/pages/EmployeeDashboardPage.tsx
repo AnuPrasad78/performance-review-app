@@ -192,7 +192,7 @@ export function EmployeeDashboardPage() {
         <HeroHeader greeting={greeting} />
         <div className="hero-card brand-frame">
           <div className="hero-card__body">
-            <Card caption="Welcome to emids" captionAccent className="card--welcome">
+            <Card caption="Welcome to Emids" captionAccent className="card--welcome">
               <p>{notEligible}</p>
             </Card>
           </div>

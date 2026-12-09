@@ -240,13 +240,13 @@ def _attachments_for(html: str, assets: dict[str, tuple[str, str, bytes]]) -> li
 def _header_chrome(assets: dict[str, tuple[str, str, bytes]]) -> str:
     if "logo" in assets:
         lockup = (
-            '<img src="cid:logo" alt="emids" width="135" height="24" '
+            '<img src="cid:logo" alt="Emids" width="135" height="24" '
             'style="display:block;border:0;">'
         )
     else:
         lockup = (
             f'<span style="font-family:{_FONT_STACK};font-size:24px;font-weight:700;'
-            'letter-spacing:.08em;color:#ffffff;">EMIDS</span>'
+            'letter-spacing:.08em;color:#ffffff;">Emids</span>'
         )
     return (
         f'<tr><td style="height:4px;background-color:{_ACCENT};font-size:0;line-height:0;">&nbsp;</td></tr>'
