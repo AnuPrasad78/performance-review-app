@@ -274,16 +274,44 @@ def test_header_order_is_free() -> None:
     assert parsed.rows[1].delivery_manager == "Suresh Iyer, Anil Menon"
 
 
-# --- completeness (every cell of every row carries a value) -------------------
+# --- completeness: the employee columns are required, the leader columns
+# --- are optional (the 2026-12 rule change) ----------------------------------
 
 
-def test_a_row_missing_several_fields_names_each_of_them() -> None:
-    # Raghav's template probe: a row carrying only identity. Every other
-    # column is required, and the error names them ALL at once — the admin
-    # should never fix-upload-fix-upload through one missing cell a pass.
+def _row_without_leaders() -> str:
+    """The first fixture row with all eight leader cells blank."""
+    table = list(csv.reader(io.StringIO(valid_roster_text())))
+    for position in range(10, 18):
+        table[1][position] = ""
+    buffer = io.StringIO(newline="")
+    csv.writer(buffer, lineterminator="\n").writerows(table)
+    return buffer.getvalue()
+
+
+def test_leader_columns_may_be_blank() -> None:
+    # The team's master data carries no leader assignments yet; the eight
+    # leader cells upload blank, the employee fields stand alone.
+    rows = parse_roster_csv(_row_without_leaders().encode("utf-8-sig")).rows
+    first = rows[0]
+    assert first.employee_id == "EMP-V001"
+    assert first.reporting_manager == ""
+    assert first.reporting_manager_email == ""
+    assert first.delivery_manager == ""
+    assert first.delivery_manager_email == ""
+    assert first.delivery_head == ""
+    assert first.delivery_head_email == ""
+    assert first.business_partner == ""
+    assert first.business_partner_email == ""
+    # The employee's own fields arrive intact.
+    assert first.current_account == "Cigna One"
+    assert first.project == "Patient Portal"
+    assert first.status == "Active"
+
+
+def test_a_row_missing_employee_fields_names_each_of_them() -> None:
+    # The identity's email is the one cell the row carries; the rest blank.
     text = valid_roster_text()
     lines = text.splitlines()
-    # Identity's email is the one cell the row carries; the rest blank.
     lines[1] = ",".join(["", "", "asha.menon@emids.com", *[""] * 16])
     broken = "\n".join(lines) + "\n"
     with pytest.raises(RosterRowsInvalid) as excinfo:
@@ -292,19 +320,34 @@ def test_a_row_missing_several_fields_names_each_of_them() -> None:
     expected = (
         "missing required value(s): employee id, employee name, designation, "
         "date of joining, location, org, business unit, current account, "
-        "project, reporting manager, reporting manager email, delivery "
-        "manager, delivery manager email, delivery head, delivery head email, "
-        "business partner, business partner email, status."
+        "project, status."
     )
     assert message == expected
 
 
-def test_blank_date_of_joining_is_a_missing_required_value() -> None:
-    # DOJ is required now: the eligibility gate reads the date, and a blank
-    # cell no longer passes as "no restriction".
+def test_paired_email_count_is_required_when_the_role_is_present() -> None:
+    # Optional means cell-optional, not rule-free: once a role carries names,
+    # its email column must pair positionally — one email per name, in order.
+    text = valid_roster_text().replace(
+        '"suresh.iyer@emids.com, anil.menon@emids.com"', "suresh.iyer@emids.com", 1
+    )
     with pytest.raises(RosterRowsInvalid) as excinfo:
-        parse_roster_csv(_row_with_joining("").encode("utf-8-sig"))
-    assert "date of joining" in excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
+        parse_roster_csv(text.encode("utf-8-sig"))
+    message = excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
+    assert "delivery manager" in message
+    assert "2 name(s), 1 email(s)" in message
+
+
+def test_emails_without_names_are_an_uneven_pair() -> None:
+    # The reverse pairing leg: addresses with no names behind them are the
+    # same uneven-pair error, never silently stored.
+    text = valid_roster_text().replace(
+        "Priya Raghavan,priya.raghavan@emids.com,", ",priya.raghavan@emids.com,", 1
+    )
+    with pytest.raises(RosterRowsInvalid) as excinfo:
+        parse_roster_csv(text.encode("utf-8-sig"))
+    message = excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
+    assert "reporting manager" in message
 
 
 def test_a_blank_item_inside_a_list_is_rejected() -> None:
@@ -315,17 +358,6 @@ def test_a_blank_item_inside_a_list_is_rejected() -> None:
         parse_roster_csv(text.encode("utf-8-sig"))
     message = excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
     assert "delivery manager" in message and "blank" in message
-
-
-def test_unpaired_email_count_is_rejected() -> None:
-    text = valid_roster_text().replace(
-        '"suresh.iyer@emids.com, anil.menon@emids.com"', "suresh.iyer@emids.com", 1
-    )
-    with pytest.raises(RosterRowsInvalid) as excinfo:
-        parse_roster_csv(text.encode("utf-8-sig"))
-    message = excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
-    assert "delivery manager" in message
-    assert "2 name(s), 1 email(s)" in message
 
 
 def test_a_malformed_address_in_a_paired_list_is_rejected() -> None:
@@ -340,7 +372,8 @@ def test_a_malformed_address_in_a_paired_list_is_rejected() -> None:
 
 
 # --- date of joining: day-first multi-format ----------------------------------
-# The contract the parser implements (accepts; storage stays ISO).
+# The contract the parser implements (accepts; storage stays ISO). DOJ is
+# required now, so _row_with_joining("") lands in the missing-fields error.
 
 def _row_with_joining(joining: str) -> str:
     """One upload where the first data row carries this DOJ cell."""
@@ -382,3 +415,10 @@ def test_joining_date_rejects_non_dates_as_row_errors() -> None:
             parse_roster_csv(_row_with_joining(cell).encode("utf-8-sig"))
         message = excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
         assert "date of joining" in message and cell in message, cell
+
+
+def test_blank_date_of_joining_is_a_missing_required_value() -> None:
+    # DOJ is required: the eligibility gate reads the date, and a blank
+    # cell no longer passes as "no restriction".
+    with pytest.raises(RosterRowsInvalid):
+        parse_roster_csv(_row_with_joining("").encode("utf-8-sig"))
