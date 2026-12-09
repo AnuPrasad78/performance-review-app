@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Button } from '../atoms/Button'
 import { Card } from '../atoms/Card'
 import { Icon } from '../atoms/Icon'
@@ -15,6 +16,10 @@ export interface SupportingDocumentsPanelProps {
       panel displays it beside the action errors as part of the submit
       rules the reader sees where the field is. */
   submitError?: string | null
+  /** A No keeps the same attachment surface but reads as optional free
+      evidence (client appreciation, awards); a Yes reads as the required
+      manager response. */
+  purpose?: 'prior-manager' | 'additional-evidence'
   readOnly: boolean
   onUpload(file: File): void
   onDelete(documentId: number): void
@@ -38,16 +43,70 @@ export function SupportingDocumentsPanel({
   busy,
   actionError,
   submitError = null,
+  purpose = 'prior-manager',
   readOnly,
   onUpload,
   onDelete,
   onDownload,
 }: SupportingDocumentsPanelProps) {
+  const caption = purpose === 'prior-manager' ? 'Response documents from previous manager' : 'Additional evidence documents'
+  const prompt =
+    purpose === 'prior-manager'
+      ? 'Upload the prior/another manager response for the review period of Jan 2026 to Dec 2026.'
+      : 'Optional — attach any additional evidence that supports your review, such as client appreciation emails or awards.'
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
-  /** The card's hover guide: the icon reveals the how-to steps without the
-      gate's dialog, which the Yes click already told the employee about. */
+  /** The card's hover guide rides the required-response variant only — an
+      optional evidence sheet needs no how-to. A click on one surfaces it
+      too, so touch and keyboard reach the same steps. */
   const [guideOpen, setGuideOpen] = useState(false)
+  const guideTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const guidePopoverRef = useRef<HTMLDivElement | null>(null)
+  const [guidePlacement, setGuidePlacement] = useState<{
+    top: number
+    right: number
+  } | null>(null)
+
+  /** The popover renders through a portal at fixed viewport coordinates —
+      the wizard card clips its own overflow, so an in-card absolute layer
+      would cut the steps short. The top clamps inside the viewport (the
+      internal max-height scroll takes over when the trigger sits low), so
+      the whole hint stays on-screen beside its trigger. */
+  const measureGuidePlacement = (): void => {
+    const trigger = guideTriggerRef.current
+    if (trigger === null) return
+    const rect = trigger.getBoundingClientRect()
+    setGuidePlacement({
+      top: Math.max(8, Math.min(rect.bottom + 6.4, window.innerHeight - 8)),
+      right: Math.max(8, window.innerWidth - rect.right),
+    })
+  }
+
+  useEffect(() => {
+    if (!guideOpen) return
+    measureGuidePlacement()
+    // A page scroll while reading means the trigger is moving away: the hint
+    // closes instead of chasing (fixed coordinates would go stale).
+    const onScroll = (): void => setGuideOpen(false)
+    const onResize = (): void => measureGuidePlacement()
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [guideOpen])
+
+  /** Moving straight into the popover keeps the guide alive: the portal puts
+      it outside the wrapper, so each side's leave defers to the hover that
+      follows instead of closing between the two. A mouseout that leaves the
+      document (or synthetic dispatches jsdom fills with the global) reads as
+      "nowhere" rather than a hover inside the popover. */
+  const closeGuideUnlessHovering = (event: React.MouseEvent): void => {
+    const target = event.relatedTarget instanceof Node ? event.relatedTarget : null
+    if (target !== null && guidePopoverRef.current?.contains(target)) return
+    setGuideOpen(false)
+  }
 
   function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -81,50 +140,37 @@ export function SupportingDocumentsPanel({
     .filter(Boolean)
     .join(' ')
 
+  // eslint-disable-next-line no-console
+  console.log('DEBUG RENDER guideOpen=', guideOpen, 'docsPanelMounted')
+
   return (
     <Card
-      caption="Response documents from previous manager"
+      caption={caption}
       captionAccent
       className={classes}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <div
-        className="documents-guide"
-        onMouseEnter={() => setGuideOpen(true)}
-        onMouseLeave={() => setGuideOpen(false)}
-      >
-        <button
-          type="button"
-          className="documents-guide__trigger"
-          aria-label="How to attach a prior manager review"
-          aria-expanded={guideOpen}
-          onClick={() => setGuideOpen((open) => !open)}
+      {purpose === 'prior-manager' ? (
+        <div
+          className="documents-guide"
+          onMouseEnter={() => setGuideOpen(true)}
+          onMouseLeave={closeGuideUnlessHovering}
         >
-          <Icon name="info" size={27.5} />
-        </button>
-        {guideOpen ? (
-          <div
-            className="documents-guide__popover"
-            role="group"
+          <button
+            ref={guideTriggerRef}
+            type="button"
+            className="documents-guide__trigger"
             aria-label="How to attach a prior manager review"
+            aria-expanded={guideOpen}
+            onClick={() => setGuideOpen((open) => !open)}
           >
-            <p className="documents-guide__intro">
-              If you reported to a manager at any time during the review period of Jan 2026 to
-              Dec 2026, follow these steps:
-            </p>
-            <ol className="guide-steps">
-              {PRIOR_MANAGER_REVIEW_STEPS.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-          </div>
-        ) : null}
-      </div>
-      <p className="muted documents-panel__prompt">
-        Upload the prior/another manager response for the review period of Jan 2026 to Dec 2026.
-      </p>
+            <Icon name="info" size={27.5} />
+          </button>
+        </div>
+      ) : null}
+      <p className="muted documents-panel__prompt">{prompt}</p>
       {!readOnly ? (
         <>
           <Button variant="ghost" busy={busy} onClick={() => inputRef.current?.click()}>
@@ -194,6 +240,30 @@ export function SupportingDocumentsPanel({
           ))}
         </ul>
       )}
+      {purpose === 'prior-manager' && guideOpen && guidePlacement !== null
+        ? createPortal(
+            <div
+              ref={guidePopoverRef}
+              className="documents-guide__popover"
+              role="group"
+              aria-label="How to attach a prior manager review"
+              style={guidePlacement}
+              onMouseEnter={() => setGuideOpen(true)}
+              onMouseLeave={closeGuideUnlessHovering}
+            >
+              <p className="documents-guide__intro">
+                If you reported to a manager at any time during the review period of Jan 2026 to
+                Dec 2026, follow these steps:
+              </p>
+              <ol className="guide-steps">
+                {PRIOR_MANAGER_REVIEW_STEPS.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </div>,
+            document.body,
+          )
+        : null}
     </Card>
   )
 }

@@ -1449,7 +1449,8 @@ a { color: var(--teal-deep); }
    consume tokens only. */
 .documents-panel { display: flex; flex-direction: column; gap: 12.8px; position: relative; }
 /* the card's hover guide: an info chip at the top-right whose popover
-   repeats the gate's how-to without leaving the form */
+   repeats the gate's how-to — it rides the prior-manager variant only,
+   where the attachment is required */
 .documents-guide { position: absolute; top: 14.4px; right: 14.4px; }
 .documents-guide__trigger {
   display: inline-flex;
@@ -1461,11 +1462,14 @@ a { color: var(--teal-deep); }
 }
 .documents-guide__trigger:hover { color: var(--teal); }
 .documents-guide__popover {
-  position: absolute;
-  top: calc(100% + 6.4px);
-  right: 0;
+  /* the portal pins it to the viewport: fixed covers the scroll case and
+     sidesteps the hero card's own clipping; the height ceiling keeps the
+     whole hint readable on short viewports */
+  position: fixed;
   z-index: 30;
   width: min(464px, 82vw);
+  max-height: min(60vh, 560px);
+  overflow-y: auto;
   padding: 16px;
   background: var(--surface, #ffffff);
   border: 0.8px solid var(--hairline);
@@ -1475,8 +1479,6 @@ a { color: var(--teal-deep); }
   cursor: default;
 }
 .documents-guide__intro { margin: 0; text-align: left; }
-.documents-guide__trigger:hover + .documents-guide__popover,
-.documents-guide__trigger:focus-visible ~ .documents-guide__popover { opacity: 1; }
 /* the mandatory yes/no gate above the attachments panel — same button voice
    as the wizard's actions, prompt at housekeeping-copy size */
 .binary-choice { display: flex; flex-direction: column; gap: 9.6px; }

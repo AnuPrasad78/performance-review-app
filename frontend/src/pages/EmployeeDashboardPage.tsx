@@ -512,8 +512,9 @@ export function EmployeeDashboardPage() {
                     if (value) setGateGuideOpen(true)
                   }}
                 />
-                {draft.priorManagerReview === true ? (
+                {draft.priorManagerReview !== null ? (
                   <SupportingDocumentsPanel
+                    purpose={draft.priorManagerReview ? 'prior-manager' : 'additional-evidence'}
                     documents={supports.documents}
                     loading={supports.loading}
                     busy={supports.busy}

@@ -864,7 +864,7 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     // guidance reads as steps, and its fine print names types and the cap.
     const guide = await screen.findByRole('dialog', { name: 'How to attach a prior manager review' })
     expect(within(guide).getByRole('list')).toBeInTheDocument()
-    expect(within(guide).getAllByRole('listitem')).toHaveLength(3)
+    expect(within(guide).getAllByRole('listitem')).toHaveLength(4)
     expect(within(guide).getByText(/share a written review of your performance/)).toBeInTheDocument()
     expect(
       within(guide).getByText(/the accepted file types \(PDF, DOC, DOCX, JPG, PNG\) and the combined size limit of 5 MB/),
@@ -875,10 +875,12 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     expect(await screen.findByRole('heading', { name: 'Response documents from previous manager' })).toBeInTheDocument()
   })
 
-  it('hides the attachments panel again when the gate turns No', async () => {
+  it('switches to the optional evidence panel when the gate turns No', async () => {
     const user = userEvent.setup()
     vi.stubGlobal('fetch', apiReturning(openWire()))
 
+    // The Yes answer reads as the required manager response; a No turns the
+    // same card into the optional evidence surface (no attachment rule).
     render(page())
     await screen.findByDisplayValue('Delivered the intake rewrite.')
     await user.click(screen.getByRole('button', { name: /Rating/ }))
@@ -886,7 +888,9 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     expect(await screen.findByRole('heading', { name: 'Response documents from previous manager' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'No' }))
-    expect(screen.queryByRole('heading', { name: 'Response documents from previous manager' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Additional evidence documents' })).toBeInTheDocument()
+    expect(screen.getByText(/Optional — attach any additional evidence/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload documents' })).toBeInTheDocument()
   })
 
   it('lets the Rating section tick once a Yes answer has its document', async () => {
