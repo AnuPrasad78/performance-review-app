@@ -99,7 +99,7 @@ export function SessionMenu({ profile: profileProp }: SessionMenuProps) {
               {popoverFields.map((field) => (
                 <div key={field.key} className="session-popover__cell">
                   <dt className="session-popover__label">{field.label}</dt>
-                  <dd className="session-popover__value">{field.value}</dd>
+                  <dd className="session-popover__value">{field.value === '' ? '\u2014' : field.value}</dd>
                 </div>
               ))}
             </dl>
