@@ -104,6 +104,30 @@ secret_state() {
 }
 set_secret() { az keyvault secret set --vault-name "$KEY_VAULT_NAME" -n "$1" --value "$2" -o none; }
 
+# Binds CUSTOM_HOSTNAME to the web app with a free managed certificate. Azure
+# validates DNS itself, so until the records exist this prints them and fails.
+bind_custom_hostname() { # <default host>
+  local bound verification out
+  exists az containerapp show -g "$RESOURCE_GROUP" -n "$WEB_APP_NAME" || {
+    warn "the web app does not exist yet; re-run setup to bind $CUSTOM_HOSTNAME"; return 1; }
+  bound=$(az containerapp hostname list -g "$RESOURCE_GROUP" -n "$WEB_APP_NAME" \
+    --query "[?name=='$CUSTOM_HOSTNAME' && bindingType=='SniEnabled'] | length(@)" -o tsv)
+  [[ $bound == 1 ]] && { echo "  bound"; return 0; }
+  if out=$(az containerapp hostname bind -g "$RESOURCE_GROUP" -n "$WEB_APP_NAME" \
+      --hostname "$CUSTOM_HOSTNAME" --environment "$CONTAINERAPPS_ENV_NAME" \
+      --validation-method CNAME -o none 2>&1); then
+    echo "  bound with a managed certificate"; return 0
+  fi
+  verification=$(az containerapp env show -g "$RESOURCE_GROUP" -n "$CONTAINERAPPS_ENV_NAME" \
+    --query properties.customDomainConfiguration.customDomainVerificationId -o tsv)
+  warn "$CUSTOM_HOSTNAME is not bound yet; the app stays on https://$1"
+  printf '  Azure said: %s\n' "$(tail -1 <<<"$out")" >&2
+  printf '  DNS records it needs (DNS only, not proxied), then re-run setup:\n' >&2
+  printf '    CNAME  %-40s %s\n' "$CUSTOM_HOSTNAME" "$1" >&2
+  printf '    TXT    %-40s %s\n' "asuid.$CUSTOM_HOSTNAME" "$verification" >&2
+  return 1
+}
+
 # ---- Postgres (VNet-injected, or public + firewall) ----------------------------
 log "Postgres $POSTGRES_SERVER_NAME"
 if [[ $PRIVATE == true ]]; then
@@ -214,8 +238,17 @@ ENV_SUBNET=$(az containerapp env show -g "$RESOURCE_GROUP" -n "$CONTAINERAPPS_EN
 if [[ $PRIVATE == true && -z $ENV_SUBNET ]] || [[ $PRIVATE == false && -n $ENV_SUBNET ]]; then
   warn "$CONTAINERAPPS_ENV_NAME was created with a different network mode than PRIVATE_NETWORK=$PRIVATE; this cannot change in place (delete the environment and re-run to switch)"
 fi
-PUBLIC_HOST=${CUSTOM_HOSTNAME:-$WEB_APP_NAME.$(az containerapp env show -g "$RESOURCE_GROUP" \
-  -n "$CONTAINERAPPS_ENV_NAME" --query properties.defaultDomain -o tsv)}
+DEFAULT_HOST=$WEB_APP_NAME.$(az containerapp env show -g "$RESOURCE_GROUP" \
+  -n "$CONTAINERAPPS_ENV_NAME" --query properties.defaultDomain -o tsv)
+PUBLIC_HOST=$DEFAULT_HOST
+if [[ -n ${CUSTOM_HOSTNAME:-} ]]; then
+  log "Custom domain $CUSTOM_HOSTNAME"
+  # The app keeps its default host until the custom one is bound, so SSO and
+  # links never point at a name that does not answer yet.
+  if bind_custom_hostname "$DEFAULT_HOST"; then
+    PUBLIC_HOST=$CUSTOM_HOSTNAME
+  fi
+fi
 
 # ---- settings ------------------------------------------------------------------
 # The migration job and the api share the database settings; the job needs
