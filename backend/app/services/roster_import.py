@@ -11,22 +11,27 @@ Accepted shape — the 2026 master-data template, in its own column order:
     Delivery Manager Email, Delivery Head, Delivery Head Email,
     Business Partner, Business Partner Email, Status
 
-Row rules: every one of the nineteen columns is required — a row missing
-any cell is rejected with a message naming every missing column at once.
-The leader-role columns (reporting manager, delivery manager, delivery
-head, business partner) plus Current Account and Project may each hold
-SEVERAL comma-separated values; such cells are split on the comma, every
-item trimmed, and stored re-joined as "A, B". A blank item inside a list
-(",," or a dangling comma) is a row error. Each leader role's email
-column parses as its own comma-separated list — every item must be a
-valid email, and the pairing is positional and strict: one email per
-name, same count, same order ("one name, two emails" is a row error
-naming the column). Email is shape-checked; status is limited to
-Active/Inactive; the Date of Joining cell is one of the accepted
-spellings — ISO YYYY-MM-DD unchanged, day-first D/M/YYYY (separators
-/ - ., leading zeros optional; the DAY wins when the cell is ambiguous),
-or a spelled-out 'D Month YYYY'. There is no blank-DOJ leniency left:
-the review-cycle eligibility gate compares the stored date, and only
+Row rules: the EMPLOYEE-evaluation columns are required — Employee ID,
+Name, Email, Designation, Date of Joining, Location, Org, Business Unit,
+Current Account, Project, Status. A row missing any of those is rejected
+with a message naming every missing column at once. The LEADER-role
+columns (reporting/delivery manager, delivery head, business partner —
+names and their emails) are OPTIONAL as of the 2026-12 rule change: the
+team's master data carries no leader assignments yet, so a row may leave
+all eight cells blank. When a cell is present it validates as before:
+Current Account and Project trim; the leader-role columns may hold
+SEVERAL comma-separated values — split on the comma, every item trimmed,
+stored re-joined as "A, B", a blank item in the middle is a row error;
+each leader's email column parses as its own comma-separated list of
+valid addresses, pairwise against its names — one email per name, same
+count, same order, whenever the pair carries values (a lone RM email
+with no RM name is the uneven-pair row error it always was). Cell-level
+rules: Email is shape-checked; Status is limited to Active/Inactive;
+the Date of Joining cell is one of the accepted spellings — ISO
+YYYY-MM-DD unchanged, day-first D/M/YYYY (separators / - ., leading
+zeros optional; the DAY wins when the cell is ambiguous), or a
+spelled-out 'D Month YYYY'. There is no blank-DOJ leniency: the
+review-cycle eligibility gate compares the stored date, and only
 records written outside the CSV can have none.
 
 Duplicate emails inside one file are skipped (counted); duplicate employee
@@ -73,10 +78,23 @@ ROSTER_HEADER_COLUMNS = [
     "status",
 ]
 
-#: Values a row must carry to be importable at all — every column, since the
-#: 2026 template: cell completeness is the upload contract, nullability of
-#: the DB columns notwithstanding.
-REQUIRED_COLUMNS = tuple(ROSTER_HEADER_COLUMNS)
+#: Values a row must carry to be importable at all — the employee-evaluation
+#: columns only, since the 2026-12 rule change: the team's master data does
+#: not yet carry leader assignments, so the eight leader cells are optional
+#: (and the DB columns are nullable to match).
+REQUIRED_COLUMNS = (
+    "employee id",
+    "employee name",
+    "email",
+    "designation",
+    "date of joining",
+    "location",
+    "org",
+    "business unit",
+    "current account",
+    "project",
+    "status",
+)
 
 #: Columns whose cell may hold several comma-separated values. The email
 #: columns below are lists too, but they validate through the pairing rule
@@ -244,18 +262,25 @@ def _row_values(row_index: dict[str, int], cells: list[str]) -> dict[str, object
     Returns the values dict — each header column mapped to its trimmed
     (list columns: ", "-joined) normalized text, plus `joining`, the parsed
     date — or one error message naming the first broken rule with its full
-    missing/broken detail. The multi and pairing rules all run before the
-    scalar ones, so one row errors once and names its worst problem.
+    missing/broken detail. The required-columns check runs first, then the
+    list and pairing rules for every cell that carries a value, then the
+    scalar checks; one row errors once and names its worst problem.
     """
     raw = {column: _cell(row_index, cells, column) for column in ROSTER_HEADER_COLUMNS}
 
-    missing = [column for column, text in raw.items() if text == ""]
+    missing = [column for column in REQUIRED_COLUMNS if raw[column] == ""]
     if missing:
         return f"missing required value(s): {', '.join(missing)}."
 
     values: dict[str, object] = dict(raw)
     lists: dict[str, list[str]] = {}
     for column in MULTI_VALUE_COLUMNS:
+        if raw[column] == "":
+            # An optional (or required-and-never-empty) list cell may be
+            # blank unless its column is in REQUIRED_COLUMNS — the required
+            # check above already caught the required ones.
+            lists[column] = []
+            continue
         parts = _split_list(raw[column])
         if parts is None:
             return f"'{column}' is a comma-separated list and one of its values is blank."
@@ -263,13 +288,16 @@ def _row_values(row_index: dict[str, int], cells: list[str]) -> dict[str, object
         values[column] = ", ".join(parts)
 
     for role, email_column in PAIRED_EMAIL_COLUMNS.items():
-        emails = _split_list(raw[email_column])
+        if raw[email_column] == "" and raw[role] == "":
+            continue  # both optional cells blank: nothing to pair or check
+        emails = _split_list(raw[email_column]) if raw[email_column] != "" else []
+        names = lists[role]
         if emails is None:
             return f"'{email_column}' is a comma-separated list and one of its values is blank."
-        if len(emails) != len(lists[role]):
+        if len(emails) != len(names):
             return (
                 f"{role} and {email_column} must hold one email per name, in the "
-                f"same order ({len(lists[role])} name(s), {len(emails)} email(s))."
+                f"same order ({len(names)} name(s), {len(emails)} email(s))."
             )
         invalid = next(
             (one for one in emails if not EMAIL_PATTERN.fullmatch(one.lower())),
