@@ -35,6 +35,10 @@ function employee(employeeId: string, name: string, email: string): Employee {
     deliveryManager: 'Priya Raghavan',
     businessPartner: 'John D',
     reportingManager: 'Priya Raghavan',
+    reportingManagerEmail: 'priya.raghavan@emids.com',
+    deliveryManagerEmail: 'priya.raghavan@emids.com',
+    deliveryHeadEmail: 'arumugam.thiraviam@emids.com',
+    businessPartnerEmail: 'john.d@emids.com',
     status: 'Active',
     joiningDate: '',
   }

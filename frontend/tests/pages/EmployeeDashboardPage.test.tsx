@@ -95,6 +95,10 @@ function profileWire(overrides: Record<string, unknown> = {}): Record<string, un
     deliveryManager: 'Priya Raghavan',
     businessPartner: 'John D',
     reportingManager: 'Priya Raghavan',
+    reportingManagerEmail: 'priya.raghavan@emids.com',
+    deliveryManagerEmail: 'priya.raghavan@emids.com',
+    deliveryHeadEmail: 'arumugam.thiraviam@emids.com',
+    businessPartnerEmail: 'john.d@emids.com',
     status: 'Active',
     ...overrides,
   }

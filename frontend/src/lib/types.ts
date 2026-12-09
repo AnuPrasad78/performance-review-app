@@ -1,7 +1,10 @@
 /** Mirrors the roster CSV the backend validates (see POST /api/employees/import):
-    Employee Name, Employee ID, Email, Designation, Location, Org,
-    Business Unit, Current Account, Project, Delivery Head, Delivery Manager,
-    Business Partner, Reporting Manager, Status, Date of Joining. */
+    Employee ID, Employee Name, Email, Designation, Date of Joining, Location,
+    Org, Business Unit, Current Account, Project, Reporting Manager,
+    Reporting Manager Email, Delivery Manager, Delivery Manager Email,
+    Delivery Head, Delivery Head Email, Business Partner, Business Partner
+    Email, Status. The leader-role columns may each hold a comma-separated
+    list; each email column pairs positionally with its role's names. */
 export type EmployeeStatus = 'Active' | 'Inactive'
 
 export interface Employee {
@@ -15,9 +18,13 @@ export interface Employee {
   currentAccount: string
   project: string
   deliveryHead: string
+  deliveryHeadEmail: string
   deliveryManager: string
+  deliveryManagerEmail: string
   businessPartner: string
+  businessPartnerEmail: string
   reportingManager: string
+  reportingManagerEmail: string
   status: EmployeeStatus
   /** ISO date ('' when the roster cell is blank) — the review-form
       eligibility gate compares this against the cycle's cutoff date. */
@@ -133,10 +140,14 @@ export interface RosterQuery {
   currentAccount?: string
   project?: string
   businessPartner?: string
+  businessPartnerEmail?: string
   reportingManager?: string
+  reportingManagerEmail?: string
   employmentStatus?: string
   deliveryHead?: string
+  deliveryHeadEmail?: string
   deliveryManager?: string
+  deliveryManagerEmail?: string
   status?: StatusFilter
   sortBy?: RosterSortField
   sortOrder?: SortOrder
@@ -238,7 +249,9 @@ export interface SelfEvaluationEmployee extends Employee {
   employeeId: string
   location: string
   deliveryManager: string
+  deliveryManagerEmail: string
   deliveryHead: string
+  deliveryHeadEmail: string
 }
 
 export type SelfEvaluationEmployeeField = keyof SelfEvaluationEmployee
@@ -506,9 +519,13 @@ export interface EmployeePatch {
   currentAccount?: string
   project?: string
   deliveryHead?: string
+  deliveryHeadEmail?: string
   deliveryManager?: string
+  deliveryManagerEmail?: string
   businessPartner?: string
+  businessPartnerEmail?: string
   reportingManager?: string
+  reportingManagerEmail?: string
   status?: EmployeeStatus
   joiningDate?: string
 }

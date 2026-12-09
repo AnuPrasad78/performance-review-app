@@ -16,6 +16,7 @@ import type {
   SelfEvaluationDraft,
   SelfEvaluationWire,
 } from './types'
+import { firstValue } from './employeeTitles'
 
 const MARGIN_MM = 18
 const PAGE_BOTTOM_MM = 284
@@ -182,11 +183,11 @@ async function renderReviewPdf(
     ['Designation', document.employee.designation],
     ['Location', document.employee.location],
     ['Org', document.employee.org],
-    ['Current account', document.employee.currentAccount],
-    ['Project', document.employee.project],
-    ['Reporting manager', document.employee.reportingManager],
-    ['Delivery Head', document.employee.deliveryHead],
-    ['Business Partner', document.employee.businessPartner],
+    ['Current account', firstValue(document.employee.currentAccount)],
+    ['Project', firstValue(document.employee.project)],
+    ['Reporting manager', firstValue(document.employee.reportingManager)],
+    ['Delivery Head', firstValue(document.employee.deliveryHead)],
+    ['Business Partner', firstValue(document.employee.businessPartner)],
     ['Performance review period', '  1-Jan-2026 to 31-Dec-2026'],
   ]
   for (const [label, value] of identityRows) {

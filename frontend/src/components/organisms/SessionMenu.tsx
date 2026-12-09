@@ -5,6 +5,7 @@ import { useAuth } from '../../state/AuthContext'
 import { initialsOf, sessionProfileFor, ROLE_LABELS } from '../../lib/authUsers'
 import type { Employee } from '../../lib/types'
 import { formatIsoDate } from '../../lib/dates'
+import { firstValue } from '../../lib/employeeTitles'
 
 export interface SessionMenuProps {
   /** The signed-in employee's roster row, when the enclosing page has one
@@ -50,10 +51,10 @@ export function SessionMenu({ profile: profileProp }: SessionMenuProps) {
           { key: 'id', label: 'Employee ID', value: profile.employeeId },
           { key: 'role', label: 'Designation', value: profile.designation },
           { key: 'org', label: 'Org', value: profile.org },
-          { key: 'dh', label: 'Delivery head', value: profile.deliveryHead },
-          { key: 'mgr', label: 'Reporting manager', value: profile.reportingManager },
-          { key: 'dm', label: 'DM', value: profile.deliveryManager },
-          { key: 'bp', label: 'BP', value: profile.businessPartner },
+          { key: 'dh', label: 'Delivery head', value: firstValue(profile.deliveryHead) },
+          { key: 'mgr', label: 'Reporting manager', value: firstValue(profile.reportingManager) },
+          { key: 'dm', label: 'DM', value: firstValue(profile.deliveryManager) },
+          { key: 'bp', label: 'BP', value: firstValue(profile.businessPartner) },
           { key: 'bu', label: 'BU', value: profile.businessUnit },
           { key: 'doj', label: 'Date of joining', value: profile.joiningDate ? formatIsoDate(profile.joiningDate) : '—' },
         ]

@@ -16,6 +16,7 @@ import type {
   EmployeePatchResult,
   EmployeeStatus,
 } from '../../lib/types'
+import { firstValue } from '../../lib/employeeTitles'
 
 /** The status flip's confirm popup, shared by both directions: the buttons
     answer yes/no, the page's re-read follows the confirmed patch. */
@@ -175,7 +176,7 @@ export function UsersTableCard({
       key: 'reportingManager',
       header: 'Reporting manager',
       sortKey: 'reportingManager',
-      cell: (employee) => employee.reportingManager,
+      cell: (employee) => firstValue(employee.reportingManager),
     },
     {
       key: 'status',

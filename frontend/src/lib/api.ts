@@ -119,6 +119,10 @@ function employeeFrom(value: unknown): Employee | null {
     deliveryManager: stringField('deliveryManager'),
     businessPartner: stringField('businessPartner'),
     reportingManager: stringField('reportingManager'),
+    reportingManagerEmail: stringField('reportingManagerEmail'),
+    deliveryManagerEmail: stringField('deliveryManagerEmail'),
+    deliveryHeadEmail: stringField('deliveryHeadEmail'),
+    businessPartnerEmail: stringField('businessPartnerEmail'),
     status: value.status === 'Inactive' ? 'Inactive' : 'Active',
     joiningDate: stringField('joiningDate'),
   }
@@ -235,6 +239,10 @@ function employeeToWire(employee: Employee): Record<string, string | null> {
     deliveryManager: employee.deliveryManager,
     businessPartner: employee.businessPartner,
     reportingManager: employee.reportingManager,
+    reportingManagerEmail: employee.reportingManagerEmail,
+    deliveryManagerEmail: employee.deliveryManagerEmail,
+    deliveryHeadEmail: employee.deliveryHeadEmail,
+    businessPartnerEmail: employee.businessPartnerEmail,
     status: employee.status,
     joiningDate: employee.joiningDate === '' ? null : employee.joiningDate,
   }
