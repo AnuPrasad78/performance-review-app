@@ -120,6 +120,9 @@ function wireEvaluation(employee: Employee): SelfEvaluationWire {
     priorManagerReview: null,
     forwardCommitments: [],
     commitmentsEditable: false,
+
+    managerRating: null,
+    managerOverallComments: '',
   lastSavedAt: '2026-11-24T16:05:00Z',
   }
 }

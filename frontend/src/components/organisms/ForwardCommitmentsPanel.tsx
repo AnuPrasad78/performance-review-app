@@ -15,6 +15,12 @@ export interface ForwardCommitmentsPanelProps {
   onRemove: (id: number) => void
   /** Absent on display-only renders. */
   onCommitmentChange?: (id: number, field: 'commitment' | 'support', value: string) => void
+  /** The goal sheet's third column, editable only where the manager view
+      asks for it (rule 1: the backend accepts the words only after the
+      goal deadline closed the sheet). Defaults off — every existing render
+      keeps the disabled placeholder column. */
+  managerEditable?: boolean
+  onManagerChange?: (id: number, value: string) => void
 }
 
 export function ForwardCommitmentsPanel({
@@ -23,7 +29,14 @@ export function ForwardCommitmentsPanel({
   onCommitmentChange,
   onAdd,
   onRemove,
+  managerEditable,
+  onManagerChange,
 }: ForwardCommitmentsPanelProps) {
+  /* The words column's one lock: manager editability. The employee's wizard
+     and submitted view both leave it disabled (managerEditable absent);
+     only the manager view asks for it — the readOnly flag deliberately does
+     not participate, since the two headers flip it in opposite states. */
+  const wordsDisabled = !managerEditable
   return (
     <div className="commitments">
       <h3 className="question-panel__title">Forward commitments for year 2027</h3>
@@ -76,13 +89,15 @@ export function ForwardCommitmentsPanel({
                 onCommitmentChange?.(commitment.id, 'support', event.target.value)
               }
             />
-            {/* the manager's own word on the row: read-only to the employee,
-                whatever the element the wire someday carries in */}
+            {/* the manager's own word on the row: read-only to the employee
+                (whatever the wire carries in), editable through the manager
+                view when the sheet's rows are frozen. */}
             <Textarea
               id={`commitment-manager-${commitment.id}`}
               aria-label={`Manager comment ${index + 1}`}
               value={commitment.managerComment ?? ''}
-              disabled
+              disabled={wordsDisabled}
+              onChange={(event) => onManagerChange?.(commitment.id, event.target.value)}
             />
           </div>
         </div>

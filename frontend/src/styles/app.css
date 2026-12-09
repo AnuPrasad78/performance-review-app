@@ -204,10 +204,13 @@ a { color: var(--teal-deep); }
 /* cells never wrap: a table wider than its card overflows and scrolls,
    instead of the columns compressing out of readability */
 .table td { white-space: nowrap; }
-/* long free-form cells (an email address) keep their one full line; the
-   table-scroll wrapper carries the sideways scroll a narrow card needs —
-   column defs opt in via `wrap: true` to ask for the wider column */
-.table td.table__wrap { min-width: 132px; }
+/* cells a phone can afford to wrap (an email address beats a scrollbar), but
+   they still ask for the wider column first — column defs opt in via `wrap: true` */
+.table td.table__wrap { white-space: normal; overflow-wrap: anywhere; min-width: 132px; }
+/* the manager board's actions cell: the two fast actions stack onto two rows
+   when the card is narrow, while each button's own label stays on one line */
+.table td.reportees-board__actions { white-space: normal; }
+.table td.reportees-board__actions .btn { white-space: nowrap; }
 /* the Notify page's pending-schedule strip and its picker field */
 .notify-schedules { display: flex; flex-direction: column; gap: 8px; }
 .notify-schedules__row {
@@ -478,6 +481,10 @@ a { color: var(--teal-deep); }
   color: var(--ink);
   vertical-align: middle;
 }
+/* the manager board's four columns are tighter than the broad tables these
+   gutters were tuned for — narrower gutters keep them inside the narrow card */
+.reportees-board__table th,
+.reportees-board__table td { padding-left: 6.4px; padding-right: 6.4px; }
 .table tbody tr:hover { background: var(--teal-wash); }
 .table tbody tr.table__row--selectable { cursor: pointer; }
 .table tbody tr.table__row--active { background: var(--teal-light); }
@@ -945,10 +952,17 @@ a { color: var(--teal-deep); }
   border-color: rgba(0, 0, 0, 0.1);
 }
 .question-panel .textarea::placeholder { color: #4c5b6a; }
-
+/* The manager view's two-column question card: the employee's response and
+   the manager's comments sit side by side; the shared ≤760px media rule
+   already collapses this class with the rest of the stack. */
+.question-panel__columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
 /* rating panel */
-.rating-panel { display: flex; flex-direction: column; gap: 12.8px; }
-.rating-panel__reference { font-size: 10.4px; line-height: 1.6; max-width: 576px; }
+.rating-panel { display: flex; flex-direction: column; gap: 12.8px; }.rating-panel__reference { font-size: 10.4px; line-height: 1.6; max-width: 576px; }
 .rating-panel__value { font-size: 16.8px; font-weight: 800; color: var(--black); }
 /* label + hint affordance share the head row */
 .field__head { display: flex; align-items: center; gap: 4.8px; }

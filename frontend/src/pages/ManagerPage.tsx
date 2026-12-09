@@ -1,0 +1,505 @@
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Button } from '../components/atoms/Button'
+import { ReporteesBoard } from '../components/organisms/ReporteesBoard'
+import { DelegatedReviewsBoard } from '../components/organisms/DelegatedReviewsBoard'
+import { ManagerSubmissionView } from '../components/organisms/ManagerSubmissionView'
+import { AssignCoverageModal, type CoverageDraft } from '../components/molecules/AssignCoverageModal'
+import { MeetingScheduler } from '../components/organisms/MeetingScheduler'
+import { MeetingList } from '../components/organisms/MeetingList'
+import { useManagerReportees } from '../hooks/useManagerReportees'
+import {
+  assignCoverage,
+  cancelManagerMeeting,
+  createManagerMeeting,
+  downloadReporteeDocument,
+  endManagerCoverage,
+  fetchDelegatedEvaluation,
+  fetchDelegatedReviews,
+  fetchManagerMeetings,
+  fetchMyCoverage,
+  fetchReporteeDocuments,
+  fetchReporteeEvaluation,
+  saveDelegatedComments,
+  saveManagerComments,
+} from '../lib/managerApi'
+import type {
+  DelegationWire,
+  DelegatedReviewWire,
+  Employee,
+  ManagerCommentsPartial,
+  ManagerMeeting,
+  ManagerMeetingMode,
+  SelfEvaluationWire,
+  SupportingDocument,
+} from '../lib/types'
+
+export function ManagerPage() {
+  const { pathname } = useLocation()
+  const section = pathname.endsWith('/meetings') ? 'meetings' : 'reviews'
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const { reportees, loaded, error } = useManagerReportees()
+
+  return (
+    <div className="manager-page">
+      <div className="hero-page">
+        <div className="hero-card brand-frame">
+          <div className="hero-card__body">
+            {error !== null ? (
+              <p className="muted" role="alert">
+                {error}
+              </p>
+            ) : null}
+            {section === 'reviews' ? (
+              <ReviewsSection
+                reportees={reportees}
+                loaded={loaded}
+                onSchedule={(employeeId) =>
+                  navigate(`/manager/meetings?employeeId=${encodeURIComponent(employeeId)}`)
+                }
+              />
+            ) : (
+              <MeetingsSection reportees={reportees} prefillEmployeeId={searchParams.get('employeeId')} />
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Reviews tabs ----------------------------------------------------------------
+
+const OPEN_MISSING = {
+  detail: 'Open a review from the team list first.',
+  code: 'review_not_open',
+}
+
+type DocumentResult =
+  | { ok: true; data: SelfEvaluationWire }
+  | { ok: false; detail: string; code: string }
+
+const NO_DOCS = {
+  documents: [] as readonly SupportingDocument[],
+  docsLoading: false,
+  docsBusy: false,
+  docsError: null as string | null,
+  onDownload: () => undefined,
+}
+
+function ReviewsSection({
+  reportees,
+  loaded,
+  onSchedule,
+}: {
+  reportees: ReturnType<typeof useManagerReportees>['reportees']
+  loaded: boolean
+  onSchedule: (employeeId: string) => void
+}): ReactNode {
+  const [tab, setTab] = useState<'team' | 'delegated'>('team')
+
+  // Own team: one review open at a time, plus its documents.
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [document, setDocument] = useState<SelfEvaluationWire | null>(null)
+  const [docError, setDocError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [documents, setDocuments] = useState<readonly SupportingDocument[]>([])
+  const [docsLoading, setDocsLoading] = useState(false)
+  const [docsBusy, setDocsBusy] = useState(false)
+  const [docsError, setDocsError] = useState<string | null>(null)
+
+  // Coverage: this manager's grants, the peer list, the covering flows.
+  const [coverage, setCoverage] = useState<readonly DelegationWire[]>([])
+  const [peers, setPeers] = useState<readonly Employee[]>([])
+  const [coverageLoaded, setCoverageLoaded] = useState(false)
+  const [coverageError, setCoverageError] = useState<string | null>(null)
+  const [coverageModalOpen, setCoverageModalOpen] = useState(false)
+  const [coverageBusy, setCoverageBusy] = useState(false)
+  const activeCoverage = coverage[0] ?? null
+
+  // The covered team: reviews delegated to me + the open one of those.
+  const [delegated, setDelegated] = useState<readonly DelegatedReviewWire[]>([])
+  const [delegatedLoaded, setDelegatedLoaded] = useState(false)
+  const [delegatedError, setDelegatedError] = useState<string | null>(null)
+  const [delegatedOpenId, setDelegatedOpenId] = useState<string | null>(null)
+  const [delegatedDocument, setDelegatedDocument] = useState<SelfEvaluationWire | null>(null)
+
+  useEffect(() => {
+    void fetchMyCoverage().then((result) => {
+      if (result.ok) {
+        setCoverage(result.delegations)
+        setPeers(result.peers)
+        setCoverageError(null)
+      } else {
+        setCoverageError(result.detail)
+      }
+      setCoverageLoaded(true)
+    })
+  }, [])
+
+  useEffect(() => {
+    void fetchDelegatedReviews().then((result) => {
+      if (result.ok) {
+        setDelegated(result.reviews)
+        setDelegatedError(null)
+      } else {
+        setDelegatedError(result.detail)
+      }
+      setDelegatedLoaded(true)
+    })
+  }, [])
+
+  useEffect(() => {
+    if (openId === null) return undefined
+    let cancelled = false
+    setBusy(true)
+    void fetchReporteeEvaluation(openId).then((result: DocumentResult) => {
+      if (cancelled) return
+      setBusy(false)
+      setDocument(result.ok ? result.data : null)
+      setDocError(result.ok ? null : result.detail)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [openId])
+
+  useEffect(() => {
+    if (openId === null) return undefined
+    let cancelled = false
+    setDocsLoading(true)
+    setDocsError(null)
+    void fetchReporteeDocuments(openId).then((result) => {
+      if (cancelled) return
+      setDocsLoading(false)
+      if (result.ok) {
+        setDocuments(result.documents)
+        setDocsError(null)
+      } else {
+        setDocuments([])
+        setDocsError(result.detail)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [openId])
+
+  useEffect(() => {
+    if (delegatedOpenId === null) return undefined
+    let cancelled = false
+    setBusy(true)
+    void fetchDelegatedEvaluation(delegatedOpenId).then((result) => {
+      if (cancelled) return
+      setBusy(false)
+      setDelegatedDocument(result.ok ? result.data : null)
+      setDocError(result.ok ? null : result.detail)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [delegatedOpenId])
+
+  const downloadDocument = useCallback(
+    (doc: SupportingDocument): void => {
+      if (openId === null) return
+      void (async () => {
+        setDocsBusy(true)
+        setDocsError(null)
+        const result = await downloadReporteeDocument(openId, doc.documentId)
+        if (result.ok) {
+          const url = URL.createObjectURL(result.blob)
+          const anchor = window.document.createElement('a')
+          anchor.href = url
+          anchor.download = doc.fileName
+          anchor.click()
+          URL.revokeObjectURL(url)
+        } else {
+          setDocsError(result.detail)
+        }
+        setDocsBusy(false)
+      })()
+    },
+    [openId],
+  )
+
+  const refreshCoverage = useCallback((): void => {
+    void fetchMyCoverage().then((result) => {
+      if (result.ok) {
+        setCoverage(result.delegations)
+        setPeers(result.peers)
+        setCoverageError(null)
+      }
+    })
+  }, [])
+
+  const assign = useCallback(
+    (draft: CoverageDraft): void => {
+      setCoverageBusy(true)
+      setCoverageError(null)
+      void assignCoverage(draft).then((result) => {
+        setCoverageBusy(false)
+        if (result.ok) {
+          setCoverageModalOpen(false)
+          refreshCoverage()
+        } else {
+          setCoverageError(result.detail)
+        }
+      })
+    },
+    [refreshCoverage],
+  )
+
+  const endCoverage = useCallback(
+    (delegationId: number): void => {
+      setCoverageBusy(true)
+      setCoverageError(null)
+      void endManagerCoverage(delegationId).then((result) => {
+        setCoverageBusy(false)
+        if (result.ok) {
+          refreshCoverage()
+        } else {
+          setCoverageError(result.detail)
+        }
+      })
+    },
+    [refreshCoverage],
+  )
+
+  const save = async (patch: ManagerCommentsPartial): Promise<{ ok: true } | { ok: false; detail: string }> => {
+    if (openId === null) return { ok: false, detail: OPEN_MISSING.detail }
+    setBusy(true)
+    const result = await saveManagerComments(openId, patch)
+    setBusy(false)
+    if (result.ok) {
+      setDocument(result.data)
+      return { ok: true }
+    }
+    return { ok: false, detail: result.detail }
+  }
+
+  const saveCovered = async (patch: ManagerCommentsPartial): Promise<{ ok: true } | { ok: false; detail: string }> => {
+    if (delegatedOpenId === null) return { ok: false, detail: OPEN_MISSING.detail }
+    setBusy(true)
+    const result = await saveDelegatedComments(delegatedOpenId, patch)
+    setBusy(false)
+    if (result.ok) {
+      setDelegatedDocument(result.data)
+      return { ok: true }
+    }
+    return { ok: false, detail: result.detail }
+  }
+
+  const tabsRow = (
+    <div style={{ display: 'flex', gap: 8, alignContent: 'flex-start' }}>
+      <Button
+        size="sm"
+        variant={tab === 'team' ? 'primary' : 'ghost'}
+        onClick={() => setTab('team')}
+      >
+        Team submissions
+      </Button>
+      <Button
+        size="sm"
+        variant={tab === 'delegated' ? 'primary' : 'ghost'}
+        onClick={() => setTab('delegated')}
+      >
+        Delegated to me
+      </Button>
+    </div>
+  )
+
+  if (tab === 'delegated') {
+    if (delegatedOpenId !== null && delegatedDocument !== null) {
+      return (
+        <>
+          {tabsRow}
+          <ManagerSubmissionView
+            key={`${delegatedOpenId}:${delegatedDocument.lastSavedAt ?? ''}`}
+            data={delegatedDocument}
+            busy={busy}
+            onBack={() => setDelegatedOpenId(null)}
+            onSchedule={onSchedule}
+            onSave={saveCovered}
+            {...NO_DOCS}
+          />
+        </>
+      )
+    }
+    return (
+      <div className="page-stack">
+        {tabsRow}
+        {!delegatedLoaded ? (
+          <div className="table__empty" role="status">
+            <span aria-hidden="true">Loading covered reviews …</span>
+          </div>
+        ) : (
+          <DelegatedReviewsBoard
+            reviews={delegated}
+            onOpen={(employeeId, submitted) => {
+              if (!submitted) return
+              setDelegatedOpenId(employeeId)
+            }}
+          />
+        )}
+        {delegatedOpenId !== null && delegatedDocument === null && delegatedError !== null ? (
+          <p className="muted" role="alert">
+            {delegatedError}
+          </p>
+        ) : null}
+      </div>
+    )
+  }
+
+  if (openId !== null && document !== null) {
+    return (
+      <>
+        {tabsRow}
+        <ManagerSubmissionView
+          key={`${openId}:${document.lastSavedAt ?? ''}`}
+          data={document}
+          busy={busy}
+          onBack={() => setOpenId(null)}
+          onSchedule={onSchedule}
+          onSave={save}
+          documents={documents}
+          docsLoading={docsLoading}
+          docsBusy={docsBusy}
+          docsError={docsError}
+          onDownload={downloadDocument}
+        />
+      </>
+    )
+  }
+  if (!loaded) {
+    return (
+      <div className="table__empty" role="status">
+        <span aria-hidden="true">Loading your team …</span>
+      </div>
+    )
+  }
+  return (
+    <div className="page-stack">
+      {tabsRow}
+      {activeCoverage !== null ? (
+        <div className="coverage-strip" role="status">
+          <strong>Away cover planned</strong>
+          <span>
+            {activeCoverage.delegate.name} will review{' '}
+            {activeCoverage.teamWide
+              ? 'your whole team'
+              : `${activeCoverage.coveringEmployees.length} member(s)`}{' '}
+            {activeCoverage.startsOn !== null ? `from ${activeCoverage.startsOn} ` : ''}
+            {activeCoverage.endsOn !== null ? `until ${activeCoverage.endsOn}` : ''}.
+          </span>
+          <div className="coverage-strip__actions">
+            <Button size="sm" variant="ghost" onClick={() => setCoverageModalOpen(true)}>
+              Change
+            </Button>
+            <Button size="sm" variant="ghost" busy={coverageBusy} onClick={() => endCoverage(activeCoverage.delegationId)}>
+              End cover
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {coverageError !== null && coverageLoaded ? (
+        <p className="muted" role="status">
+          {coverageError}
+        </p>
+      ) : null}
+      <ReporteesBoard
+        reportees={reportees}
+        coverage={activeCoverage}
+        onPlanCover={() => setCoverageModalOpen(true)}
+        onOpen={(employeeId) => setOpenId(employeeId)}
+        onSchedule={onSchedule}
+      />
+      <AssignCoverageModal
+        open={coverageModalOpen}
+        peers={peers}
+        team={reportees.map((row) => row.employee)}
+        active={activeCoverage}
+        busy={coverageBusy}
+        error={coverageError}
+        onAssign={assign}
+        onClose={() => setCoverageModalOpen(false)}
+      />
+      {openId !== null && docError !== null ? (
+        <p className="muted" role="alert">
+          {docError}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+// Meetings tab ---------------------------------------------------------------
+
+type MeetingsLoad =
+  | { ok: true; meetings: readonly ManagerMeeting[] }
+  | { ok: false; detail: string; code: string }
+
+type MeetingsResult =
+  | { ok: true; meeting: ManagerMeeting }
+  | { ok: false; detail: string; code: string }
+
+function MeetingsSection({
+  reportees,
+  prefillEmployeeId,
+}: {
+  reportees: ReturnType<typeof useManagerReportees>['reportees']
+  prefillEmployeeId: string | null
+}): ReactNode {
+  const [meetings, setMeetings] = useState<readonly ManagerMeeting[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const loadSchedule = useCallback((): void => {
+    void fetchManagerMeetings().then((result: MeetingsLoad) => {
+      setLoaded(true)
+      if (result.ok) setMeetings(result.meetings)
+    })
+  }, [])
+
+  useEffect(() => {
+    loadSchedule()
+  }, [loadSchedule])
+
+  const create = async (draft: {
+    employeeId: string
+    startsAt: string
+    endsAt: string
+    mode: ManagerMeetingMode
+    title: string
+    note: string
+  }): Promise<void> => {
+    setBusy(true)
+    setCreateError(null)
+    const result: MeetingsResult = await createManagerMeeting(draft)
+    setBusy(false)
+    if (result.ok) {
+      loadSchedule()
+    } else {
+      setCreateError(result.detail)
+    }
+  }
+
+  const cancel = (meetingId: number): void => {
+    void cancelManagerMeeting(meetingId).then(loadSchedule)
+  }
+
+  return (
+    <div className="page-stack">
+      <MeetingScheduler
+        reportees={reportees}
+        prefillEmployeeId={prefillEmployeeId}
+        busy={busy}
+        error={createError}
+        onCreate={create}
+      />
+      <MeetingList meetings={meetings} loaded={loaded} busy={busy} onCancel={cancel} />
+    </div>
+  )
+}

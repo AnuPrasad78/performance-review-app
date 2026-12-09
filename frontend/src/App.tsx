@@ -1,11 +1,12 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Spinner } from './components/atoms/Spinner'
 import { AppShell, type NavSection } from './components/organisms/AppShell'
 import { BrandBar } from './components/organisms/BrandBar'
 import { AdminStoreProvider } from './state/AdminContext'
 import { AuthProvider, useAuth } from './state/AuthContext'
-import { SessionProfileProvider } from './state/SessionProfileContext'
+import { SessionProfileProvider, useSessionProfile } from './state/SessionProfileContext'
+import { fetchSelfEvaluation } from './lib/api'
 import { LoginPage, ROLE_HOME } from './pages/LoginPage'
 import { NotifyPage } from './pages/NotifyPage'
 import { UsersPage } from './pages/UsersPage'
@@ -13,6 +14,8 @@ import { UploadPage } from './pages/UploadPage'
 import { ReviewStatusPage } from './pages/ReviewStatusPage'
 import { CycleSettingsPage } from './pages/CycleSettingsPage'
 import { EmployeeDashboardPage } from './pages/EmployeeDashboardPage'
+import { ManagerPage } from './pages/ManagerPage'
+import { useManagerStatus } from './hooks/useManagerStatus'
 import type { AuthRole } from './lib/authUsers'
 
 const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
@@ -31,6 +34,12 @@ const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
   { to: '/cycle-settings', label: 'Cycle settings', icon: 'calendar' },
 ]
 
+const MANAGER_NAV_SECTIONS: readonly NavSection[] = [
+  { to: '/dashboard', label: 'Self-evaluation', icon: 'user' },
+  { to: '/manager/reviews', label: 'Team submission', icon: 'chart' },
+  { to: '/manager/meetings', label: 'Meeting', icon: 'calendar' },
+]
+
 function AdminLayout() {
   return (
     <AppShell headerTitle="Admin console" navSections={ADMIN_NAV_SECTIONS}>
@@ -47,6 +56,52 @@ function EmployeeLayout() {
       <BrandBar label="Talent & Culture" />
       <Outlet />
     </SessionProfileProvider>
+  )
+}
+
+/** The manager view's chrome: the same sidebar shell the admin console uses,
+    held behind the roster's manager verdict. The gate read answers before
+    anything renders — a non-manager is sent back to the dashboard instead
+    of being shown the shell. */
+/** The manager brand bar's chip shows the signing person's real roster row:
+    the same session-profile bridge the employee dashboard runs, fed by the
+    own-evaluation read (a manager is an employee too). The provider tears
+    down with this layout, so no explicit reset is needed. */
+function ManagerProfileBridge(): ReactNode {
+  const { setProfile } = useSessionProfile()
+  useEffect(() => {
+    let cancelled = false
+    void fetchSelfEvaluation().then((result) => {
+      if (!cancelled && result.ok) setProfile(result.data.employee)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [setProfile])
+  return null
+}
+
+function ManagerLayout() {
+  const { isManager, loaded } = useManagerStatus()
+  if (!loaded) {
+    return (
+      <div className="app-boot" role="status" aria-label="Checking the manager view">
+        <Spinner tone="teal" size={24} />
+      </div>
+    )
+  }
+  if (isManager !== true) {
+    return <Navigate to="/dashboard" replace />
+  }
+  return (
+    <div className="theme-manager">
+      <SessionProfileProvider>
+        <ManagerProfileBridge />
+        <AppShell brandLabel="Talent & Culture" navSections={MANAGER_NAV_SECTIONS}>
+          <Outlet />
+        </AppShell>
+      </SessionProfileProvider>
+    </div>
   )
 }
 
@@ -99,6 +154,13 @@ export function AppRoutes() {
       <Route element={<RequireRole role="employee" />}>
         <Route element={<EmployeeLayout />}>
           <Route path="/dashboard" element={<EmployeeDashboardPage />} />
+        </Route>
+      </Route>
+      <Route element={<RequireRole role="employee" />}>
+        <Route element={<ManagerLayout />}>
+          <Route path="/manager" element={<Navigate to="/manager/reviews" replace />} />
+          <Route path="/manager/reviews" element={<ManagerPage />} />
+          <Route path="/manager/meetings" element={<ManagerPage />} />
         </Route>
       </Route>
       <Route path="/" element={<HomeRedirect />} />

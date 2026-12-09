@@ -158,6 +158,18 @@ def _roster_order(
     ]
 
 
+def _reportee_conditions(manager_name: str, exclude_employee_id: str) -> list[ColumnElement[bool]]:
+    """The direct-report WHERE: roster rows whose reporting_manager names this
+    manager — case-insensitive, trimmed on both sides (roster name strings
+    are not normalized upstream) — with the manager's own row excluded so a
+    self-reference never makes someone their own reportee."""
+    return [
+        func.lower(func.trim(Employee.reporting_manager))
+        == func.lower(func.trim(manager_name)),
+        Employee.employee_id != exclude_employee_id,
+    ]
+
+
 def _year_join(review_year: int) -> ColumnElement[bool]:
     """employees ⋈ evaluations for one cycle year — the join the admin board
     and the users table's status filter share."""
@@ -439,6 +451,55 @@ class EmployeeRepository:
         statement = select(*(facet_list(column) for column in columns))
         row = (await self._session.execute(statement)).one()
         return RosterFacetColumns(*(row[i] or [] for i in range(len(columns))))
+
+    async def has_direct_reportees(
+        self, manager_name: str, *, exclude_employee_id: str
+    ) -> bool:
+        statement = (
+            select(Employee.employee_id)
+            .where(*_reportee_conditions(manager_name, exclude_employee_id))
+            .limit(1)
+        )
+        return await self._session.scalar(statement) is not None
+
+    async def direct_reportees(
+        self,
+        manager_name: str,
+        exclude_employee_id: str,
+        review_year: int,
+    ) -> list[tuple[Employee, Evaluation | None]]:
+        """The manager's direct reports beside their cycle's evaluation — the
+        Manager View's board read, ordered by name then id like every roster
+        listing. Rows without an evaluation for the year pass None through."""
+        result = await self._session.execute(
+            select(Employee, Evaluation)
+            .outerjoin(Evaluation, _year_join(review_year))
+            .where(*_reportee_conditions(manager_name, exclude_employee_id))
+            .order_by(asc(Employee.employee_name), asc(Employee.employee_id))
+        )
+        return [(employee, evaluation) for employee, evaluation in result]
+
+
+    async def distinct_covering_managers(self) -> list[Employee]:
+        """The roster's reporting managers — the names other rows carry in
+        their reporting_manager column, resolved to employee rows: the
+        coverage-assignment modal's delegate list. Name-joins in this schema
+        are case-insensitive by the service's own matching rule, so the
+        in_-list lowercases both sides; blank reporting-manager cells never
+        name anyone. Order follows the listing convention (name, then id)."""
+        named = select(func.lower(func.btrim(Employee.reporting_manager))).where(
+            func.btrim(Employee.reporting_manager) != ""
+        )
+        statement = (
+            select(Employee)
+            .where(
+                func.lower(func.btrim(Employee.employee_name)).in_(named),
+                func.btrim(Employee.employee_name) != "",
+            )
+            .order_by(asc(Employee.employee_name), asc(Employee.employee_id))
+        )
+        rows = await self._session.scalars(statement)
+        return list(rows)
 
     async def insert_many(self, employees: list[Employee]) -> None:
         # Flush so key/e-mail collisions surface inside the request instead of

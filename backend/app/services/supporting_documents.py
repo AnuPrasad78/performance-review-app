@@ -12,6 +12,10 @@ Immutability borrows the self-evaluation's exact envelopes: once the row
 leaves _SELF_EVAL_ACTIVE the upload and delete uses are gated by the same
 review_frozen 409; while the row is open past the submission deadline the
 submission_deadline_passed 403 applies — the frontend already maps both.
+
+document_out and download_headers are the shared wire mappers other
+readers (the manager view's reportee attachment endpoints) import, so one
+schema and one download header shape serve every reader of a document.
 """
 
 import posixpath
@@ -123,7 +127,7 @@ def _guard_open(evaluation: Evaluation, cycle: ReviewCycle) -> None:
         )
 
 
-def _to_out(document) -> SupportingDocumentOut:
+def document_out(document: SupportingDocument) -> SupportingDocumentOut:
     return SupportingDocumentOut(
         document_id=document.document_id,
         file_name=document.file_name,
@@ -198,7 +202,7 @@ async def upload_supporting_document(
             code="document_name_conflict",
             status_code=409,
         ) from error
-    return _to_out(document)
+    return document_out(document)
 
 
 async def list_supporting_documents(
@@ -214,7 +218,7 @@ async def list_supporting_documents(
         if evaluation is not None
         else []
     )
-    return SupportingDocumentList(documents=[_to_out(row) for row in rows])
+    return SupportingDocumentList(documents=[document_out(row) for row in rows])
 
 
 async def _admin_document(
@@ -259,10 +263,10 @@ async def read_supporting_content(
     if document is None:
         document = await _admin_document(document_id, document_repository)
     data = await document_repository.load_data(document)
-    return _render_bytes(document, data)
+    return download_headers(document, data)
 
 
-def _render_bytes(
+def download_headers(
     document: SupportingDocument, data: bytes
 ) -> tuple[str, str, bytes]:
     """The headers the binary route serves: the stored content type and an

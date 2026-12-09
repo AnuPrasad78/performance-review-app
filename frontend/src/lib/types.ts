@@ -312,10 +312,14 @@ export interface SelfEvaluationWire {
   employeeSignedAt: string | null
   responses: TopicResponses
   managerComments: TopicResponses
+  /** The manager's overall verdict — rides the wire with managerComments
+      (schemas/self_evaluation.py); the manager's comments page edits it. */
+  managerRating: number | null
+  managerOverallComments: string
   overallRating: number | null
   overallSummary: string
   priorManagerReview: boolean | null
-  forwardCommitments: { commitment: string; support: string }[]
+  forwardCommitments: { commitment: string; support: string; managerComment?: string }[]
   /** The server owns the commitment-lock window (open review, or post-submit
       until manager review end); the UI never re-derives it. */
   commitmentsEditable: boolean
@@ -524,3 +528,97 @@ export type EmployeePatchResult =
     word — the filter names the stored word itself (backend BoardStatusFilter
     mirrors it verbatim; the old bucket nouns pending/completed are gone). */
 export type StatusFilter = 'all' | 'self_evaluation_open' | ReviewStatus
+
+/** The Manager View's wire contracts — the reportee board reuses ReviewStatusWire,
+    the document read reuses SelfEvaluationWire, so only the writes and the
+    meeting schedule need their own shapes (backend schemas/manager.py). */
+export type ManagerMeetingMode = 'ONLINE' | 'IN_PERSON'
+
+export type ManagerMeetingStatus = 'SCHEDULED' | 'CANCELLED'
+
+export interface ManagerMeeting {
+  meetingId: number
+  employee: Employee
+  startsAt: string
+  endsAt: string
+  mode: ManagerMeetingMode
+  title: string
+  note: string
+  status: ManagerMeetingStatus
+}
+
+export type ManagerMeetingsResult =
+  | { ok: true; meetings: readonly ManagerMeeting[] }
+  | { ok: false; detail: string; code: string }
+
+/** POST /api/manager/meetings — instants carry their timezone offset so the
+    backend's conflict comparison is server-side UTC math. */
+export interface ManagerMeetingDraft {
+  employeeId: string
+  startsAt: string
+  endsAt: string
+  mode: ManagerMeetingMode
+  title: string
+  note: string
+}
+
+export type ManagerMeetingCreateResult =
+  | { ok: true; meeting: ManagerMeeting }
+  | { ok: false; detail: string; code: string }
+
+export type ManagerReporteesResult =
+  | { ok: true; reportees: readonly ReviewStatusWire[] }
+  | { ok: false; detail: string; code: string }
+
+/** GET /api/manager/status — the route-shell gate probe: the roster decides
+    whether the signed-in employee is a reporting manager. */
+export type ManagerStatusResult =
+  | { ok: true; isManager: boolean }
+  | { ok: false; detail: string; code: string }
+
+/** PATCH /api/manager/reportees/{id}/manager-comments — presence-shaped, the
+    manager-owned members only (the mirror of SelfEvaluationPartial). */
+export interface ManagerCommentsPartial {
+  managerComments?: TopicResponses
+  managerRating?: number
+  managerOverallComments?: string
+  /** Positional against forwardCommitments — rule 1: accepted by the
+      backend only after the goal deadline closed the sheet. */
+  commitmentComments?: string[]
+}
+
+
+/** The coverage configuration — GET/POST /api/manager/delegations. */
+export interface DelegationWire {
+  delegationId: number
+  delegate: Employee
+  /** False = the whole direct-report team; true = the named employees. */
+  teamWide: boolean
+  coveringEmployees: Employee[]
+  startsOn: string | null
+  endsOn: string | null
+  assignedBy: 'MANAGER' | 'HR' | 'ADMIN'
+  status: 'ACTIVE' | 'ENDED'
+}
+
+export type DelegationsResult =
+  | { ok: true; delegations: DelegationWire[]; peers: Employee[] }
+  | { ok: false; detail: string; code: string }
+
+export type DelegationAssignResult =
+  | { ok: true; delegation: DelegationWire }
+  | { ok: false; detail: string; code: string }
+
+/** One covered review — GET /api/manager/delegated-reviews. */
+export interface DelegatedReviewWire {
+  employee: Employee
+  status: ReviewStatus
+  submittedAt: string | null
+  delegatedBy: string
+  assignedBy: 'MANAGER' | 'HR' | 'ADMIN'
+  coveredUntil: string | null
+}
+
+export type DelegatedReviewsResult =
+  | { ok: true; reviews: DelegatedReviewWire[] }
+  | { ok: false; detail: string; code: string }

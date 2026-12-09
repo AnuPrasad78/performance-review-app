@@ -19,10 +19,19 @@ export interface SupportingDocumentsPanelProps {
   onUpload(file: File): void
   onDelete(documentId: number): void
   onDownload(document: SupportingDocument): void
+  /** Card-title override for other readers of the same panel (the manager
+      view reads the employee's list); the default is the employee's own. */
+  caption?: string
+  /** Explainer line under the title; null hides it — reader-facing renders
+      don't upload-talk. */
+  prompt?: string | null
 }
 
 const ACCEPTED_FILES =
   '.pdf,.doc,.docx,.jpg,.png,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png'
+
+const DEFAULT_CAPTION = 'Manager evaluation response documents'
+const DEFAULT_PROMPT = 'Upload the prior/another manager response for the review period of Jan 2026 to Dec 2026.'
 
 /** Rendered bytes as a "1.2 MB"-shaped value — the only reader the row's
     sizeBytes has, so the unit ladder exists once here. */
@@ -42,6 +51,8 @@ export function SupportingDocumentsPanel({
   onUpload,
   onDelete,
   onDownload,
+  caption = DEFAULT_CAPTION,
+  prompt = DEFAULT_PROMPT,
 }: SupportingDocumentsPanelProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
@@ -83,48 +94,50 @@ export function SupportingDocumentsPanel({
 
   return (
     <Card
-      caption="Manager evaluation response documents"
+      caption={caption}
       captionAccent
       className={classes}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <div
-        className="documents-guide"
-        onMouseEnter={() => setGuideOpen(true)}
-        onMouseLeave={() => setGuideOpen(false)}
-      >
-        <button
-          type="button"
-          className="documents-guide__trigger"
-          aria-label="How to attach a prior manager review"
-          aria-expanded={guideOpen}
-          onClick={() => setGuideOpen((open) => !open)}
+      {!readOnly ? (
+        <div
+          className="documents-guide"
+          onMouseEnter={() => setGuideOpen(true)}
+          onMouseLeave={() => setGuideOpen(false)}
         >
-          <Icon name="info" size={27.5} />
-        </button>
-        {guideOpen ? (
-          <div
-            className="documents-guide__popover"
-            role="group"
+          <button
+            type="button"
+            className="documents-guide__trigger"
             aria-label="How to attach a prior manager review"
+            aria-expanded={guideOpen}
+            onClick={() => setGuideOpen((open) => !open)}
           >
-            <p className="documents-guide__intro">
-              If you reported to a manager at any time during the review period of Jan 2026 to
-              Dec 2026, follow these steps:
-            </p>
-            <ol className="guide-steps">
-              {PRIOR_MANAGER_REVIEW_STEPS.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-          </div>
-        ) : null}
-      </div>
-      <p className="muted documents-panel__prompt">
-        Upload the prior/another manager response for the review period of Jan 2026 to Dec 2026.
-      </p>
+            <Icon name="info" size={27.5} />
+          </button>
+          {guideOpen ? (
+            <div
+              className="documents-guide__popover"
+              role="group"
+              aria-label="How to attach a prior manager review"
+            >
+              <p className="documents-guide__intro">
+                If you reported to a manager at any time during the review period of Jan 2026 to
+                Dec 2026, follow these steps:
+              </p>
+              <ol className="guide-steps">
+                {PRIOR_MANAGER_REVIEW_STEPS.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {prompt !== null ? (
+        <p className="muted documents-panel__prompt">{prompt}</p>
+      ) : null}
       {!readOnly ? (
         <>
           <Button variant="ghost" busy={busy} onClick={() => inputRef.current?.click()}>

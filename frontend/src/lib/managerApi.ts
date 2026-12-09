@@ -1,0 +1,463 @@
+/** The Manager View's API client — one file because the manager view's calls
+    are one concern; every shared seam (identity header, credentials, the
+    envelope parsers, the review wire parser) is imported from api.ts rather
+    than re-derived here. Cross-shape parsing follows the api.ts contract:
+    the wire payload is only trusted field by field. */
+
+import {
+  API_BASE,
+  CREDENTIALS,
+  employeeFrom,
+  envelopeFields,
+  envelopeOf,
+  identityHeaders,
+  isRecord,
+  reviewStatusFrom,
+  selfEvaluationResponse,
+  supportingDocumentFrom,
+} from './api'
+import type {
+  DelegatedReviewWire,
+  DelegatedReviewsResult,
+  DelegationAssignResult,
+  DelegationWire,
+  DelegationsResult,
+  ManagerCommentsPartial,
+  ManagerMeeting,
+  ManagerMeetingCreateResult,
+  ManagerMeetingMode,
+  ManagerMeetingStatus,
+  ManagerMeetingsResult,
+  ManagerReporteesResult,
+  ManagerStatusResult,
+  ReviewStatus,
+  ReviewStatusWire,
+  SelfEvaluationApiResult,
+  SupportingDocument,
+  SupportingDocumentDownloadResult,
+  SupportingDocumentListResult,
+} from './types'
+
+const NETWORK_UNAVAILABLE = {
+  detail: 'Could not reach the review API. Check that the backend is running.',
+  code: 'network_error',
+}
+
+const MANAGER_UNAVAILABLE = {
+  detail: 'The manager view is only available where the review API is running.',
+  code: 'unsupported_environment',
+}
+
+function meetingModeOf(value: unknown): ManagerMeetingMode | null {
+  return value === 'ONLINE' || value === 'IN_PERSON' ? value : null
+}
+
+function meetingFrom(value: unknown): ManagerMeeting | null {
+  if (!isRecord(value)) return null
+  const employee = employeeFrom(value.employee)
+  if (employee === null) return null
+  const mode = meetingModeOf(value.mode)
+  if (
+    typeof value.meetingId !== 'number' ||
+    mode === null ||
+    typeof value.startsAt !== 'string' ||
+    typeof value.endsAt !== 'string'
+  ) {
+    return null
+  }
+  return {
+    meetingId: value.meetingId,
+    employee,
+    startsAt: value.startsAt,
+    endsAt: value.endsAt,
+    mode,
+    title: typeof value.title === 'string' ? value.title : '',
+    note: typeof value.note === 'string' ? value.note : '',
+    status: value.status === 'CANCELLED' ? 'CANCELLED' : 'SCHEDULED',
+  }
+}
+
+export async function fetchManagerReportees(): Promise<ManagerReporteesResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/manager/reportees`, {
+      headers: identityHeaders(),
+      credentials: CREDENTIALS,
+    })
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (!Array.isArray(parsed.reportees)) return { ok: false, ...MANAGER_UNAVAILABLE }
+  const reportees = parsed.reportees.flatMap((entry: unknown) => {
+    const one = reviewStatusFrom(entry)
+    return one !== null ? [one] : []
+  }) as ReviewStatusWire[]
+  return { ok: true, reportees }
+}
+
+/** GET /api/manager/status — the route shell's gate probe. FALSE is a real
+    answer (a signed-in employee who is not a reporting manager); only an
+    unreachable API refuses the question. */
+export async function fetchManagerStatus(): Promise<ManagerStatusResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/manager/status`, {
+      headers: identityHeaders(),
+      credentials: CREDENTIALS,
+    })
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (typeof parsed.isManager !== 'boolean') return { ok: false, ...MANAGER_UNAVAILABLE }
+  return { ok: true, isManager: parsed.isManager }
+}
+
+export async function fetchReporteeEvaluation(
+  employeeId: string,
+): Promise<SelfEvaluationApiResult> {
+  let response: Response
+  try {
+    response = await fetch(
+      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/evaluation`,
+      { headers: identityHeaders(), credentials: CREDENTIALS },
+    )
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  return selfEvaluationResponse(response)
+}
+
+/** GET /api/manager/reportees/{id}/documents — the reportee's attached
+    documents, the same wire shape the employee's own documents list serves.
+    A 409/403 answers the review's own gates; only an unreachable API refuses
+    the question outright. */
+export async function fetchReporteeDocuments(
+  employeeId: string,
+): Promise<SupportingDocumentListResult> {
+  let response: Response
+  try {
+    response = await fetch(
+      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/documents`,
+      { headers: identityHeaders(), credentials: CREDENTIALS },
+    )
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (!Array.isArray(parsed.documents)) return { ok: false, ...MANAGER_UNAVAILABLE }
+  return {
+    ok: true,
+    documents: parsed.documents.flatMap((entry: unknown) => {
+      const document = supportingDocumentFrom(entry)
+      return document !== null ? [document] : []
+    }),
+  }
+}
+
+/** GET /api/manager/reportees/{id}/documents/{documentId}/content — the
+    attachment's bytes, read through the same reportee gates; the browser
+    consumes the returned blob (inline view or download anchor). */
+export async function downloadReporteeDocument(
+  employeeId: string,
+  documentId: number,
+): Promise<SupportingDocumentDownloadResult> {
+  let response: Response
+  try {
+    response = await fetch(
+      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/documents/${documentId}/content`,
+      { credentials: CREDENTIALS, headers: identityHeaders() },
+    )
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  if (!response.ok) {
+    const parsed = await envelopeOf(response)
+    if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+    return { ok: false, ...envelopeFields(parsed) }
+  }
+  return { ok: true, blob: await response.blob() }
+}
+
+export async function saveManagerComments(
+  employeeId: string,
+  patch: ManagerCommentsPartial,
+): Promise<SelfEvaluationApiResult> {
+  let response: Response
+  try {
+    response = await fetch(
+      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/manager-comments`,
+      {
+        method: 'PATCH',
+        credentials: CREDENTIALS,
+        headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+        body: JSON.stringify(patch),
+      },
+    )
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  return selfEvaluationResponse(response)
+}
+
+/** GET /api/manager/meetings — the manager's upcoming schedule, ascending. */
+export async function fetchManagerMeetings(): Promise<ManagerMeetingsResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/manager/meetings`, {
+      headers: identityHeaders(),
+      credentials: CREDENTIALS,
+    })
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (!Array.isArray(parsed.meetings)) return { ok: false, ...MANAGER_UNAVAILABLE }
+  const meetings = parsed.meetings.flatMap((entry: unknown) => {
+    const one = meetingFrom(entry)
+    return one !== null ? [one] : []
+  })
+  return { ok: true, meetings }
+}
+
+export async function createManagerMeeting(draft: {
+  employeeId: string
+  startsAt: string
+  endsAt: string
+  mode: ManagerMeetingMode
+  title: string
+  note: string
+}): Promise<ManagerMeetingCreateResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/manager/meetings`, {
+      method: 'POST',
+      credentials: CREDENTIALS,
+      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      body: JSON.stringify(draft),
+    })
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (!response.ok) {
+    return { ok: false, ...envelopeFields(parsed) }
+  }
+  const meeting = meetingFrom(parsed)
+  if (meeting === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  return { ok: true, meeting }
+}
+
+export async function cancelManagerMeeting(
+  meetingId: number,
+): Promise<ManagerMeetingCreateResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/manager/meetings/${meetingId}/cancel`, {
+      method: 'POST',
+      credentials: CREDENTIALS,
+      headers: identityHeaders(),
+    })
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  const meeting = meetingFrom(parsed)
+  if (meeting === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  return { ok: true, meeting }
+}
+
+function delegationFrom(value: unknown): DelegationWire | null {
+  if (!isRecord(value)) return null
+  const delegate = employeeFrom(value.delegate)
+  if (delegate === null || typeof value.delegationId !== 'number') return null
+  if (!Array.isArray(value.coveringEmployees)) return null
+  if (!(value.startsOn === null || typeof value.startsOn === 'string')) return null
+  if (!(value.endsOn === null || typeof value.endsOn === 'string')) return null
+  const assignedBy = value.assignedBy
+  const status = value.status
+  if (assignedBy !== 'MANAGER' && assignedBy !== 'HR' && assignedBy !== 'ADMIN') return null
+  if (status !== 'ACTIVE' && status !== 'ENDED') return null
+  return {
+    delegationId: value.delegationId,
+    delegate,
+    teamWide: value.teamWide === true,
+    coveringEmployees: value.coveringEmployees.flatMap((entry: unknown) => {
+      const one = employeeFrom(entry)
+      return one !== null ? [one] : []
+    }),
+    startsOn: value.startsOn,
+    endsOn: value.endsOn,
+    assignedBy,
+    status,
+  }
+}
+
+/** GET /api/manager/delegations — the active coverage configuration beside
+    the roster's reporting managers (the assign modal's delegate list). */
+export async function fetchMyCoverage(): Promise<DelegationsResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/manager/delegations`, {
+      headers: identityHeaders(),
+      credentials: CREDENTIALS,
+    })
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (!Array.isArray(parsed.delegations) || !Array.isArray(parsed.peers)) {
+    return { ok: false, ...MANAGER_UNAVAILABLE }
+  }
+  return {
+    ok: true,
+    delegations: parsed.delegations.flatMap((entry: unknown) => {
+      const one = delegationFrom(entry)
+      return one !== null ? [one] : []
+    }),
+    peers: parsed.peers.flatMap((entry: unknown) => {
+      const one = employeeFrom(entry)
+      return one !== null ? [one] : []
+    }),
+  }
+}
+
+/** POST /api/manager/delegations — hand coverage to a peer; assigning
+    supersedes the previous active configuration. */
+export async function assignCoverage(
+  draft: { delegateId: string; employeeIds: string[] | null; startsOn: string | null; endsOn: string | null },
+): Promise<DelegationAssignResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/manager/delegations`, {
+      method: 'POST',
+      credentials: CREDENTIALS,
+      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      body: JSON.stringify(draft),
+    })
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  const delegation = delegationFrom(parsed)
+  if (delegation === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  return { ok: true, delegation }
+}
+
+/** POST /api/manager/delegations/{id}/end — owner-only, idempotent. */
+export async function endManagerCoverage(delegationId: number): Promise<DelegationAssignResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/manager/delegations/${delegationId}/end`, {
+      method: 'POST',
+      credentials: CREDENTIALS,
+      headers: identityHeaders(),
+    })
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  const delegation = delegationFrom(parsed)
+  if (delegation === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  return { ok: true, delegation }
+}
+
+function delegatedReviewFrom(value: unknown): DelegatedReviewWire | null {
+  if (!isRecord(value)) return null
+  const employee = employeeFrom(value.employee)
+  const delegatedBy = typeof value.delegatedBy === 'string' ? value.delegatedBy : null
+  const assignedBy = value.assignedBy
+  const status = typeof value.status === 'string' ? (value.status as ReviewStatus) : null
+  if (employee === null || delegatedBy === null || status === null) return null
+  if (assignedBy !== 'MANAGER' && assignedBy !== 'HR' && assignedBy !== 'ADMIN') return null
+  const submittedAt = value.submittedAt
+  const coveredUntil = value.coveredUntil
+  if (!(submittedAt === null || typeof submittedAt === 'string')) return null
+  if (!(coveredUntil === null || typeof coveredUntil === 'string')) return null
+  return { employee, status, submittedAt, delegatedBy, assignedBy, coveredUntil }
+}
+
+/** GET /api/manager/delegated-reviews — the "Delegated to me" board. */
+export async function fetchDelegatedReviews(): Promise<DelegatedReviewsResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/manager/delegated-reviews`, {
+      headers: identityHeaders(),
+      credentials: CREDENTIALS,
+    })
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (!Array.isArray(parsed.reviews)) return { ok: false, ...MANAGER_UNAVAILABLE }
+  return {
+    ok: true,
+    reviews: parsed.reviews.flatMap((entry: unknown) => {
+      const one = delegatedReviewFrom(entry)
+      return one !== null ? [one] : []
+    }),
+  }
+}
+
+/** GET /api/manager/delegated-reviews/{id}/evaluation — the covered read. */
+export async function fetchDelegatedEvaluation(
+  employeeId: string,
+): Promise<SelfEvaluationApiResult> {
+  let response: Response
+  try {
+    response = await fetch(
+      `${API_BASE}/api/manager/delegated-reviews/${encodeURIComponent(employeeId)}/evaluation`,
+      { headers: identityHeaders(), credentials: CREDENTIALS },
+    )
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  return selfEvaluationResponse(response)
+}
+
+/** PATCH /api/manager/delegated-reviews/{id}/manager-comments — the covered
+    columns save, rule-set identical to the owner's. */
+export async function saveDelegatedComments(
+  employeeId: string,
+  patch: ManagerCommentsPartial,
+): Promise<SelfEvaluationApiResult> {
+  let response: Response
+  try {
+    response = await fetch(
+      `${API_BASE}/api/manager/delegated-reviews/${encodeURIComponent(employeeId)}/manager-comments`,
+      {
+        method: 'PATCH',
+        credentials: CREDENTIALS,
+        headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+        body: JSON.stringify(patch),
+      },
+    )
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  return selfEvaluationResponse(response)
+}
+
+/** Narrow keep-alive export of the status word type the list renders. */
+export type { ManagerMeetingStatus }
+export type { SupportingDocument }

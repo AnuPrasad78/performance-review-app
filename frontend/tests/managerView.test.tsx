@@ -1,0 +1,521 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { ReporteesBoard } from '../src/components/organisms/ReporteesBoard'
+import { ManagerSubmissionView } from '../src/components/organisms/ManagerSubmissionView'
+import { MeetingScheduler } from '../src/components/organisms/MeetingScheduler'
+import type {
+  Employee,
+  ManagerMeetingMode,
+  ReviewStatusWire,
+  SelfEvaluationWire,
+  SupportingDocument,
+} from '../src/lib/types'
+import { todayIsoDate } from '../src/lib/dates'
+
+function employee(employeeId: string, name: string): Employee {
+  return {
+    employeeId,
+    name,
+    email: `${name.toLowerCase().replace(' ', '_')}@emids.com`,
+    designation: 'Software Engineer',
+    location: 'Chennai',
+    org: 'Delivery',
+    businessUnit: '',
+    currentAccount: '',
+    project: '',
+    deliveryHead: '',
+    deliveryManager: '',
+    businessPartner: '',
+    reportingManager: 'Priya Raghavan',
+    status: 'Active',
+    joiningDate: '',
+  }
+}
+
+const ASHA: ReviewStatusWire = {
+  employee: employee('EMP-A', 'Asha Menon'),
+  status: 'self_evaluation_completed',
+  submittedAt: '2026-11-25',
+}
+
+const PENDERS: ReviewStatusWire = {
+  employee: employee('EMP-B', 'Olevia Fernandes'),
+  status: 'self_evaluation_in_progress',
+  submittedAt: null,
+}
+
+function wireDocument(overrides: Partial<SelfEvaluationWire> = {}): SelfEvaluationWire {
+  return {
+    employee: ASHA.employee,
+    reviewYear: 2026,
+    submissionDeadline: '2027-01-15T10:00:00Z',
+    deadlinePassed: false,
+    submittedAt: '2026-11-25',
+    employeeSignedAt: '2026-11-25',
+    priorManagerReview: null,
+    responses: { contribution: 'Led the intake rewrite.', strengths: '', development: '', support: '' },
+    managerComments: { contribution: '', strengths: '', development: '', support: '' },
+    managerRating: null,
+    managerOverallComments: '',
+    overallRating: null,
+    overallSummary: '',
+    forwardCommitments: [],
+    commitmentsEditable: false,
+    lastSavedAt: null,
+    ...overrides,
+  }
+}
+
+const NO_DOCS = {
+  documents: [] as readonly SupportingDocument[],
+  docsLoading: false,
+  docsBusy: false,
+  docsError: null as string | null,
+  onDownload: () => undefined,
+}
+
+describe('ReporteesBoard', () => {
+  it('lists reportees with their status tag and staged actions', () => {
+    const onOpen = vi.fn()
+    render(
+      <ReporteesBoard
+        reportees={[ASHA, PENDERS]}
+        coverage={null}
+        onPlanCover={() => undefined}
+        onOpen={onOpen}
+        onSchedule={() => undefined}
+      />,
+    )
+
+    expect(screen.getByText('Asha Menon')).toBeInTheDocument()
+    expect(screen.getByText('Olevia Fernandes')).toBeInTheDocument()
+    expect(screen.getByText('Ready for your review')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start review' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Send reminder' })).toBeEnabled()
+    // Only the submitted row schedules a meeting; Olevia's form is still hers.
+    expect(screen.getAllByRole('button', { name: 'Schedule meeting' })).toHaveLength(1)
+    expect(screen.getByText("Hasn't submitted yet")).toBeInTheDocument()
+  })
+
+  it('filters by the active chip and searches by name', async () => {
+    const user = userEvent.setup()
+    const DONE: ReviewStatusWire = {
+      employee: employee('EMP-C', 'Divya Iyer'),
+      status: 'manager_evaluation_completed',
+      submittedAt: '2026-11-20',
+    }
+    render(
+      <ReporteesBoard
+        reportees={[ASHA, PENDERS, DONE]}
+        coverage={null}
+        onPlanCover={() => undefined}
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: /Done/ }))
+
+    expect(screen.getByText('Divya Iyer')).toBeInTheDocument()
+    expect(screen.queryByText('Asha Menon')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: /Everyone/ }))
+    await user.type(screen.getByLabelText('Search team'), 'Asha')
+
+    expect(screen.getByText('Asha Menon')).toBeInTheDocument()
+    expect(screen.queryByText('Divya Iyer')).toBeNull()
+  })
+
+  it('opens a submitted review on click', async () => {
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    render(
+      <ReporteesBoard
+        reportees={[ASHA]}
+        coverage={null}
+        onPlanCover={() => undefined}
+        onOpen={onOpen}
+        onSchedule={() => undefined}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Start review' }))
+
+    expect(onOpen).toHaveBeenCalledWith('EMP-A')
+  })
+
+  it('navigates to scheduling from the card', async () => {
+    const user = userEvent.setup()
+    const onSchedule = vi.fn()
+    render(
+      <ReporteesBoard
+        reportees={[ASHA]}
+        coverage={null}
+        onPlanCover={() => undefined}
+        onOpen={() => undefined}
+        onSchedule={onSchedule}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Schedule meeting' }))
+
+    expect(onSchedule).toHaveBeenCalledWith('EMP-A')
+  })
+
+  it('shows the "no direct reports" empty state', () => {
+    render(
+      <ReporteesBoard
+        reportees={[]}
+        coverage={null}
+        onPlanCover={() => undefined}
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+      />,
+    )
+
+    expect(screen.getByText(/No direct reports/i)).toBeInTheDocument()
+  })
+})
+
+describe('ManagerSubmissionView', () => {
+  it('shows the employee response and lays the comments field beside it', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        {...NO_DOCS}
+      />,
+    )
+
+    expect(screen.getByLabelText('Q1. Key contributions and achievements — employee response')).toBeDisabled()
+    expect(screen.getByLabelText('Q1. Key contributions and achievements — employee response')).toHaveValue('Led the intake rewrite.')
+    expect(screen.getAllByLabelText('Manager comments')).toHaveLength(4)
+  })
+
+  it("renders the employee's forward commitments read-only except the manager's words", () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument({
+          forwardCommitments: [
+            { commitment: 'Own the intake rewrite', support: 'Lead mentoring', managerComment: 'Reword to be sharper.' },
+          ],
+        })}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        {...NO_DOCS}
+      />,
+    )
+
+    expect(screen.getByLabelText('Commitment 1')).toBeDisabled()
+    expect(screen.getByLabelText('Support required')).toBeDisabled()
+    const word = screen.getByLabelText('Manager comment 1')
+    expect(word).toHaveValue('Reword to be sharper.')
+    // The manager's word surface is THE editable column here.
+    expect(word).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Add commitment' })).toBeNull()
+  })
+
+  it('sends the words positionally, one entry per stored row', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => ({ ok: true as const }))
+    render(
+      <ManagerSubmissionView
+        data={wireDocument({
+          forwardCommitments: [
+            { commitment: 'Own the intake rewrite', support: 'Lead mentoring' },
+            { commitment: 'Document the runbook', support: 'N/A' },
+          ],
+        })}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={onSave}
+        {...NO_DOCS}
+      />,
+    )
+
+    const first = screen.getByLabelText('Manager comment 1')
+    await user.type(first, 'Reword to be sharper.')
+    await user.click(screen.getByRole('button', { name: 'Save comments' }))
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith({ commitmentComments: ['Reword to be sharper.', ''] })
+      expect(screen.getByText('Comments saved.')).toBeInTheDocument()
+    })
+  })
+
+  it('carries the second row even when only the first is edited', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => ({ ok: true as const }))
+    render(
+      <ManagerSubmissionView
+        data={wireDocument({
+          forwardCommitments: [
+            { commitment: 'Own the intake rewrite', support: 'Lead mentoring', managerComment: 'Existing word.' },
+            { commitment: 'Document the runbook', support: 'N/A' },
+          ],
+        })}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={onSave}
+        {...NO_DOCS}
+      />,
+    )
+
+    const first = screen.getByLabelText('Manager comment 1')
+    await user.clear(first)
+    await user.type(first, 'New word.')
+    await user.click(screen.getByRole('button', { name: 'Save comments' }))
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith({ commitmentComments: ['New word.', ''] })
+    })
+  })
+
+  it('surfaces the server\'s lock refusal on the words', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => ({ ok: false as const, detail: 'Commitment comments unlock after the goal submission deadline closes the sheet.' }))
+    render(
+      <ManagerSubmissionView
+        data={wireDocument({
+          forwardCommitments: [{ commitment: 'Own the intake rewrite', support: 'Lead mentoring' }],
+        })}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={onSave}
+        {...NO_DOCS}
+      />,
+    )
+
+    // The stored word alone is not an edit: the save stays until the row moves.
+    const first = screen.getByLabelText('Manager comment 1')
+    await user.clear(first)
+    await user.type(first, 'Reword again.')
+    await user.click(screen.getByRole('button', { name: 'Save comments' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Commitment comments unlock after')
+    })
+  })
+
+  it('names the empty commitments state instead of an empty grid', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        {...NO_DOCS}
+      />,
+    )
+
+    expect(screen.getByText('No forward commitments recorded.')).toBeInTheDocument()
+  })
+
+  it('lists the reportee\'s attached documents with a wired download', async () => {
+    const user = userEvent.setup()
+    const onDownload = vi.fn()
+    const attachments: readonly SupportingDocument[] = [
+      {
+        documentId: 3,
+        fileName: 'Asha_2025_annual_review.pdf',
+        contentType: 'application/pdf',
+        sizeBytes: 4096,
+        uploadedAt: null,
+      },
+    ]
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        documents={attachments}
+        docsLoading={false}
+        docsBusy={false}
+        docsError={null}
+        onDownload={onDownload}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Download Asha_2025_annual_review.pdf' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Download Asha_2025_annual_review.pdf' }))
+
+    const attachment = attachments[0]
+    if (attachment === undefined) throw new Error('attachment fixture not found')
+    expect(onDownload).toHaveBeenCalledWith(attachment)
+  })
+
+  it('shows the documents error inside the attachments card', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        documents={[]}
+        docsLoading={false}
+        docsBusy={false}
+        docsError="The review API could not list the attachments."
+        onDownload={() => undefined}
+      />,
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent('could not list the attachments')
+  })
+
+  it('shows no attachments row instead of an empty list', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        {...NO_DOCS}
+      />,
+    )
+
+    expect(screen.queryByText('Attached documents')).toBeNull()
+    expect(screen.queryByRole('list')).toBeNull()
+  })
+
+  it('saves all unsaved words through the one action at the page end', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => ({ ok: true as const }))
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={onSave}
+        {...NO_DOCS}
+      />,
+    )
+
+    const save = screen.getByRole('button', { name: 'Save comments' })
+    expect(save).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Save rating & comments' })).toBeNull()
+
+    const comments = screen.getAllByLabelText('Manager comments')
+    expect(comments).toHaveLength(4)
+    const first = comments[0]
+    if (first === undefined) throw new Error('comments textarea not found')
+    await user.type(first, 'Good ownership.')
+    await user.click(save)
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith({
+        managerComments: {
+          contribution: 'Good ownership.',
+          strengths: '',
+          development: '',
+          support: '',
+        },
+      })
+    })
+  })
+
+  it('saves the manager rating only once a rating and the required comments exist', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => ({ ok: true as const }))
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={onSave}
+        {...NO_DOCS}
+      />,
+    )
+
+    const save = screen.getByRole('button', { name: 'Save comments' })
+    expect(save).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: '4' }))
+    expect(save).toBeDisabled()
+
+    await user.type(screen.getByLabelText(/Overall manager comments/), 'Good year overall.')
+    expect(save).toBeEnabled()
+    await user.click(save)
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith({
+        managerRating: 4,
+        managerOverallComments: 'Good year overall.',
+      })
+      expect(screen.getByText('Comments saved.')).toBeInTheDocument()
+    })
+  })
+})
+
+describe('MeetingScheduler', () => {
+  const base = {
+    reportees: [ASHA],
+    busy: false,
+    error: null,
+    onCreate: vi.fn(() => Promise.resolve()),
+  }
+
+  it('cannot create until an employee is picked', () => {
+    render(<MeetingScheduler {...base} prefillEmployeeId={null} />)
+
+    expect(screen.getByRole('button', { name: 'Schedule meeting' })).toBeDisabled()
+  })
+
+  it('prefills the employee from the reviews tab navigation', async () => {
+    const user = userEvent.setup()
+    const onCreate = vi.fn(
+      async (_draft: {
+        employeeId: string
+        startsAt: string
+        endsAt: string
+        mode: ManagerMeetingMode
+        title: string
+        note: string
+      }) => undefined,
+    )
+    render(<MeetingScheduler {...base} onCreate={onCreate} prefillEmployeeId="EMP-A" />)
+
+    await user.click(screen.getByRole('button', { name: 'Schedule meeting' }))
+
+    await waitFor(() => {
+      expect(onCreate).toHaveBeenCalledTimes(1)
+    })
+    const call = onCreate.mock.calls[0]
+    if (call === undefined) throw new Error('create was not called')
+    const draft = call[0] as {
+      employeeId: string
+      startsAt: string
+      endsAt: string
+      mode: string
+    }
+    expect(draft.employeeId).toBe('EMP-A')
+    const day = todayIsoDate()
+    expect(new Date(draft.startsAt).getTime()).toBe(new Date(`${day}T10:00:00`).getTime())
+    // the 45-minute default: the first duration chip, preselected
+    expect(new Date(draft.endsAt).getTime()).toBe(new Date(`${day}T10:45:00`).getTime())
+    // in person is the preselected mode
+    expect(draft.mode).toBe('IN_PERSON')
+  })
+
+  it('renders the server conflict verdict inline', () => {
+    const baseWithError = { ...base, error: 'This slot overlaps a meeting already scheduled with Asha Menon (2027-02-03 10:00 – 11:00).' }
+    render(<MeetingScheduler {...baseWithError} prefillEmployeeId="EMP-A" />)
+
+    expect(screen.getByRole('alert')).toHaveTextContent('overlaps a meeting already scheduled')
+  })
+})

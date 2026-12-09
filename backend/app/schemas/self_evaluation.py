@@ -14,9 +14,9 @@ client-side from the list order.
 
 import datetime
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import field_validator
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.schemas.base import ApiModel
 from app.schemas.employee import RosterEmployeeOut
@@ -45,6 +45,27 @@ class QuestionResponses(ApiModel):
 class ForwardCommitmentOut(ApiModel):
     commitment: str
     support: str
+    #: The manager's word on the row — joined by the read boundary from
+    #: evaluations.manager_commitment_comments (index i speaks for row i).
+    #: Write-safe: the service's persistence drops this key when the EMPLOYEE
+    #: PATCH stores the rows, and the manager's saves write the column.
+    manager_comment: str | None = None
+    #: The manager's word on the row — joined by the read boundary from
+    #: evaluations.manager_commitment_comments (index i speaks for row i).
+    #: Write-safe: the service's persistence drops this key when the EMPLOYEE
+    #: PATCH stores the rows, and the manager's saves write the column.
+    #: The manager's word on the row — joined by the read boundary from
+    #: evaluations.manager_commitment_comments (index i speaks for row i).
+    #: Write-safe: the service's persistence drops this key when the EMPLOYEE
+    #: PATCH stores the rows, and the manager's saves write the column.
+    #: The manager's word on the row — joined by the read boundary from
+    #: evaluations.manager_commitment_comments (index i speaks for row i).
+    #: Write-safe: the service's persistence drops this key when the EMPLOYEE
+    #: PATCH stores the rows, and the manager's saves write the column.
+    #: The manager's word on the row — joined by the read boundary from
+    #: evaluations.manager_commitment_comments (index i speaks for row i).
+    #: Write-safe: the service's persistence drops this key when the EMPLOYEE
+    #: PATCH stores the rows, and the manager's saves write the column.
 
 
 class SelfEvaluationOut(ApiModel):
@@ -59,6 +80,11 @@ class SelfEvaluationOut(ApiModel):
     employee_signed_at: datetime.date | None
     responses: QuestionResponses
     manager_comments: QuestionResponses
+    #: The manager's overall verdict — rides the same wire as manager_comments
+    #: (added with the Manager View so one parser serves the employee form and
+    #: the manager's read of the same document).
+    manager_rating: int | None
+    manager_overall_comments: str
     overall_rating: int | None
     overall_summary: str
     #: The attachments gate's stored answer: None until the employee answers
