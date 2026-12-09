@@ -612,7 +612,7 @@ a { color: var(--teal-deep); }
 @keyframes toast-in { from { transform: translateY(9.6px); opacity: 0; } }
 
 /* polish pass — bordered cards and larger type inside the Harbor card */
-.hero-card .card { border: 0.8px solid var(--hairline); border-radius: 6.4px; }
+.hero-card .card { }
 .hero-card .signoff,
 .hero-card .rating-panel,
 .hero-card .commitments { border: 0; }

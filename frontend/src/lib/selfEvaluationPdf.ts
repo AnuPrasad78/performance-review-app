@@ -18,18 +18,42 @@ import type {
 } from './types'
 import { firstValue } from './employeeTitles'
 
+const A4_WIDTH_MM = 210
+const A4_HEIGHT_MM = 297
 const MARGIN_MM = 18
-const PAGE_BOTTOM_MM = 284
+const PAGE_BOTTOM_MM = 276
+
+/** The mail chrome's palette (services/mail.py) — the downloaded PDF carries
+    the same header and footer so a printed copy reads like the email. */
+const MAIL_ACCENT = { r: 87, g: 166, b: 179 }
+const MAIL_DARK = 27
+const MAIL_MUTE = { r: 143, g: 161, b: 168 }
+
+const HEADER_BAND_MM = 16.4
+const HEADER_RULE_MM = 1.2
+const HEADER_FOOT_MM = 0.7
+const HEADER_HEIGHT_MM = HEADER_BAND_MM + HEADER_RULE_MM + HEADER_FOOT_MM
+const CONTENT_TOP_MM = HEADER_HEIGHT_MM + 10
+
+const FOOTER_HEIGHT_MM = 14
 
 /** The lockup's mark viewBox region (x 0–254.96 of 1200.15) and its drawn
     height at that region — the glyph proportions the band image carries. */
 const MARK_REGION_RATIO = 254.96 / 212.82
-const MARK_BAND_HEIGHT_MM = 6.4
+const PT_TO_MM = 25.4 / 72
+const PX_MM = 25.4 / 96
+const FOOTER_WORDMARK_PT = 16
+const MARK_FOOTER_HEIGHT_MM = FOOTER_WORDMARK_PT * 0.72 * PT_TO_MM
+const FOOTER_COPY_PT = 12
+/** The mail chrome's wordmark is 24px; the lockup geometry (icon hang, gap,
+    tracking) routes through its caps so the two chromes stay in step. */
+const wordmarkCapsMm = (): number => 24 * 0.75 * 0.72 * PT_TO_MM
 
-/** One raster per session: jsPDF cannot take SVG, so the band's logo is the
+/** One raster per session: jsPDF cannot take SVG, so the lockup's mark is the
     brand asset drawn on a canvas and cached as a data URL. The image wait is
     raced against a short ceiling — an environment where the asset never
     loads (tests) keeps every download working, just text-only. */
+const markWidth = (heightMm: number): number => heightMm * MARK_REGION_RATIO
 let markCache: string | null = null
 
 async function emidsMarkPng(): Promise<string | null> {
@@ -131,16 +155,106 @@ async function renderReviewPdf(
   caption: string,
 ): Promise<jsPDF> {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
-  const contentWidth = doc.internal.pageSize.getWidth() - MARGIN_MM * 2
-  let y = MARGIN_MM
+  const contentWidth = A4_WIDTH_MM - MARGIN_MM * 2
+  let y = CONTENT_TOP_MM
+
+  const mark = await emidsMarkPng()
+
+  const drawHeader = (): void => {
+    doc.setFillColor(MAIL_ACCENT.r, MAIL_ACCENT.g, MAIL_ACCENT.b)
+    doc.rect(0, 0, A4_WIDTH_MM, HEADER_RULE_MM, 'F')
+    doc.setFillColor(MAIL_DARK, MAIL_DARK, MAIL_DARK)
+    doc.rect(0, HEADER_RULE_MM, A4_WIDTH_MM, HEADER_BAND_MM, 'F')
+    doc.setFillColor(MAIL_ACCENT.r, MAIL_ACCENT.g, MAIL_ACCENT.b)
+    doc.rect(0, HEADER_RULE_MM + HEADER_BAND_MM, A4_WIDTH_MM, HEADER_FOOT_MM, 'F')
+
+    const bandCenter = HEADER_RULE_MM + HEADER_BAND_MM / 2
+    // The mail's header lockup, at one CSS px = PX_MM: a 25×20px mark hung
+    // 2px under the 24px wordmark's baseline (vertical-align:-2px), a 10px
+    // gap, .08em tracking — so the PDF band reads like the mail's.
+    const baseline = bandCenter + (wordmarkCapsMm() / 2)
+    let textX = MARGIN_MM
+    if (mark !== null) {
+      const height = 20 * PX_MM
+      const width = markWidth(height)
+      doc.addImage(mark, 'png', MARGIN_MM, baseline + (2 * PX_MM) - height, width, height)
+      textX = MARGIN_MM + width + (10 * PX_MM)
+    }
+    doc.setTextColor(255, 255, 255)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(18)
+    doc.setCharSpace(0.08 * 24 * PX_MM)
+    doc.text('EMIDS', textX, baseline)
+    doc.setCharSpace(0)
+
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(11)
+    doc.setTextColor(MAIL_ACCENT.r, MAIL_ACCENT.g, MAIL_ACCENT.b)
+    doc.text('Annual Performance Review', A4_WIDTH_MM - MARGIN_MM, bandCenter - 1.4, {
+      align: 'right',
+    })
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7.5)
+    doc.setTextColor(MAIL_MUTE.r, MAIL_MUTE.g, MAIL_MUTE.b)
+    doc.text(caption, A4_WIDTH_MM - MARGIN_MM, bandCenter + 5, { align: 'right' })
+    doc.setTextColor(0, 0, 0)
+  }
+
+  const drawFooter = (): void => {
+    const bandTop = A4_HEIGHT_MM - FOOTER_HEIGHT_MM
+    doc.setFillColor(MAIL_ACCENT.r, MAIL_ACCENT.g, MAIL_ACCENT.b)
+    doc.rect(0, bandTop, A4_WIDTH_MM, HEADER_FOOT_MM, 'F')
+    doc.setFillColor(MAIL_DARK, MAIL_DARK, MAIL_DARK)
+    doc.rect(0, bandTop + HEADER_FOOT_MM, A4_WIDTH_MM, FOOTER_HEIGHT_MM - HEADER_FOOT_MM, 'F')
+
+    const bandCenter = bandTop + FOOTER_HEIGHT_MM / 2
+    // The mail's footer band, measured off footer-band.png in wordmark-em:
+    // the mark bottoms out ON the baseline (caps-size), a .26em gap carries
+    // the .08em-tracked wordmark, a separator stands .5em after it spanning
+    // .85em above to .17em below the baseline, and the copyright line shares
+    // that baseline at .76em.
+    const em = FOOTER_WORDMARK_PT * PT_TO_MM
+    const capsHeight = MARK_FOOTER_HEIGHT_MM
+    const baseline = bandCenter + capsHeight / 2
+    const tracking = 0.08 * FOOTER_WORDMARK_PT * PT_TO_MM
+    let textX = MARGIN_MM
+    if (mark !== null) {
+      const width = markWidth(capsHeight)
+      doc.addImage(mark, 'png', MARGIN_MM, baseline - capsHeight, width, capsHeight)
+      textX = MARGIN_MM + width + 0.265 * em
+    }
+    doc.setTextColor(255, 255, 255)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(FOOTER_WORDMARK_PT)
+    doc.setCharSpace(tracking)
+    doc.text('EMIDS', textX, baseline)
+    doc.setCharSpace(0)
+
+    const lockupEnd = textX + doc.getTextWidth('EMIDS') + tracking
+    doc.setDrawColor(MAIL_ACCENT.r, MAIL_ACCENT.g, MAIL_ACCENT.b)
+    doc.setLineWidth(0.4)
+    doc.line(lockupEnd + 0.505 * em, baseline - 0.845 * em, lockupEnd + 0.505 * em, baseline + 0.167 * em)
+
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(FOOTER_COPY_PT)
+    doc.setTextColor(MAIL_ACCENT.r, MAIL_ACCENT.g, MAIL_ACCENT.b)
+    doc.text('All Rights Reserved. Copyright © Emids', lockupEnd + 1.034 * em, baseline)
+    doc.setTextColor(0, 0, 0)
+  }
+
+  const pageBreak = (): void => {
+    drawFooter()
+    doc.addPage()
+    drawHeader()
+    y = CONTENT_TOP_MM
+  }
 
   const text = (value: string, size: number, weight: 'normal' | 'bold' = 'normal'): void => {
     doc.setFont('helvetica', weight)
     doc.setFontSize(size)
     const lines = doc.splitTextToSize(value, contentWidth)
     if (y + lines.length * (size * 0.42) > PAGE_BOTTOM_MM) {
-      doc.addPage()
-      y = MARGIN_MM
+      pageBreak()
     }
     doc.text(lines, MARGIN_MM, y)
     y += lines.length * (size * 0.42) + 4
@@ -149,31 +263,11 @@ async function renderReviewPdf(
   const sectionGap = (): void => {
     y += 2
     if (y > PAGE_BOTTOM_MM) {
-      doc.addPage()
-      y = MARGIN_MM
+      pageBreak()
     }
   }
 
-  doc.setFillColor(71, 162, 176)
-  doc.rect(0, 0, doc.internal.pageSize.getWidth(), 22, 'F')
-  const mark = await emidsMarkPng()
-  let titleX = MARGIN_MM
-  if (mark !== null) {
-    const markWidthMm = MARK_BAND_HEIGHT_MM * MARK_REGION_RATIO
-    // The mark sits at the band's left, vertically centered; the title moves
-    // just clear of it. A rasterization failure keeps the band text-only.
-    doc.addImage(mark, 'png', 8.5, (22 - MARK_BAND_HEIGHT_MM) / 2, markWidthMm, MARK_BAND_HEIGHT_MM)
-    titleX = 8.5 + markWidthMm + 3.4
-  }
-  doc.setTextColor(255, 255, 255)
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(12)
-  doc.text('Emids — Annual Performance Review 2026', titleX, 13)
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(9)
-  doc.text(caption, titleX, 19)
-  doc.setTextColor(0, 0, 0)
-  y = 34
+  drawHeader()
 
   const identityRows: readonly (readonly [string, string])[] = [
     // The PDF lays these out in the employee preview's own two-column order,
@@ -192,8 +286,7 @@ async function renderReviewPdf(
   ]
   for (const [label, value] of identityRows) {
     if (y > PAGE_BOTTOM_MM) {
-      doc.addPage()
-      y = MARGIN_MM
+      pageBreak()
     }
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(9)
@@ -241,6 +334,7 @@ async function renderReviewPdf(
   text('Employee sign-off', 10.5, 'bold')
   text(`${document.employee.name} — ${formatIsoDate(signedAt ?? '') || 'Not signed'}`, 9.5)
 
+  drawFooter()
   return doc
 }
 

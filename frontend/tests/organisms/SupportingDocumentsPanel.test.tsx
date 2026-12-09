@@ -60,7 +60,7 @@ describe('SupportingDocumentsPanel', () => {
     // The steps read the latest rule set: manager reach-out, the fallback
     // authority when the manager has left, uploads, and the ceiling.
     expect(screen.getAllByRole('listitem')).toHaveLength(4)
-    expect(screen.getByText(/Delivery Manager or Delivery Head/)).toBeInTheDocument()
+    expect(screen.getByText(/next reporting authority of the respective project or team/)).toBeInTheDocument()
     expect(screen.getByText(/combined size limit of 5 MB/)).toBeInTheDocument()
 
     // React synthesizes onMouseEnter/Leave from mouseout — the honest way to

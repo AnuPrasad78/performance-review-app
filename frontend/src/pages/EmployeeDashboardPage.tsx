@@ -32,6 +32,7 @@ import { useDelaySkeleton } from '../hooks/useDelaySkeleton'
 import { useSessionProfile } from '../state/SessionProfileContext'
 import { useAuth } from '../state/AuthContext'
 import { greetingFor } from '../lib/greeting'
+import clockExclamationUrl from '../assets/clock-exclamation.svg'
 import type {
   AssessmentQuestionId,
   ForwardCommitment,
@@ -256,12 +257,26 @@ export function EmployeeDashboardPage() {
   // freeze, and the commitments window, are its own rules.
   if (record.deadlinePassed && record.submittedAt === null) {
     return (
-      <div className="hero-page">
+      <div className="hero-page hero-page--closed">
         <HeroHeader greeting={greeting} />
         <div className="hero-card brand-frame">
           <div className="hero-card__body">
-            <Card caption="Submission closed" captionAccent>
-              <p className="deadline-closed">Oops! Time passed</p>
+            <Card>
+              <div className="submission-closed" role="status">
+                <img
+                  src={clockExclamationUrl}
+                  alt=""
+                  className="submission-closed__icon"
+                  aria-hidden="true"
+                />
+                <h2 className="submission-closed__title">Submission Closed</h2>
+                <p className="submission-closed__copy">
+                  The submission period for this review has ended.
+                </p>
+                <p className="submission-closed__copy submission-closed__copy--muted">
+                  You can no longer fill out or submit your review
+                </p>
+              </div>
             </Card>
           </div>
         </div>

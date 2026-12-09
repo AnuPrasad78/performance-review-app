@@ -785,7 +785,9 @@ describe('EmployeeDashboardPage — submission deadline', () => {
 
     render(page())
 
-    expect(await screen.findByText('Oops! Time passed')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Submission Closed' })).toBeInTheDocument()
+    expect(screen.getByText('The submission period for this review has ended.')).toBeInTheDocument()
+    expect(screen.getByText('You can no longer fill out or submit your review')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Lets start with your performance' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Next/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument()
@@ -802,7 +804,7 @@ describe('EmployeeDashboardPage — submission deadline', () => {
     render(page())
 
     expect(await screen.findByText(/Your self-evaluation was submitted\. The form is read-only now\./)).toBeInTheDocument()
-    expect(screen.queryByText('Oops! Time passed')).not.toBeInTheDocument()
+    expect(screen.queryByText('Submission Closed')).not.toBeInTheDocument()
   })
 })
 

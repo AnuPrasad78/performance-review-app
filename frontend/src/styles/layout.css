@@ -261,6 +261,7 @@
   /* both share the band's cap so the sheet never outgrows the band */
   width: min(95%, 800px);
   margin: 0 auto 51.2px;
+
   background: #ffffff;
   border-radius: 0 0 6.4px 6.4px;
   overflow: hidden;
@@ -454,10 +455,76 @@
   white-space: nowrap;
 }
 
-.deadline-closed {
-  font-size: 12.8px;
-  font-weight: 600;
+/* the closed screen (deadline passed, nothing submitted): the mock's icon,
+   heading and copy sit centered on the card the wizard vacated. The whole
+   page reads on the design's 1440×924 canvas: the band and the white sheet
+   span it under the 60px brand bar, with the sheet filling the remainder
+   (phones keep their single-column narrower sheet). */
+@media (min-width: 601px) {
+  /* the frame's top nav spans the 1440 canvas with 32px inner padding */
+  .brand-bar:has(+ .hero-page--closed) {
+    padding-inline: max(32px, calc((100% - 1440px) / 2 + 32px));
+  }
+  /* the design canvas runs tall (the 1440×1611 gradient frame), the dark
+     backdrop reading below the white sheet */
+  .hero-page--closed {
+    display: flex;
+    flex-direction: column;
+    min-height: 1611px;
+  }
+  /* the greeting band: the guidance frame's 880×258 column — 8px top
+     corners, 32px padding with a 24px gap, sitting 20px under the 60px
+     brand bar so its top reads at the frame's 80px line */
+  .hero-page--closed .hero {
+    width: min(880px, 100%);
+    height: 258px;
+    margin: 20px auto 0;
+    padding: 32px;
+    gap: 24px;
+    border-radius: 8px 8px 0 0;
+  }
+  /* the white sheet shares the band's column and its bottom cap rounds the
+     sheet: it stops after the closed facts and the backdrop carries on
+     below it */
+  .hero-page--closed .hero-card {
+    width: min(880px, 100%);
+    height: 294px;
+    flex: none;
+    margin: 0 auto;
+    border-radius: 0 0 8px 8px;
+  }
+  .hero-page--closed .hero-card__body { justify-content: center; }
 }
+
+.hero-page--closed .card { border: none; }
+
+.submission-closed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4.8px;
+  padding: 19.2px 9.6px;
+}
+.submission-closed__icon { width: 72px; height: 72px; }
+.submission-closed__title {
+  font-family: 'Inter', var(--font);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--black);
+  line-height: 1.2;
+  margin: 16px 0 2.4px;
+}
+.submission-closed__copy {
+  font-family: 'Inter', var(--font);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ink);
+  margin: 0;
+}
+.submission-closed__copy--muted { font-size: 14px; font-weight: 400; color: var(--ink-2); }
 
 
 .hero__pills { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
