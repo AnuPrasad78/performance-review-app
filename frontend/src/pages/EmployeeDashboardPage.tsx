@@ -600,7 +600,6 @@ export function EmployeeDashboardPage() {
                   <Button className="btn--sentence" onClick={() =>
                     downloadSelfEvaluationPdf(
                       draft,
-                      record.employeeSignedAt ?? record.submittedAt,
                       'Self Evaluation',
                     )
                   }>
@@ -656,7 +655,6 @@ export function EmployeeDashboardPage() {
                           <Button className="btn--sentence" onClick={() =>
                             downloadSelfEvaluationPdf(
                               draft,
-                              record.employeeSignedAt ?? record.submittedAt,
                               'Self Evaluation',
                             )
                           }>
@@ -722,7 +720,6 @@ export function EmployeeDashboardPage() {
                         <Button className="btn--sentence" onClick={() =>
                           downloadSelfEvaluationPdf(
                             draft,
-                            record.employeeSignedAt ?? record.submittedAt,
                             'Self Evaluation',
                           )
                         }>

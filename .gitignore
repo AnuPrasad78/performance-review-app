@@ -44,3 +44,8 @@ __pycache__/
 *.pyc
 
 .claude/
+
+# Aptos and Consolas TTFs: the Microsoft EULA forbids distribution, so those
+# bundles stay untracked — a maintainer copies their own copies in.
+frontend/src/assets/fonts/Aptos-*.ttf
+frontend/src/assets/fonts/Consolas-*.ttf
