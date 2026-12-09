@@ -496,6 +496,8 @@
   .hero-page--closed .hero-card__body { justify-content: center; }
 }
 
+.hero-page--closed .card { border: none; }
+
 .submission-closed {
   display: flex;
   flex-direction: column;
@@ -506,8 +508,8 @@
 }
 .submission-closed__icon { width: 72px; height: 72px; }
 .submission-closed__title {
-  font-family: var(--font);
-  font-size: 19.2px;
+  font-family: 'Inter', var(--font);
+  font-size: 24px;
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--black);
@@ -515,14 +517,14 @@
   margin: 3.2px 0 2.4px;
 }
 .submission-closed__copy {
-  font-family: var(--font);
-  font-size: 14px;
+  font-family: 'Inter', var(--font);
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.5;
   color: var(--ink);
   margin: 0;
 }
-.submission-closed__copy--muted { font-weight: 400; color: var(--ink-2); }
+.submission-closed__copy--muted { font-size: 14px; font-weight: 400; color: var(--ink-2); }
 
 
 .hero__pills { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
