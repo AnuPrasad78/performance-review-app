@@ -8,6 +8,11 @@ The import is diff-then-decide: /import reports which uploads are new and
 which collide with stored employees, and /import/apply writes only after the
 admin confirms (new rows as inserts, collided rows where the admin chose
 Update).
+
+Multi-value cells: the leader-role fields and current_account / project
+reflect the 2026 template's comma-separated lists — the importer normalizes
+them to ", "-joined values, and each leader role keeps a `_email` partner
+that pairs positionally with the names (pr_0017).
 """
 
 import datetime
@@ -21,20 +26,21 @@ class RosterEmployeeOut(ApiModel):
     name: str
     email: str
     designation: str
+    joining_date: datetime.date | None
     location: str
     org: str
     business_unit: str
     current_account: str
     project: str
-    delivery_head: str
-    delivery_manager: str
-    business_partner: str
     reporting_manager: str
+    reporting_manager_email: str
+    delivery_manager: str
+    delivery_manager_email: str
+    delivery_head: str
+    delivery_head_email: str
+    business_partner: str
+    business_partner_email: str
     status: str
-    #: The roster's Date of Joining — parsed to a date at import (="YYYY-MM-DD"
-    #: cell), not a plain string like the names above it, because the review
-    #: form's eligibility gate compares it as a date. A blank cell is None.
-    joining_date: datetime.date | None
 
 
 class RosterRowError(ApiModel):
@@ -90,7 +96,9 @@ class EmployeeList(ApiModel):
 
 class RosterFacets(ApiModel):
     """Distinct whole-roster dropdown values per filterable roster column —
-    the admin tables' filter option lists, independent of any current filter."""
+    the admin tables' filter option lists, independent of any current filter.
+    Multi-value columns contribute per-token values (the repository splits
+    the ", "-joined cells), so no dropdown option is ever an "A, B" blob."""
 
     designations: list[str]
     locations: list[str]
@@ -114,24 +122,29 @@ class EmployeePatch(ApiModel):
     """One employee's roster write over PATCH /api/employees/{id}: any subset
     of the roster record, so the card's Active/Inactive flip and the edit
     form's field save share one wire shape. A None (or omitted) field leaves
-    the stored column alone; identities and the employment word carry the
-    same vocabularies the roster CSV stores."""
+    the stored column alone; the multi-value fields arrive pre-comma-joined
+    by the client, the identities and the employment word carry the same
+    vocabularies the roster CSV stores."""
 
     employee_id: str | None = None
     name: str | None = None
     email: str | None = None
     designation: str | None = None
+    joining_date: datetime.date | None = None
     location: str | None = None
     org: str | None = None
     business_unit: str | None = None
     current_account: str | None = None
     project: str | None = None
-    delivery_head: str | None = None
-    delivery_manager: str | None = None
-    business_partner: str | None = None
     reporting_manager: str | None = None
+    reporting_manager_email: str | None = None
+    delivery_manager: str | None = None
+    delivery_manager_email: str | None = None
+    delivery_head: str | None = None
+    delivery_head_email: str | None = None
+    business_partner: str | None = None
+    business_partner_email: str | None = None
     status: EmployeeEmploymentStatus | None = None
-    joining_date: datetime.date | None = None
 
 
 #: (RosterEmployeeOut field, employees column) pairs, including the identities.
@@ -139,22 +152,25 @@ class EmployeePatch(ApiModel):
 #: loop: it identifies a row, never a copied value. roster_mapping diffs it
 #: separately (changed_wire_fields) so an ID move still previews as a change;
 #: roster_apply carries it as the updated row's (possibly new) PK. Plain
-#: strings except the one date (joining_date — see RosterEmployeeOut), so this
-#: contract table stays importable from every layer without reaching into
-#: models.
+#: strings; the one date (joining_date) stays nullable in the wire row so a
+#: record written before pr_0016's template (no DOJ) round-trips.
 ROSTER_ATTRIBUTES: tuple[tuple[str, str], ...] = (
     ("name", "employee_name"),
     ("email", "email"),
     ("designation", "designation"),
+    ("joining_date", "joining_date"),
     ("location", "location"),
     ("org", "org"),
     ("business_unit", "business_unit"),
     ("current_account", "current_account"),
     ("project", "project"),
-    ("delivery_head", "delivery_head"),
-    ("delivery_manager", "delivery_manager"),
-    ("business_partner", "business_partner"),
     ("reporting_manager", "reporting_manager"),
+    ("reporting_manager_email", "reporting_manager_email"),
+    ("delivery_manager", "delivery_manager"),
+    ("delivery_manager_email", "delivery_manager_email"),
+    ("delivery_head", "delivery_head"),
+    ("delivery_head_email", "delivery_head_email"),
+    ("business_partner", "business_partner"),
+    ("business_partner_email", "business_partner_email"),
     ("status", "employment_status"),
-    ("joining_date", "joining_date"),
 )

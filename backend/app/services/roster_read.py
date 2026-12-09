@@ -4,8 +4,9 @@ The Users table shares the board's form-status filter (`status`: all | one
 of the six stored lifecycle words), so both reads resolve query.status
 through the same per-word map the board's service owns
 (FILTER_STATUS_WORDS), against the current cycle. The export renders the
-roster CSV contract verbatim — the same headers the import validates, Title
-case — so a download round-trips through the upload.
+roster CSV contract verbatim — the same headers the import validates, in
+the 2026 template's own column order — so a download round-trips through
+the upload.
 """
 
 import csv
@@ -19,28 +20,40 @@ from app.schemas.table_query import TableQuery
 from app.services.roster_mapping import to_row
 from app.services.self_evaluation import FILTER_STATUS_WORDS, current_cycle
 
+#: The UTF-8 byte-order mark one csv writer prepends. Built from its code
+#: point rather than a typed character: an invisible literal in source is a
+#: diff-and-review hazard this one line never needs.
+_BOM = chr(0xFEFF)
+
 #: The roster export column contract: (CSV header, RosterEmployeeOut field)
 #: — the wire shape the import parses, so title changes never drift from the
-#: parse contract. rosterCsv.ts (frontend) mirrors this order. The review
-#: status export appends its own two board columns after these.
+#: parse contract. rosterCsv.ts (frontend) mirrors this order. The leader-role
+#: email columns ride between their names and the next role, in the
+#: template's order. The review status export appends its own two board
+#: columns after these.
 EXPORT_COLUMNS: tuple[tuple[str, str], ...] = (
-    ("Employee Name", "name"),
     ("Employee ID", "employee_id"),
+    ("Employee Name", "name"),
     ("Email", "email"),
     ("Designation", "designation"),
+    # Rendered by csv.writer: None prints as the empty string (records written
+    # before the template may lack a date), a date as its ISO form — the
+    # upload contract round-trips both.
+    ("Date of Joining", "joining_date"),
     ("Location", "location"),
     ("Org", "org"),
     ("Business Unit", "business_unit"),
     ("Current Account", "current_account"),
     ("Project", "project"),
-    ("Delivery Head", "delivery_head"),
-    ("Delivery Manager", "delivery_manager"),
-    ("Business Partner", "business_partner"),
     ("Reporting Manager", "reporting_manager"),
+    ("Reporting Manager Email", "reporting_manager_email"),
+    ("Delivery Manager", "delivery_manager"),
+    ("Delivery Manager Email", "delivery_manager_email"),
+    ("Delivery Head", "delivery_head"),
+    ("Delivery Head Email", "delivery_head_email"),
+    ("Business Partner", "business_partner"),
+    ("Business Partner Email", "business_partner_email"),
     ("Status", "status"),
-    # Note: rendered by csv.writer — None prints as the empty string, a date
-    # prints as its ISO form — so this column round-trips the upload contract.
-    ("Date of Joining", "joining_date"),
 )
 
 
@@ -61,7 +74,7 @@ def export_csv(headers: Sequence[str], rows: Iterable[Sequence[object]]) -> str:
     writer.writerow(headers)
     for row in rows:
         writer.writerow(row)
-    return "\ufeff" + buffer.getvalue()
+    return _BOM + buffer.getvalue()
 
 
 async def _status_terms(

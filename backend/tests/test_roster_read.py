@@ -205,10 +205,15 @@ def test_the_status_filter_composes_with_roster_filters_and_pages() -> None:
 # --- the CSV export ----------------------------------------------------------
 
 
+#: The 2026 master-data template's column order (19 columns), matching
+#: services/roster_read.EXPORT_COLUMNS — Employee ID leads, the four leader
+#: email columns ride beside their roles.
 EXPORT_HEADERS = (
-    "Employee Name,Employee ID,Email,Designation,Location,Org,Business Unit,"
-    "Current Account,Project,Delivery Head,Delivery Manager,Business Partner,"
-    "Reporting Manager,Status,Date of Joining"
+    "Employee ID,Employee Name,Email,Designation,Date of Joining,Location,Org,"
+    "Business Unit,Current Account,Project,Reporting Manager,"
+    "Reporting Manager Email,Delivery Manager,Delivery Manager Email,"
+    "Delivery Head,Delivery Head Email,Business Partner,Business Partner "
+    "Email,Status"
 )
 
 
@@ -224,7 +229,7 @@ def test_the_export_streams_the_matched_rows_as_roster_csv() -> None:
     lines = body.split("\r\n")
     assert lines[0] == chr(0xFEFF) + EXPORT_HEADERS
     assert len(lines) == 5  # header + 3 rows + trailing newline
-    assert lines[1].startswith("Asha Menon,EMP-V001,asha_menon@emids.com")
+    assert lines[1].startswith("EMP-V001,Asha Menon,asha_menon@emids.com")
 
 
 def test_the_export_honors_the_composed_filters() -> None:
@@ -239,7 +244,7 @@ def test_the_export_honors_the_composed_filters() -> None:
     rows = [line for line in response.content.decode("utf-8").split("\r\n") if line]
     assert len(rows) == 2  # header + Cara, the manager-phase Delivery row
     assert rows[0] == chr(0xFEFF) + EXPORT_HEADERS
-    assert [row.removeprefix(chr(0xFEFF)).split(",")[1] for row in rows[1:]] == ["EMP-V003"]
+    assert [row.removeprefix(chr(0xFEFF)).split(",")[0] for row in rows[1:]] == ["EMP-V003"]
 
 
 def test_the_export_builds_each_wire_row_once_per_employee(

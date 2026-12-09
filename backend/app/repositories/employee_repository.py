@@ -6,14 +6,30 @@ session commits at request end (core/db.py), so flushes — not commits — keep
 query results and constraint checks visible within the unit of work.
 Pagination and the admin board's roster × evaluation join are reads served
 here so no list endpoint ever materializes the full table.
+
+Since pr_0017 the leader-role columns and Current Account / Project may hold
+comma-separated lists; the dropdown filters and facet reads treat those
+columns per token, on the importer's ", " normalization.
 """
 
 from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import Annotated, NamedTuple
 
 from fastapi import Depends
-from sqlalchemy import ColumnElement, and_, asc, case, desc, distinct, func, or_, select
-from sqlalchemy.dialects.postgresql import aggregate_order_by
+from sqlalchemy import (
+    ColumnElement,
+    String,
+    and_,
+    asc,
+    case,
+    cast,
+    desc,
+    distinct,
+    func,
+    or_,
+    select,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by, array
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
@@ -67,14 +83,24 @@ def _board_status() -> ColumnElement[str]:
 
 _SEARCH_COLUMNS = (Employee.employee_name, Employee.designation)
 
-_FILTER_COLUMNS = (
+#: Exact-equality filters: columns whose stored cell is one value.
+_SINGLE_FILTER_COLUMNS = (
     ("designation", Employee.designation),
     ("location", Employee.location),
     ("org", Employee.org),
+    ("employment_status", Employee.employment_status),
+)
+
+#: Token filters (pr_0017): the same dropdown semantics as the single
+#: columns, but the stored cell is a ", "-joined list and the filter term
+#: answers when it equals ANY list token — "Project = Patient Portal" matches
+#: the row whose cell is "Patient Portal, Claims X". Whole-cell equality
+#: stays alongside, so legacy rows written before the template (single
+#: values, sometimes without the normalization) never stop matching.
+_LIST_FILTER_COLUMNS = (
     ("business_unit", Employee.business_unit),
     ("business_partner", Employee.business_partner),
     ("reporting_manager", Employee.reporting_manager),
-    ("employment_status", Employee.employment_status),
     ("current_account", Employee.current_account),
     ("project", Employee.project),
     ("delivery_head", Employee.delivery_head),
@@ -109,6 +135,17 @@ def _search_conditions(search: str) -> list[ColumnElement[bool]]:
     return [or_(*(column.ilike(needle) for column in _SEARCH_COLUMNS))]
 
 
+def _token_condition(column: ColumnElement, term: str) -> ColumnElement[bool]:
+    """One list column's filter: the term equals any ", "-separated token of
+    the stored cell (or the cell equals the term outright, for rows written
+    before the template's normalization)."""
+    tokens = cast(func.string_to_array(column, ", "), ARRAY(String()))
+    return or_(
+        column == term,
+        tokens.contains(array([term])),
+    )
+
+
 def _roster_conditions(query: TableQuery) -> list[ColumnElement[bool]]:
     """The joint WHERE for a roster read: one touchpoint so the page's count
     and slice always agree. Blank terms mean "any" and contribute nothing."""
@@ -117,7 +154,12 @@ def _roster_conditions(query: TableQuery) -> list[ColumnElement[bool]]:
         conditions.extend(_search_conditions(query.search))
     conditions.extend(
         column == getattr(query, field)
-        for field, column in _FILTER_COLUMNS
+        for field, column in _SINGLE_FILTER_COLUMNS
+        if getattr(query, field)
+    )
+    conditions.extend(
+        _token_condition(column, getattr(query, field))
+        for field, column in _LIST_FILTER_COLUMNS
         if getattr(query, field)
     )
     return conditions
@@ -412,31 +454,42 @@ class EmployeeRepository:
         filter dropdowns' option lists. Whole-roster, independent of any
         current filter. All columns ride one statement (parallel sessions are
         unsafe, and each list is otherwise its own round trip to the hosted
-        database, which hosts the tables continents away)."""
+        database, which hosts the tables continents away). List-carrier
+        columns (pr_0017) contribute per token: the dropdown never offers an
+        "A, B" blob, only the same ideals the token filter matches."""
         columns = (
-            Employee.designation,
-            Employee.location,
-            Employee.org,
-            Employee.business_unit,
-            Employee.business_partner,
-            Employee.reporting_manager,
-            Employee.employment_status,
-            Employee.current_account,
-            Employee.project,
-            Employee.delivery_head,
-            Employee.delivery_manager,
+            (Employee.designation, False),
+            (Employee.location, False),
+            (Employee.org, False),
+            (Employee.business_unit, True),
+            (Employee.business_partner, True),
+            (Employee.reporting_manager, True),
+            (Employee.employment_status, False),
+            (Employee.current_account, True),
+            (Employee.project, True),
+            (Employee.delivery_head, True),
+            (Employee.delivery_manager, True),
         )
 
-        def facet_list(column) -> ColumnElement:
-            values_sub = (
-                select(distinct(column).label("v"))
-                .where(column.is_not(None), func.trim(column) != "")
-            ).subquery()
+        def facet_list(column: ColumnElement, split: bool) -> ColumnElement:
+            if split:
+                tokens_sub = (
+                    select(func.unnest(func.string_to_array(column, ",")).label("raw"))
+                    .where(column.is_not(None), func.trim(column) != "")
+                ).subquery()
+                values_sub = (
+                    select(distinct(func.trim(tokens_sub.c.raw)).label("v"))
+                ).subquery()
+            else:
+                values_sub = (
+                    select(distinct(column).label("v"))
+                    .where(column.is_not(None), func.trim(column) != "")
+                ).subquery()
             return select(
                 func.array_agg(aggregate_order_by(values_sub.c.v, values_sub.c.v))
             ).scalar_subquery()
 
-        statement = select(*(facet_list(column) for column in columns))
+        statement = select(*(facet_list(column, split) for column, split in columns))
         row = (await self._session.execute(statement)).one()
         return RosterFacetColumns(*(row[i] or [] for i in range(len(columns))))
 
