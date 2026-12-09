@@ -514,7 +514,7 @@
   letter-spacing: -0.01em;
   color: var(--black);
   line-height: 1.2;
-  margin: 3.2px 0 2.4px;
+  margin: 16px 0 2.4px;
 }
 .submission-closed__copy {
   font-family: 'Inter', var(--font);
