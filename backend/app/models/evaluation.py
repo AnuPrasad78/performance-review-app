@@ -138,6 +138,32 @@ class Evaluation(Base):
     manager_rating: Mapped[int | None] = mapped_column(SmallInteger())
     manager_overall_comments: Mapped[str | None] = mapped_column(Text())
     forward_commitments: Mapped[list] = mapped_column(JSONB())
+    #: The manager's per-row words on the goal sheet — a parallel array to
+    #: forward_commitments; index i speaks for row i. A SEPARATE column by
+    #: design: the employee's commitment re-saves can never clobber the
+    #: manager's words. The MAY-save rule (unlocked only after the goal
+    #: deadline) lives in services/self_evaluation.enforce_commitment_comments.
+    manager_commitment_comments: Mapped[list | None] = mapped_column(JSONB())
+    #: The manager's per-row words on the goal sheet — a parallel array to
+    #: forward_commitments; index i speaks for row i. A SEPARATE column by
+    #: design: the employee's commitment re-saves can never clobber the
+    #: manager's words. The MAY-save rule (unlocked only after the goal
+    #: deadline) lives in services/self_evaluation.enforce_commitment_comments.
+    #: The manager's per-row words on the goal sheet — a parallel array to
+    #: forward_commitments; index i speaks for row i. A SEPARATE column by
+    #: design: the employee's commitment re-saves can never clobber the
+    #: manager's words. The MAY-save rule (unlocked only after the goal
+    #: deadline) lives in services/self_evaluation.enforce_commitment_comments.
+    #: The manager's per-row words on the goal sheet — a parallel array to
+    #: forward_commitments; index i speaks for row i. A SEPARATE column by
+    #: design: the employee's commitment re-saves can never clobber the
+    #: manager's words. The MAY-save rule (unlocked only after the goal
+    #: deadline) lives in services/self_evaluation.enforce_commitment_comments.
+    #: The manager's per-row words on the goal sheet — a parallel array to
+    #: forward_commitments; index i speaks for row i. A SEPARATE column by
+    #: design: the employee's commitment re-saves can never clobber the
+    #: manager's words. The MAY-save rule (unlocked only after the goal
+    #: deadline) lives in services/self_evaluation.enforce_commitment_comments.
     review_discussion_date: Mapped[datetime.date | None] = mapped_column(Date())
     employee_signed_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True)
