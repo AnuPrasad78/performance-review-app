@@ -80,9 +80,9 @@ def deadline_passed(cycle: ReviewCycle) -> bool:
         moment = moment.replace(tzinfo=datetime.UTC)
     return now > moment
 
-#: Mirrors the DB's valid_forward_commitments check (array ≤ 3); migration A8
-#: is the change that raises both together — never this alone.
-COMMITMENT_CAP = 3
+#: Mirrors the DB's valid_forward_commitments check (array ≤ 10) — the two
+#: live one migration apart and move together, never this alone.
+COMMITMENT_CAP = 10
 
 
 def enforce_eligible(employee: Employee, cycle: ReviewCycle) -> None:
@@ -240,8 +240,8 @@ async def current_self_evaluation(
 
 def _commitment_rows(values: list[ForwardCommitmentOut]) -> list[dict[str, str]]:
     # Persistence keeps raw dictionaries with only the two rendered keys. The
-    # cap mirrors the DB's valid_forward_commitments check — migration A8 is
-    # the change that raises the two together, never this alone.
+    # cap mirrors the DB's valid_forward_commitments check — the two numbers
+    # move together, never this alone.
     rows = [{"commitment": entry.commitment, "support": entry.support} for entry in values]
     if len(rows) > COMMITMENT_CAP:
         raise AppError(

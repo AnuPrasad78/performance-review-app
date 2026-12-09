@@ -8,6 +8,14 @@ import type { ForwardCommitment } from '../../lib/types'
     three are permanent, matching the backend's baseline list. */
 const BASELINE_ROWS = 3
 
+/** The sheet's ceiling: filled rows beyond it are refused by the backend
+    (services/self_evaluation.COMMITMENT_CAP — the authoritative number), so
+    the Add affordance disappears once the cap is reached. */
+const MAX_COMMITMENTS = 10
+
+const isFilled = (row: ForwardCommitment): boolean =>
+  row.commitment.trim() !== '' || row.support.trim() !== ''
+
 export interface ForwardCommitmentsPanelProps {
   commitments: readonly ForwardCommitment[]
   readOnly: boolean
@@ -87,7 +95,7 @@ export function ForwardCommitmentsPanel({
           </div>
         </div>
       ))}
-      {!readOnly ? (
+      {!readOnly && commitments.filter(isFilled).length < MAX_COMMITMENTS ? (
         <Button
           className="btn--sentence commitments__add"
           aria-label="Add commitment"
