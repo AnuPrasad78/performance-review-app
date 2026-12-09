@@ -255,6 +255,22 @@ def test_bad_status_is_rejected() -> None:
     assert "status" in excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
 
 
+def _row_with_status(status: str) -> str:
+    """One upload where the first data row carries this Status cell."""
+    table = list(csv.reader(io.StringIO(valid_roster_text())))
+    table[1][18] = status
+    buffer = io.StringIO(newline="")
+    csv.writer(buffer, lineterminator="\n").writerows(table)
+    return buffer.getvalue()
+
+
+def test_blank_status_imports_as_active() -> None:
+    # The master-data export leaves Status empty for active staff; the
+    # upload fills the blank with Active rather than rejecting the row.
+    rows = parse_roster_csv(_row_with_status("").encode("utf-8-sig")).rows
+    assert rows[0].status == "Active"
+
+
 def test_header_order_is_free() -> None:
     # The contract maps header names to cells, never positions: the same
     # rows in any column order parse identically. Rotating one column over
@@ -320,7 +336,7 @@ def test_a_row_missing_employee_fields_names_each_of_them() -> None:
     expected = (
         "missing required value(s): employee id, employee name, designation, "
         "date of joining, location, org, business unit, current account, "
-        "project, status."
+        "project."
     )
     assert message == expected
 
