@@ -17,18 +17,36 @@ import type {
   SelfEvaluationWire,
 } from './types'
 
+const A4_WIDTH_MM = 210
+const A4_HEIGHT_MM = 297
 const MARGIN_MM = 18
-const PAGE_BOTTOM_MM = 284
+const PAGE_BOTTOM_MM = 276
+
+/** The mail chrome's palette (services/mail.py) — the downloaded PDF carries
+    the same header and footer so a printed copy reads like the email. */
+const MAIL_ACCENT = { r: 87, g: 166, b: 179 }
+const MAIL_DARK = 27
+const MAIL_MUTE = { r: 143, g: 161, b: 168 }
+
+const HEADER_BAND_MM = 16.4
+const HEADER_RULE_MM = 1.2
+const HEADER_FOOT_MM = 0.7
+const HEADER_HEIGHT_MM = HEADER_BAND_MM + HEADER_RULE_MM + HEADER_FOOT_MM
+const CONTENT_TOP_MM = HEADER_HEIGHT_MM + 10
+
+const FOOTER_HEIGHT_MM = 14
 
 /** The lockup's mark viewBox region (x 0–254.96 of 1200.15) and its drawn
     height at that region — the glyph proportions the band image carries. */
 const MARK_REGION_RATIO = 254.96 / 212.82
-const MARK_BAND_HEIGHT_MM = 6.4
+const MARK_HEADER_HEIGHT_MM = 6.4
+const MARK_FOOTER_HEIGHT_MM = 4.8
 
-/** One raster per session: jsPDF cannot take SVG, so the band's logo is the
+/** One raster per session: jsPDF cannot take SVG, so the lockup's mark is the
     brand asset drawn on a canvas and cached as a data URL. The image wait is
     raced against a short ceiling — an environment where the asset never
     loads (tests) keeps every download working, just text-only. */
+const markWidth = (heightMm: number): number => heightMm * MARK_REGION_RATIO
 let markCache: string | null = null
 
 async function emidsMarkPng(): Promise<string | null> {
@@ -130,16 +148,98 @@ async function renderReviewPdf(
   caption: string,
 ): Promise<jsPDF> {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
-  const contentWidth = doc.internal.pageSize.getWidth() - MARGIN_MM * 2
-  let y = MARGIN_MM
+  const contentWidth = A4_WIDTH_MM - MARGIN_MM * 2
+  let y = CONTENT_TOP_MM
+
+  const mark = await emidsMarkPng()
+
+  const drawHeader = (): void => {
+    doc.setFillColor(MAIL_ACCENT.r, MAIL_ACCENT.g, MAIL_ACCENT.b)
+    doc.rect(0, 0, A4_WIDTH_MM, HEADER_RULE_MM, 'F')
+    doc.setFillColor(MAIL_DARK, MAIL_DARK, MAIL_DARK)
+    doc.rect(0, HEADER_RULE_MM, A4_WIDTH_MM, HEADER_BAND_MM, 'F')
+    doc.setFillColor(MAIL_ACCENT.r, MAIL_ACCENT.g, MAIL_ACCENT.b)
+    doc.rect(0, HEADER_RULE_MM + HEADER_BAND_MM, A4_WIDTH_MM, HEADER_FOOT_MM, 'F')
+
+    const bandCenter = HEADER_RULE_MM + HEADER_BAND_MM / 2
+    let textX = MARGIN_MM
+    if (mark !== null) {
+      const height = MARK_HEADER_HEIGHT_MM
+      // The mark sits at the band's left, vertically centered; the wordmark
+      // moves just clear of it. A rasterization failure keeps the chrome
+      // text-only, the way the mails degrade a missing asset.
+      const width = markWidth(height)
+      doc.addImage(mark, 'png', MARGIN_MM, bandCenter - height / 2, width, height)
+      textX = MARGIN_MM + width + 3.4
+    }
+    doc.setTextColor(255, 255, 255)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(15)
+    doc.setCharSpace(0.45)
+    doc.text('EMIDS', textX, bandCenter + 2.5)
+    doc.setCharSpace(0)
+
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(11)
+    doc.setTextColor(MAIL_ACCENT.r, MAIL_ACCENT.g, MAIL_ACCENT.b)
+    doc.text('Annual Performance Review', A4_WIDTH_MM - MARGIN_MM, bandCenter - 1.4, {
+      align: 'right',
+    })
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7.5)
+    doc.setTextColor(MAIL_MUTE.r, MAIL_MUTE.g, MAIL_MUTE.b)
+    doc.text(caption, A4_WIDTH_MM - MARGIN_MM, bandCenter + 5, { align: 'right' })
+    doc.setTextColor(0, 0, 0)
+  }
+
+  const drawFooter = (): void => {
+    const bandTop = A4_HEIGHT_MM - FOOTER_HEIGHT_MM
+    doc.setFillColor(MAIL_ACCENT.r, MAIL_ACCENT.g, MAIL_ACCENT.b)
+    doc.rect(0, bandTop, A4_WIDTH_MM, HEADER_FOOT_MM, 'F')
+    doc.setFillColor(MAIL_DARK, MAIL_DARK, MAIL_DARK)
+    doc.rect(0, bandTop + HEADER_FOOT_MM, A4_WIDTH_MM, FOOTER_HEIGHT_MM - HEADER_FOOT_MM, 'F')
+
+    const bandCenter = bandTop + FOOTER_HEIGHT_MM / 2
+    let textX = MARGIN_MM
+    if (mark !== null) {
+      const height = MARK_FOOTER_HEIGHT_MM
+      const width = markWidth(height)
+      doc.addImage(mark, 'png', MARGIN_MM, bandCenter - height / 2, width, height)
+      textX = MARGIN_MM + width + 3
+    }
+    const baseline = bandCenter + 1.9
+    doc.setTextColor(255, 255, 255)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(11)
+    doc.setCharSpace(0.35)
+    doc.text('EMIDS', textX, baseline)
+    doc.setCharSpace(0)
+
+    const lockupEnd = textX + doc.getTextWidth('EMIDS') + 0.35
+    doc.setDrawColor(MAIL_ACCENT.r, MAIL_ACCENT.g, MAIL_ACCENT.b)
+    doc.setLineWidth(0.4)
+    doc.line(lockupEnd + 3.5, bandTop + 3.5, lockupEnd + 3.5, A4_HEIGHT_MM - 3.5)
+
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(10)
+    doc.setTextColor(MAIL_ACCENT.r, MAIL_ACCENT.g, MAIL_ACCENT.b)
+    doc.text('All Rights Reserved. Copyright © Emids', lockupEnd + 7.5, baseline)
+    doc.setTextColor(0, 0, 0)
+  }
+
+  const pageBreak = (): void => {
+    drawFooter()
+    doc.addPage()
+    drawHeader()
+    y = CONTENT_TOP_MM
+  }
 
   const text = (value: string, size: number, weight: 'normal' | 'bold' = 'normal'): void => {
     doc.setFont('helvetica', weight)
     doc.setFontSize(size)
     const lines = doc.splitTextToSize(value, contentWidth)
     if (y + lines.length * (size * 0.42) > PAGE_BOTTOM_MM) {
-      doc.addPage()
-      y = MARGIN_MM
+      pageBreak()
     }
     doc.text(lines, MARGIN_MM, y)
     y += lines.length * (size * 0.42) + 4
@@ -148,31 +248,11 @@ async function renderReviewPdf(
   const sectionGap = (): void => {
     y += 2
     if (y > PAGE_BOTTOM_MM) {
-      doc.addPage()
-      y = MARGIN_MM
+      pageBreak()
     }
   }
 
-  doc.setFillColor(71, 162, 176)
-  doc.rect(0, 0, doc.internal.pageSize.getWidth(), 22, 'F')
-  const mark = await emidsMarkPng()
-  let titleX = MARGIN_MM
-  if (mark !== null) {
-    const markWidthMm = MARK_BAND_HEIGHT_MM * MARK_REGION_RATIO
-    // The mark sits at the band's left, vertically centered; the title moves
-    // just clear of it. A rasterization failure keeps the band text-only.
-    doc.addImage(mark, 'png', 8.5, (22 - MARK_BAND_HEIGHT_MM) / 2, markWidthMm, MARK_BAND_HEIGHT_MM)
-    titleX = 8.5 + markWidthMm + 3.4
-  }
-  doc.setTextColor(255, 255, 255)
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(12)
-  doc.text('Emids — Annual Performance Review 2026', titleX, 13)
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(9)
-  doc.text(caption, titleX, 19)
-  doc.setTextColor(0, 0, 0)
-  y = 34
+  drawHeader()
 
   const identityRows: readonly (readonly [string, string])[] = [
     // The PDF lays these out in the employee preview's own two-column order,
@@ -191,8 +271,7 @@ async function renderReviewPdf(
   ]
   for (const [label, value] of identityRows) {
     if (y > PAGE_BOTTOM_MM) {
-      doc.addPage()
-      y = MARGIN_MM
+      pageBreak()
     }
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(9)
@@ -240,6 +319,7 @@ async function renderReviewPdf(
   text('Employee sign-off', 10.5, 'bold')
   text(`${document.employee.name} — ${formatIsoDate(signedAt ?? '') || 'Not signed'}`, 9.5)
 
+  drawFooter()
   return doc
 }
 
