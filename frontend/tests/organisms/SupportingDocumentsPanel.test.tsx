@@ -32,7 +32,7 @@ describe('SupportingDocumentsPanel', () => {
       />,
     )
 
-    expect(screen.getByRole('heading', { name: 'Response documents from Previous managers' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Response documents from previous manager' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Upload documents' })).toBeEnabled()
   })
 
