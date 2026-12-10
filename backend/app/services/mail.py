@@ -183,12 +183,13 @@ _BODY_BG = "#1c1c1c"
 _MUTE = "#8fa1a8"
 _CTA_BG = "#47a2b0"
 
-# Brand artwork ships with the app in the frontend/src/assets/ folder and is
-# embedded in every mail as an inline Graph fileAttachment the body
-# references by content id (cid:) — nothing is ever hosted. When a file is
-# absent, its slot degrades to text (wordmark, plain links, text footer).
+# Brand artwork ships inside the app package (app/assets/mail), so the api
+# image carries it: the image is built from backend/ alone and copies app/.
+# Each file is embedded in every mail as an inline Graph fileAttachment the
+# body references by content id (cid:) — nothing is ever hosted. When a file
+# is absent, its slot degrades to text (wordmark, plain links, text footer).
 # Icons are PNG, not SVG: Outlook desktop does not render vector images.
-_ASSETS_DIR = Path("frontend") / "src" / "assets"
+_ASSETS_DIR = Path(__file__).resolve().parents[1] / "assets" / "mail"
 _ASSET_MIME = {
     ".jpg": "image/jpeg",
     ".png": "image/png",
@@ -200,14 +201,10 @@ _SHARED_FILES = ("footer-band.png", "icon-arrow.png", _LOGO_FILE)
 
 
 def _load_assets(extra_dir: str = "") -> dict[str, tuple[str, str, bytes]]:
-    """The frontend's src/assets folder, read once per message build: stem →
+    """The package's mail artwork, read once per message build: stem →
     (file name, mime, bytes). A file that is not there simply drops out of
     the map, and its slot in the markup degrades to text."""
-    base = (
-        Path(extra_dir)
-        if extra_dir
-        else Path(__file__).resolve().parents[3] / _ASSETS_DIR
-    )
+    base = Path(extra_dir) if extra_dir else _ASSETS_DIR
     assets: dict[str, tuple[str, str, bytes]] = {}
     for name in (*_RECEIPT_FILES, *_REMINDER_FILES, *_SHARED_FILES):
         source = base / name
