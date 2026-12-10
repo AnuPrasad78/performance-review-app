@@ -556,7 +556,11 @@ describe('NotifyPage', () => {
     // Asha's scanned mail reads Emailed with the moment it left; Bilal's
     // pending promise reads Scheduled with the moment it will leave. The
     // machine's zone sets the clock part, so only the day is pinned.
+    // The heading renders on mount but the rows join the roster and ledger
+    // reads — wait for the event cell itself, then the row is committed.
+    await screen.findByText(/Emailed · Nov. 30/)
     expect(within(rowOf('Asha Menon')).getByText(/Emailed · Nov. 30/)).toBeInTheDocument()
+    await screen.findByText(/Scheduled · Dec. 5/)
     expect(within(rowOf('Bilal Khan')).getByText(/Scheduled · Dec. 5/)).toBeInTheDocument()
   })
 
