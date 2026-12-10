@@ -58,9 +58,11 @@ export function UploadPage() {
       return
     }
     roster.refresh()
+    const pairingNoteCount = report.pairingNotes?.length ?? 0
+    // The backend notes any count mismatch, more emails as well as fewer.
     const pairingSentence =
-      (report.pairingNotes ?? []).length > 0
-        ? ` ${(report.pairingNotes ?? []).length} row(s) have fewer leader emails than names — stored as arrived; upload again when you have the missing emails.`
+      pairingNoteCount > 0
+        ? ` ${pairingNoteCount} row(s) have a different number of leader emails than names — stored as arrived; upload again with one email per name.`
         : ''
     notify(
       'success',

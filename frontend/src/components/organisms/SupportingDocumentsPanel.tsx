@@ -140,9 +140,6 @@ export function SupportingDocumentsPanel({
     .filter(Boolean)
     .join(' ')
 
-  // eslint-disable-next-line no-console
-  console.log('DEBUG RENDER guideOpen=', guideOpen, 'docsPanelMounted')
-
   return (
     <Card
       caption={caption}
