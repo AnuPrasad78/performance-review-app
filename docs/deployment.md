@@ -383,7 +383,9 @@ Cloudflare, or Azure cannot validate or issue the certificate):
 | CNAME | `myperformancehub` | the web app's default host, e.g. `ca-perfreview-web-prod.<env domain>` |
 | TXT | `asuid.myperformancehub` | the environment's `customDomainVerificationId` |
 
-`setup.sh` tries to bind the name on every run. Until both records resolve it
+`setup.sh` tries to bind the name on every run: it adds the name to the web
+app, then has Azure issue the certificate (about five minutes). Until both
+records resolve it
 prints them and leaves the app on its default host, so sign-in keeps working.
 Once bound, the app's URL and SSO redirect switch to the custom name: add
 `https://myperformancehub.emids.com/api/auth/sso/callback` to the Entra
