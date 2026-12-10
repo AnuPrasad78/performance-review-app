@@ -16,7 +16,7 @@ export const WIZARD_QUESTION_HEADINGS: Partial<Record<AssessmentQuestionId, stri
 
 /** Static 2026 review form content (the review document this screen implements). The
     backend seam will replace this module's data with API responses; component code
-    reads types only. Promotion period: 01-Jan-2026 to 31-Dec-2026. */
+    reads types only. Promotion period: Jan. 1, 2026 to Dec. 31, 2026. */
 export const REVIEW_QUESTIONS: readonly AssessmentQuestion[] = [
   {
     id: 'contribution',

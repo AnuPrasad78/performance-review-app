@@ -202,7 +202,7 @@ describe('CycleSettingsPage — the admin API contract', () => {
     await fillCompleteForm()
     await user.click(screen.getByRole('button', { name: 'Save cycle settings' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('HR release by 01-Mar-2027')
+    expect(await screen.findByRole('status')).toHaveTextContent('HR release by March 1, 2027')
     expect(requests.some((call) => call.method === 'PUT' && call.url.includes('/api/cycle-settings'))).toBe(true)
     const putCall = requests.find((call) => call.method === 'PUT')
     expect(putCall?.body).toEqual({

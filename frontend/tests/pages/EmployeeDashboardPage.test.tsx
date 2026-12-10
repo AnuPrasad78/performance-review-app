@@ -167,7 +167,7 @@ describe('EmployeeDashboardPage — shell', () => {
     expect(await screen.findByRole('heading', { name: 'Annual Performance Review 2026' })).toBeInTheDocument()
     // The period line carries a bold span for the dates, so match the element.
     const period = await screen.findByText((_, element) => element?.className === 'hero__meta')
-    expect(period).toHaveTextContent('Review Period: 1-Jan-2026 to 31-Dec-2026')
+    expect(period).toHaveTextContent('Review Period: Jan. 1, 2026 to Dec. 31, 2026')
     const steps = await screen.findAllByText('Self-Evaluation')
     expect(steps.length).toBeGreaterThan(0)
     expect(document.querySelector('.steps-nav__step.is-active')).not.toBeNull()
@@ -777,7 +777,7 @@ describe('EmployeeDashboardPage — submission deadline', () => {
     // The announcement card stays, confirming the submission in its place.
     const announcement = screen.getByText('Self-evaluation Submitted').closest('.hero__card') as HTMLElement
     expect(announcement).toHaveTextContent('Self-evaluation Submitted')
-    expect(announcement).toHaveTextContent('on 10-Jan-2027')
+    expect(announcement).toHaveTextContent('on Jan. 10, 2027')
   })
 
   it('replaces the whole wizard with the closed state once the deadline passes', async () => {

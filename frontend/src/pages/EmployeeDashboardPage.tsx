@@ -73,11 +73,25 @@ export function EmployeeDashboardPage() {
   const [notEligible, setNotEligible] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  /** Wording and colour travel together: submission refusals read red, draft
+      stamps stay the quiet gray. */
+  const [noticeKind, setNoticeKind] = useState<'info' | 'error'>('info')
+  const setNoticeInfo = (text: string): void => {
+    setNotice(text)
+    setNoticeKind('info')
+  }
+  const setNoticeError = (text: string): void => {
+    setNotice(text)
+    setNoticeKind('error')
+  }
   const [validation, setValidation] = useState<SelfEvaluationValidation | null>(null)
   const [confirmingSubmit, setConfirmingSubmit] = useState(false)
   const [submitOutcome, setSubmitOutcome] = useState<'success' | 'failed' | null>(null)
   const [sectionIndex, setSectionIndex] = useState(0)
   const [acknowledged, setAcknowledged] = useState(false)
+  /** Submit without the tick flags the acknowledgment itself so the reader
+      sees the missing checkbox, not just the words at the button. */
+  const [acknowledgeError, setAcknowledgeError] = useState<string | null>(null)
   /** After submission the page shows only the editable goals; Submit swaps
       them for the read-only preview they sign to. */
   const [goalsPreviewOpen, setGoalsPreviewOpen] = useState(false)
@@ -111,9 +125,9 @@ export function EmployeeDashboardPage() {
       setRecord((current) =>
         current === null ? current : mergeRecordFromApi(current, result.data),
       )
-      setNotice(`Draft save on ${stamp ?? '—'}`)
+      setNoticeInfo(`Draft save on ${stamp ?? '—'}`)
     },
-    onError: (detail) => setNotice(`Save failed — ${detail}`),
+    onError: (detail) => setNoticeError(`Save failed — ${detail}`),
   })
 
   /** Supporting attachments are their own server concern — the hook keeps
@@ -140,7 +154,7 @@ export function EmployeeDashboardPage() {
         // Returning is when the last-draft stamp matters: a fresh login
         // carries no client-side save history, so the server's is displayed.
         if (initial.submittedAt === null && initial.lastSavedAt !== null) {
-          setNotice(`Draft save on ${formatInstant(initial.lastSavedAt)}`)
+          setNoticeInfo(`Draft save on ${formatInstant(initial.lastSavedAt)}`)
         }
       } else if (result.code === 'not_eligible') {
         // The cycle's joining-date cutoff: the welcome the recent joiner
@@ -169,8 +183,15 @@ export function EmployeeDashboardPage() {
   /** Every section opens from its own top: a switch never lands mid-form
       with the previous section's scroll position, so the read starts at the
       page start. Smooth unless the user asked the browser for reduced
-      motion — the jump lands the same place either way. */
+      motion — the jump lands the same place either way. A refused submit
+      jumps sections too, but it owns its own scroll (the flagged field);
+      its switch opts out of the trip to the top. */
+  const suppressTopScrollRef = useRef(false)
   useEffect(() => {
+    if (suppressTopScrollRef.current) {
+      suppressTopScrollRef.current = false
+      return
+    }
     const reduced =
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -341,6 +362,7 @@ export function EmployeeDashboardPage() {
 
   const jumpToFirstInvalid = (outcome: SelfEvaluationValidation): void => {
     if (draft.questions.some((question) => outcome.fieldErrors.questionErrors[question.id] !== undefined)) {
+      suppressTopScrollRef.current = true
       setSectionIndex(0)
     } else if (
       outcome.fieldErrors.overallRating !== null ||
@@ -348,8 +370,17 @@ export function EmployeeDashboardPage() {
       outcome.fieldErrors.priorManagerReview !== null ||
       outcome.fieldErrors.priorManagerDocs !== null
     ) {
+      suppressTopScrollRef.current = true
       setSectionIndex(1)
     }
+    // Section first, then the flag itself, one frame after the section-top
+    // effect had its chance: the first flag in reading order is the missing
+    // field, and the reader lands on it — never back at the page top.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        document.querySelector('.field__error')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }),
+    )
   }
 
   /** Submitting starts from the sign-off step: the form must be
@@ -361,11 +392,27 @@ export function EmployeeDashboardPage() {
       if (!outcome.isValid) {
         setValidation(outcome)
         jumpToFirstInvalid(outcome)
-        setNotice(INCOMPLETE_NOTICE)
+        setAcknowledgeError(null)
+        // The refused words never reach the button strip: the red flags on the
+        // fields themselves carry the whole message.
+        setNotice(null)
         return
       }
       if (!acknowledged) {
-        setNotice(ACKNOWLEDGMENT_NOTICE)
+        setAcknowledgeError(ACKNOWLEDGMENT_NOTICE)
+        // The flagged checkbox lives on the sign-off step: make sure the
+        // reader is standing on it, then bring it into its view — the same
+        // owns-its-scroll contract as the missing-field jumps above.
+        suppressTopScrollRef.current = true
+        setSectionIndex(STEPS.length - 1)
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            document
+              .querySelector('.review-summary__ack--error')
+              ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          }),
+        )
+        setNotice(null)
         return
       }
     }
@@ -382,7 +429,9 @@ export function EmployeeDashboardPage() {
     setValidation(outcome)
     if (!outcome.isValid) {
       jumpToFirstInvalid(outcome)
-      setNotice('Complete the flagged fields before submitting.')
+      // Same rule as requestSubmit: the field flags carry the message; the
+      // button strip keeps its stamps.
+      setNotice(null)
       return
     }
     setSubmitting(true)
@@ -402,10 +451,10 @@ export function EmployeeDashboardPage() {
         if (result === null) return
         if (result.ok) {
           setRecord(mergeRecordFromApi(recordRef.current ?? record, result.data))
-          setNotice('Submitted successfully.')
+          setNoticeInfo('Submitted successfully.')
           setSubmitOutcome('success')
         } else {
-          setNotice(result.detail)
+          setNoticeError(result.detail)
           setSubmitOutcome('failed')
         }
       })
@@ -561,7 +610,11 @@ export function EmployeeDashboardPage() {
                 readOnly={!answersEditable}
                 acknowledged={acknowledged}
                 documents={supports.documents}
-                onAcknowledgeChange={setAcknowledged}
+                error={acknowledgeError}
+                onAcknowledgeChange={(value) => {
+                  setAcknowledged(value)
+                  if (value) setAcknowledgeError(null)
+                }}
               />
             ) : null}
             <div className="form-actions wizard-actions form-actions--split">
@@ -575,7 +628,7 @@ export function EmployeeDashboardPage() {
               <div>
                 {/* The save word belongs on every step: auto saves report
                     their time, and the login screen shows the last stamp. */}
-                <SaveNotice notice={notice === INCOMPLETE_NOTICE ? null : notice} />
+                <SaveNotice notice={notice} kind={noticeKind} />
                 {answersEditable ? (
                   <Button variant="link" busy={busy} onClick={() => void autoSave.flush()}>
                     Save Draft
@@ -651,7 +704,7 @@ export function EmployeeDashboardPage() {
                           </Button>
                         </div>
                         <div>
-                          <SaveNotice notice={notice} />
+                          <SaveNotice notice={notice} kind={noticeKind} />
                           <Button className="btn--sentence" onClick={() =>
                             downloadSelfEvaluationPdf(
                               draft,
@@ -683,7 +736,7 @@ export function EmployeeDashboardPage() {
                       <div className="form-actions wizard-actions form-actions--split">
                         <div />
                         <div>
-                          <SaveNotice notice={notice} />
+                          <SaveNotice notice={notice} kind={noticeKind} />
                           <Button variant="link" busy={busy} onClick={() => void autoSave.flush()}>
                             Save Draft
                           </Button>
@@ -716,7 +769,7 @@ export function EmployeeDashboardPage() {
                     <div className="form-actions wizard-actions form-actions--split">
                       <div />
                       <div>
-                        <SaveNotice notice={notice} />
+                        <SaveNotice notice={notice} kind={noticeKind} />
                         <Button className="btn--sentence" onClick={() =>
                           downloadSelfEvaluationPdf(
                             draft,
@@ -781,9 +834,9 @@ export function EmployeeDashboardPage() {
         onClose={() => setSubmitOutcome(null)}
       >
         <div className="modal__body">
-          <p>Your self-evaluation was not submitted. Please try again.</p>
+          <p className="modal__error-title">Your self-evaluation was not submitted. Please try again.</p>
           {notice !== null ? (
-            <p className="muted">{notice}</p>
+            <p className="modal__error-detail">{notice}</p>
           ) : null}
         </div>
         <div className="modal__actions">
@@ -814,13 +867,21 @@ export function EmployeeDashboardPage() {
   )
 }
 
-const INCOMPLETE_NOTICE = 'Complete the flagged fields before submitting.'
 const ACKNOWLEDGMENT_NOTICE = 'Tick the acknowledgment at the bottom of the page before submitting.'
 
-function SaveNotice({ notice }: { notice: string | null }): ReactNode {
+function SaveNotice({
+  notice,
+  kind = 'info',
+}: {
+  notice: string | null
+  kind?: 'info' | 'error'
+}): ReactNode {
   if (notice === null) return null
   return (
-    <p className="muted save-stamp" role="status">
+    <p
+      className={kind === 'error' ? 'save-stamp save-stamp--error' : 'muted save-stamp'}
+      role="status"
+    >
       {notice}
     </p>
   )

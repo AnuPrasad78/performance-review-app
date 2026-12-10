@@ -49,7 +49,7 @@ def test_receipt_bodies_name_the_employee_and_the_locking() -> None:
     assert html["contentType"] == "HTML"
     body = html["content"]
     assert "Asha Menon" in body
-    assert "10 January 2027" in body
+    assert "Jan. 10, 2027" in body
     for phrase in ("submitted successfully", "manager review window closes", "2026"):
         assert phrase in body
 
@@ -61,7 +61,7 @@ def test_receipt_stamp_renders_in_the_submitters_zone() -> None:
         roster_employee(), CYCLE, moment, display_timezone="Asia/Kolkata"
     )["message"]["body"]["content"]
 
-    assert "10 January 2027 at 10:00 am" in content
+    assert "Jan. 10, 2027 at 10:00 am" in content
     assert "UTC" not in content and "IST" not in content
 
 
@@ -71,7 +71,7 @@ def test_receipt_stamp_falls_back_to_utc_for_an_unknown_zone() -> None:
         roster_employee(), CYCLE, moment, display_timezone="Mars/Olympus"
     )["message"]["body"]["content"]
 
-    assert "10 January 2027 at 2:05 pm" in content
+    assert "Jan. 10, 2027 at 2:05 pm" in content
 
 
 async def test_blank_sender_is_disabled_before_any_network(monkeypatch) -> None:
@@ -140,7 +140,7 @@ def test_reminder_subject_carries_the_review_and_the_deadline() -> None:
 
     assert subject.startswith("Reminder:")
     assert "2026 Annual Performance Review" in subject
-    assert "15 January 2027" in subject  # CYCLE.submission_deadline, receipt date style
+    assert "Jan. 15, 2027" in subject  # CYCLE.submission_deadline, receipt date style
 
 
 def test_reminder_progress_copy_covers_all_branches() -> None:
@@ -177,7 +177,7 @@ def test_reminder_days_left_copy() -> None:
     assert "1 day left" in last_day
     assert "14 days left" in weeks
     assert "deadline is today" in today
-    assert "15 January 2027 has passed" in overdue
+    assert "Jan. 15, 2027 has passed" in overdue
     assert "contact your HR team" in overdue
 
 

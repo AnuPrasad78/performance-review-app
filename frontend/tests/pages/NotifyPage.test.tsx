@@ -210,7 +210,7 @@ describe('NotifyPage', () => {
     })
     // The toast says the chosen moment; the machine's zone decides the
     // clock part, so only the shape is pinned.
-    expect(await screen.findByText(/Reminder scheduled for .+Dec, \d{1,2}:\d{2}/)).toBeInTheDocument()
+    expect(await screen.findByText(/Reminder scheduled for \w{3}\. \d{1,2}, \d{1,2}:\d{2}/)).toBeInTheDocument()
     // The immediate path stayed out of this flow.
     expect(sendSelfEvalRemindersMock).not.toHaveBeenCalled()
     expect(await screen.findByText('0 selected')).toBeInTheDocument()
@@ -455,20 +455,20 @@ describe('NotifyPage', () => {
     })
     const { container } = render(page('logs'))
 
-    await screen.findByText(/Scheduled · 5 Dec/)
+    await screen.findByText(/Scheduled · Dec. 5/)
     // Asha owns both her events — one row apiece.
     expect(screen.getAllByText('Asha Menon')).toHaveLength(2)
     expect(screen.getAllByText('Bilal Khan')).toHaveLength(1)
 
     const rows = [...container.querySelectorAll('tbody tr')]
     expect(rows).toHaveLength(3)
-    expect(rows[0]?.textContent).toContain('Scheduled · 5 Dec')
+    expect(rows[0]?.textContent).toContain('Scheduled · Dec. 5')
     // The promise quotes nothing yet — its progress stays bare, never the
     // roster's 33% sneak in through thejoin.
     expect(rows[0]?.textContent).not.toContain('33%')
-    expect(rows[1]?.textContent).toContain('Emailed · 30 Nov')
+    expect(rows[1]?.textContent).toContain('Emailed · Nov. 30')
     expect(within(rows[1] as HTMLElement).getByText('20%')).toBeInTheDocument()
-    expect(rows[2]?.textContent).toContain('Emailed · 28 Nov')
+    expect(rows[2]?.textContent).toContain('Emailed · Nov. 28')
     expect(within(rows[2] as HTMLElement).getByText('45%')).toBeInTheDocument()
   })
 
@@ -484,7 +484,7 @@ describe('NotifyPage', () => {
     })
     render(page('logs'))
 
-    await screen.findByText(/Emailed · 30 Nov/)
+    await screen.findByText(/Emailed · Nov. 30/)
     expect(within(rowOf('Asha Menon')).queryByText('33%')).not.toBeInTheDocument()
   })
 
@@ -501,7 +501,7 @@ describe('NotifyPage', () => {
 
     // The page opens newest first — the December promise on top, the header
     // wearing the descending arrow.
-    await screen.findByText(/Scheduled · 5 Dec/)
+    await screen.findByText(/Scheduled · Dec. 5/)
     const header = screen.getByRole('button', { name: 'Sort by Notification' })
     expect(header.closest('th')).toHaveAttribute('aria-sort', 'descending')
 
@@ -512,8 +512,8 @@ describe('NotifyPage', () => {
     // Choosing oldest through the menu flips the rows.
     await user.click(within(menu).getByRole('button', { name: 'Oldest first' }))
     const rows = [...container.querySelectorAll('tbody tr')]
-    expect(rows[0]?.textContent).toContain('Emailed · 28 Nov')
-    expect(rows[1]?.textContent).toContain('Scheduled · 5 Dec')
+    expect(rows[0]?.textContent).toContain('Emailed · Nov. 28')
+    expect(rows[1]?.textContent).toContain('Scheduled · Dec. 5')
     expect(screen.getByRole('button', { name: 'Sort by Notification' }).closest('th')).toHaveAttribute(
       'aria-sort',
       'ascending',
@@ -556,8 +556,12 @@ describe('NotifyPage', () => {
     // Asha's scanned mail reads Emailed with the moment it left; Bilal's
     // pending promise reads Scheduled with the moment it will leave. The
     // machine's zone sets the clock part, so only the day is pinned.
-    expect(within(rowOf('Asha Menon')).getByText(/Emailed · 30 Nov/)).toBeInTheDocument()
-    expect(within(rowOf('Bilal Khan')).getByText(/Scheduled · 5 Dec/)).toBeInTheDocument()
+    // The heading renders on mount but the rows join the roster and ledger
+    // reads — wait for the event cell itself, then the row is committed.
+    await screen.findByText(/Emailed · Nov. 30/)
+    expect(within(rowOf('Asha Menon')).getByText(/Emailed · Nov. 30/)).toBeInTheDocument()
+    await screen.findByText(/Scheduled · Dec. 5/)
+    expect(within(rowOf('Bilal Khan')).getByText(/Scheduled · Dec. 5/)).toBeInTheDocument()
   })
 
   it('claims individual rows through their checkboxes and counts them', async () => {
@@ -617,7 +621,7 @@ describe('NotifyPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Send reminders' })
     expect(within(dialog).getByText(/Send a completion reminder to 1 employee/)).toBeInTheDocument()
     expect(within(dialog).getByText(/Send a completion reminder to 1 employee/)).toBeInTheDocument()
-    expect(dialog.textContent).toContain('15 January 2027')
+    expect(dialog.textContent).toContain('Jan. 15, 2027')
 
     await user.click(within(dialog).getByRole('button', { name: 'Send right away' }))
 
@@ -730,7 +734,7 @@ describe('NotifyPage', () => {
       ],
     })
     render(page('logs'))
-    await screen.findByText(/Emailed · 30 Nov/)
+    await screen.findByText(/Emailed · Nov. 30/)
 
     await user.click(screen.getByRole('button', { name: 'Search, filter and sort' }))
     const panel = await screen.findByRole('dialog', { name: 'Search, filter and sort' })
@@ -816,7 +820,7 @@ describe('NotifyPage', () => {
       ],
     })
     render(page('logs'))
-    await screen.findByText(/Emailed · 30 Nov/)
+    await screen.findByText(/Emailed · Nov. 30/)
 
     // Quiet ledger and settled roster: no spinner.
     expect(
@@ -837,7 +841,7 @@ describe('NotifyPage', () => {
     )
     // The roster read parks; the standing log row stays and the spinner
     // answers — the Logs table says its own word.
-    expect(await screen.findByText(/Emailed · 30 Nov/)).toBeInTheDocument()
+    expect(await screen.findByText(/Emailed · Nov. 30/)).toBeInTheDocument()
     expect(
       screen.getByRole('status', { name: 'Loading notifications' }),
     ).toBeInTheDocument()
@@ -848,6 +852,6 @@ describe('NotifyPage', () => {
         screen.queryByRole('status', { name: 'Loading notifications' }),
       ).not.toBeInTheDocument()
     })
-    expect(await screen.findByText(/Emailed · 30 Nov/)).toBeInTheDocument()
+    expect(await screen.findByText(/Emailed · Nov. 30/)).toBeInTheDocument()
   })
 })
