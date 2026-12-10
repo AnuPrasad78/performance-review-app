@@ -44,7 +44,9 @@ export function isIsoInstant(value: string): boolean {
 export function formatInstant(iso: string): string {
   const parsed = new Date(iso)
   if (Number.isNaN(parsed.getTime())) return iso
-  const clock = parsed.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const clock = parsed
+    .toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    .toLowerCase()
   return `${MONTHS[parsed.getMonth()]} ${parsed.getDate()}, ${parsed.getFullYear()}, ${clock}`
 }
 

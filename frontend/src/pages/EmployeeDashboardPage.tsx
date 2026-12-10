@@ -125,7 +125,7 @@ export function EmployeeDashboardPage() {
       setRecord((current) =>
         current === null ? current : mergeRecordFromApi(current, result.data),
       )
-      setNoticeInfo(`Draft save on ${stamp ?? '—'}`)
+      setNoticeInfo(`Draft saved on ${stamp ?? '—'}`)
     },
     onError: (detail) => setNoticeError(`Save failed — ${detail}`),
   })
@@ -154,7 +154,7 @@ export function EmployeeDashboardPage() {
         // Returning is when the last-draft stamp matters: a fresh login
         // carries no client-side save history, so the server's is displayed.
         if (initial.submittedAt === null && initial.lastSavedAt !== null) {
-          setNoticeInfo(`Draft save on ${formatInstant(initial.lastSavedAt)}`)
+          setNoticeInfo(`Draft saved on ${formatInstant(initial.lastSavedAt)}`)
         }
       } else if (result.code === 'not_eligible') {
         // The cycle's joining-date cutoff: the welcome the recent joiner
@@ -567,7 +567,7 @@ export function EmployeeDashboardPage() {
                   onSummaryChange={(summary) => updateDraft((current) => ({ ...current, overallSummary: summary }))}
                 />
                 <BinaryChoice
-                  question="Did you work under any other manager apart from the current manager in the period Jan.–Dec. 2026?"
+                  question="Did you work under any manager other than your current manager during the period from Jan. 1, 2026 to Dec. 31, 2026?"
                   value={draft.priorManagerReview}
                   disabled={!answersEditable}
                   error={validation?.fieldErrors.priorManagerReview ?? null}
@@ -631,12 +631,12 @@ export function EmployeeDashboardPage() {
                 <SaveNotice notice={notice} kind={noticeKind} />
                 {answersEditable ? (
                   <Button variant="link" busy={busy} onClick={() => void autoSave.flush()}>
-                    Save Draft
+                    Save draft
                   </Button>
                 ) : null}
                 {!answersEditable && record.commitmentsEditable && step.key === 'commitments' ? (
                   <Button variant="link" busy={busy} onClick={() => void autoSave.flush()}>
-                    Save Draft
+                    Save draft
                   </Button>
                 ) : null}
                 {showNext ? (
@@ -738,7 +738,7 @@ export function EmployeeDashboardPage() {
                         <div>
                           <SaveNotice notice={notice} kind={noticeKind} />
                           <Button variant="link" busy={busy} onClick={() => void autoSave.flush()}>
-                            Save Draft
+                            Save draft
                           </Button>
                           <Button
                             className="btn--sentence"
