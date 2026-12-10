@@ -1360,7 +1360,7 @@ a { color: var(--teal-deep); }
   background: var(--teal-deep);
   border-color: var(--teal-deep);
 }
-.submitted-banner__download-icon { width: 14px; height: 14px; }
+.submitted-banner__download-icon { width: 24px; height: 24px; }
 /* the welcome sheet needs no border of its own and reads at the 14px scale */
 .card--welcome { border: none; }
 .card--welcome .card__caption { font-size: 14px; color: #47a2b0; }
