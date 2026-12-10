@@ -411,7 +411,7 @@ describe('EmployeeDashboardPage — forward gating', () => {
     // The steps-nav buttons carry "N <title>" accessible names.
     expect(screen.getByRole('button', { name: /Rating/ })).toBeEnabled()
     expect(screen.getByRole('button', { name: /Forward Commitments/ })).toBeEnabled()
-    expect(screen.getByRole('button', { name: /Review & submit/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /Review & Submit/ })).toBeEnabled()
   })
 
   it('never fires the submit POST from navigation alone', async () => {

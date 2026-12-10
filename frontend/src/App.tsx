@@ -44,7 +44,7 @@ function AdminLayout() {
 function EmployeeLayout() {
   return (
     <SessionProfileProvider>
-      <BrandBar label="Talent & Culture" />
+      <BrandBar label="MyPerformance Hub" />
       <Outlet />
     </SessionProfileProvider>
   )

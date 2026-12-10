@@ -58,7 +58,7 @@ const STEPS: readonly WizardStep[] = [
   { key: 'questions', title: 'Self-Evaluation' },
   { key: 'overall', title: 'Rating' },
   { key: 'commitments', title: 'Forward Commitments' },
-  { key: 'signoff', title: 'Review & submit' },
+  { key: 'signoff', title: 'Review & Submit' },
 ]
 
 export function EmployeeDashboardPage() {

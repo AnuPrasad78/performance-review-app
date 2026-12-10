@@ -1,7 +1,7 @@
 import nginxTemplate from '../../nginx/default.conf.template?raw'
 
 function apiLocationBlock(): string {
-  const match = /location \/api\/ \{([\s\S]*?)\n\s*\}\n/.exec(nginxTemplate)
+  const match = /location \/api\/ \{([\s\S]*?)\n\s*\}\r?\n/.exec(nginxTemplate)
   if (match?.[1] === undefined) throw new Error('no `location /api/` block in the nginx template')
   return match[1]
 }
