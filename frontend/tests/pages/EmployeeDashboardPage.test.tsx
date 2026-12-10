@@ -167,7 +167,7 @@ describe('EmployeeDashboardPage — shell', () => {
     expect(await screen.findByRole('heading', { name: 'Annual Performance Review 2026' })).toBeInTheDocument()
     // The period line carries a bold span for the dates, so match the element.
     const period = await screen.findByText((_, element) => element?.className === 'hero__meta')
-    expect(period).toHaveTextContent('Review Period: Jan. 1, 2026 to Dec. 31, 2026')
+    expect(period).toHaveTextContent('Review Period: Jan. 1–Dec. 31, 2026')
     const steps = await screen.findAllByText('Self-Evaluation')
     expect(steps.length).toBeGreaterThan(0)
     expect(document.querySelector('.steps-nav__step.is-active')).not.toBeNull()
@@ -844,7 +844,7 @@ describe('EmployeeDashboardPage — supporting documents', () => {
 
     // The gate reads unanswered first, and the panel hides behind it.
     expect(
-      await screen.findByText(/Did you work under any other manager apart from the current manager in between the period from Jan 2026 to Dec 2026/),
+      await screen.findByText(/Did you work under any other manager apart from the current manager in the period Jan.–Dec. 2026/),
     ).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Response documents from previous manager' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Yes' }))
@@ -980,7 +980,7 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     // Answered Yes on another machine: the record carries the choice, the
     // read-only form repeats no answered question or upload controls — the
     // sign-off summary is the record.
-    expect(screen.queryByText('Did you work under any other manager apart from the current manager in between the period from Jan 2026 to Dec 2026?')).not.toBeInTheDocument()
+    expect(screen.queryByText('Did you work under any other manager apart from the current manager in the period Jan.–Dec. 2026?')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Upload documents' })).not.toBeInTheDocument()
   })
 

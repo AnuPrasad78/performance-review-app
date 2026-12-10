@@ -47,3 +47,23 @@ export function formatInstant(iso: string): string {
   const clock = parsed.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
   return `${MONTHS[parsed.getMonth()]} ${parsed.getDate()}, ${parsed.getFullYear()}, ${clock}`
 }
+
+/** The company range standard: "MON. DD–DD, YYYY" inside one month
+    ("Jan. 1–15, 2026"), "MON. DD–MON. DD, YYYY" across months of one year
+    ("Jan. 1–Dec. 31, 2026"). A range spanning two years is outside the
+    standard, so it falls back to the two single dates joined with " to ". */
+export function formatIsoDateRange(startIso: string, endIso: string): string {
+  const start = new Date(startIso + 'T00:00:00')
+  const end = new Date(endIso + 'T00:00:00')
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return `${formatIsoDate(startIso)} to ${formatIsoDate(endIso)}`
+  }
+  if (start.getFullYear() !== end.getFullYear()) {
+    return `${formatIsoDate(startIso)} to ${formatIsoDate(endIso)}`
+  }
+  const year = start.getFullYear()
+  const span = `${MONTHS[end.getMonth()]} ${end.getDate()}, ${year}`
+  if (start.getMonth() !== end.getMonth()) return `${MONTHS[start.getMonth()]} ${start.getDate()}–${span}`
+  return `${MONTHS[start.getMonth()]} ${start.getDate()}–${end.getDate()}, ${year}`
+}
+

@@ -52,7 +52,7 @@ export function SupportingDocumentsPanel({
   const caption = purpose === 'prior-manager' ? 'Response documents from previous manager' : 'Additional evidence documents'
   const prompt =
     purpose === 'prior-manager'
-      ? 'Upload the prior/another manager response for the review period of Jan 2026 to Dec 2026.'
+      ? 'Upload the prior/another manager response for the review period of Jan.–Dec. 2026.'
       : 'Optional — attach any additional evidence that supports your review, such as client appreciation emails or awards.'
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
@@ -252,8 +252,8 @@ export function SupportingDocumentsPanel({
               onMouseLeave={closeGuideUnlessHovering}
             >
               <p className="documents-guide__intro">
-                If you reported to a manager at any time during the review period of Jan 2026 to
-                Dec 2026, follow these steps:
+                If you reported to a manager at any time during the review period of
+                Jan.–Dec. 2026, follow these steps:
               </p>
               <ol className="guide-steps">
                 {PRIOR_MANAGER_REVIEW_STEPS.map((step) => (

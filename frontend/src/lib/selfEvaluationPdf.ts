@@ -305,7 +305,7 @@ function identityTable(flow: Flow, employee: Employee): void {
     ['Reporting Manager', firstValue(employee.reportingManager)],
     ['Delivery Head', firstValue(employee.deliveryHead)],
     ['Business Partner', firstValue(employee.businessPartner)],
-    ['Performance Review Period', 'Jan. 1, 2026 to Dec. 31, 2026'],
+    ['Performance Review Period', 'Jan. 1–Dec. 31, 2026'],
   ]
   const leftWidth = (4713 / 9350) * CONTENT_W_MM
   const columnSplit = MARGIN_MM + leftWidth
