@@ -751,9 +751,15 @@ describe('EmployeeDashboardPage — forward commitments', () => {
     expect(screen.queryByRole('button', { name: 'Download' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Next/ })).not.toBeInTheDocument()
 
+    // The Update action idles until the sheet carries a new forward commitment.
+    const updateButton = screen.getByRole('button', { name: 'Update commitments' })
+    expect(updateButton).toBeDisabled()
+    await user.type(screen.getByLabelText('Commitment 1'), ' and ship it')
+    expect(updateButton).toBeEnabled()
+
     // Update Commitments opens the preview: the reference success banner with
     // its own Download, and Back leading back to the sheet.
-    await user.click(screen.getByRole('button', { name: 'Update commitments' }))
+    await user.click(updateButton)
     expect(await screen.findByText('Forward commitments updated successfully.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Download self evaluation' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^← Back$/ })).toBeInTheDocument()

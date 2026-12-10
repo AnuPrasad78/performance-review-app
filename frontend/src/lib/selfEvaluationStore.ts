@@ -29,6 +29,9 @@ export interface SelfEvaluationRecord {
   /** The server's day the submitted review's commitments lock — the date the
       submitted view's note quotes. */
   goalSubmissionDeadline: string
+  /** The commitments as last answered to the server: the Update action stays
+      idle until the sheet differs from this snapshot. */
+  commitmentsBaseline: readonly ForwardCommitment[]
   /** Server-owned last-save stamp for the "Last saved at" display. */
   lastSavedAt: string | null
 }
@@ -119,7 +122,9 @@ function managerCommentOf(value: string): string | null {
 /** Workflow-state refresh after a save. The server echo is at most as new as
     the client draft (typing continued during the request), so only the
     server-owned fields — dates, deadline, lock flag — are taken back; the
-    local draft keeps every unsaved keystroke instead of being clobbered. */
+    local draft keeps every unsaved keystroke instead of being clobbered.
+    The commitments baseline follows the echo: what the round trip stored is
+    now the answered state the Update action compares against. */
 export function mergeRecordFromApi(
   record: SelfEvaluationRecord,
   data: SelfEvaluationWire,
@@ -132,6 +137,7 @@ export function mergeRecordFromApi(
     deadlinePassed: data.deadlinePassed,
     commitmentsEditable: data.commitmentsEditable,
     goalSubmissionDeadline: data.goalSubmissionDeadline,
+    commitmentsBaseline: commitmentsFromApi(data.forwardCommitments),
   }
 }
 
@@ -159,6 +165,7 @@ export function recordFromApi(data: SelfEvaluationWire): SelfEvaluationRecord {
     deadlinePassed: data.deadlinePassed,
     commitmentsEditable: data.commitmentsEditable,
     goalSubmissionDeadline: data.goalSubmissionDeadline,
+    commitmentsBaseline: draft.commitments,
     lastSavedAt: data.lastSavedAt,
   }
 }

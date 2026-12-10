@@ -322,6 +322,19 @@ export function EmployeeDashboardPage() {
     </>
   )
   const busy = autoSave.saving || submitting
+  /** The Update action sends what the sheet holds; it stays idle until some
+      commitment's own text left the last answered state — rows the form pads
+      for display do not count as news. */
+  const commitmentsDirty =
+    draft.commitments.length !== record.commitmentsBaseline.length ||
+    draft.commitments.some((commitment, index) => {
+      const answered = record.commitmentsBaseline[index]
+      return (
+        answered === undefined ||
+        answered.commitment !== commitment.commitment ||
+        answered.support !== commitment.support
+      )
+    })
   const errorFor = (questionId: AssessmentQuestionId): string | null =>
     validation?.fieldErrors.questionErrors[questionId] ?? null
 
@@ -718,8 +731,9 @@ export function EmployeeDashboardPage() {
                             Save Draft
                           </Button>
                           <Button
-                            className="btn--sentence"
+                            className="btn--sentence commitments-update"
                             busy={busy}
+                            disabled={!commitmentsDirty}
                             onClick={() => {
                               void autoSave.flush()
                               setGoalsPreviewOpen(true)
