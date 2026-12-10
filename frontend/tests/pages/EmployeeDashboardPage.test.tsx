@@ -462,6 +462,7 @@ describe('EmployeeDashboardPage — submit gate', () => {
 
   it('refuses submission on Yes until at least one document is attached', async () => {
     const user = userEvent.setup()
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
     // The gate reads Yes, the ledger is empty — the answer without its
     // evidence is an incomplete form, here and on the backend alike.
     vi.stubGlobal(
@@ -496,6 +497,11 @@ describe('EmployeeDashboardPage — submit gate', () => {
       ),
     ).toBeInTheDocument()
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+    // The reader lands on the flagged field, not the section top.
+    await waitFor(() =>
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' }),
+    )
+    scrollIntoView.mockRestore()
   })
 
   it('keeps the commitments step free to leave but submission answers to the mandatory row check', async () => {
