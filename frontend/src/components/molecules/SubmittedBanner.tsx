@@ -24,7 +24,7 @@ export function SubmittedBanner({ heading, note, onDownload }: SubmittedBannerPr
       </div>
       <Button className="submitted-banner__download" onClick={onDownload}>
         <img className="submitted-banner__download-icon" src={downloadUrl} alt="" />
-        Download self evaluation
+        Download self-evaluation
       </Button>
     </div>
   )

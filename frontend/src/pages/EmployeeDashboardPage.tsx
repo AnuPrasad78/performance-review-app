@@ -737,7 +737,7 @@ export function EmployeeDashboardPage() {
                   ) : (
                     <>
                       <SubmittedBanner
-                        heading="Self evaluation submitted successfully."
+                        heading="Self-evaluation submitted successfully."
                         note={commitmentsEditableNote}
                         onDownload={() => downloadSelfEvaluationPdf(draft, 'Self Evaluation')}
                       />

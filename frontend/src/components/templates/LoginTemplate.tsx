@@ -3,7 +3,7 @@ import { Icon, type IconName } from '../atoms/Icon'
 import logoUrl from '../../assets/emids-logo.svg'
 
 const FEATURES: ReadonlyArray<{ icon: IconName; label: string }> = [
-  { icon: 'user', label: 'Write and submit self-assessments' },
+  { icon: 'user', label: 'Write and submit self-evaluation' },
   { icon: 'chart', label: 'Track your review progress' },
   { icon: 'users', label: 'Reviewer feedback and sign-off' },
   { icon: 'lock', label: 'Confidential and secure workspace' },

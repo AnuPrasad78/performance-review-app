@@ -741,9 +741,9 @@ describe('EmployeeDashboardPage — forward commitments', () => {
     // The submitted banner carries the announcement, the note's lock date,
     // and the download action; the goals sheet is the only content below it,
     // and Update commitments swaps it for the read-only preview.
-    expect(await screen.findByText('Self evaluation submitted successfully.')).toBeInTheDocument()
+    expect(await screen.findByText('Self-evaluation submitted successfully.')).toBeInTheDocument()
     expect(screen.getByText((_, element) => element?.className === 'submitted-banner__note')).toHaveTextContent('Feb. 15, 2027')
-    expect(screen.getByRole('button', { name: 'Download self evaluation' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download self-evaluation' })).toBeInTheDocument()
     expect(document.querySelector('.steps-nav')).not.toBeInTheDocument()
     expect(screen.getByDisplayValue('Own the intake rewrite')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeInTheDocument()
@@ -761,7 +761,7 @@ describe('EmployeeDashboardPage — forward commitments', () => {
     // its own Download, and Back leading back to the sheet.
     await user.click(updateButton)
     expect(await screen.findByText('Forward commitments updated successfully.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Download self evaluation' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download self-evaluation' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^← Back$/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save Draft' })).not.toBeInTheDocument()
 
@@ -808,7 +808,7 @@ describe('EmployeeDashboardPage — submission deadline', () => {
     )
 
     render(page())
-    await screen.findByText('Self evaluation submitted successfully.')
+    await screen.findByText('Self-evaluation submitted successfully.')
 
     expect(screen.queryByText(/Days Left/)).not.toBeInTheDocument()
     // The announcement card stays, confirming the submission in its place.
