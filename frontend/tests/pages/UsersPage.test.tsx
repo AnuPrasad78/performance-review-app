@@ -109,6 +109,7 @@ function wireEvaluation(employee: Employee): SelfEvaluationWire {
     employee,
     reviewYear: 2026,
     submissionDeadline: '2027-01-15T10:00:00+00:00',
+    goalSubmissionDeadline: '2027-02-15',
     deadlinePassed: false,
     submittedAt: '2026-11-01',
     employeeSignedAt: '2026-11-01',

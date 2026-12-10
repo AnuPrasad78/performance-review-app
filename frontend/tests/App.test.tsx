@@ -80,6 +80,7 @@ const OPEN_EVALUATION: SelfEvaluationWire = {
   },
   reviewYear: 2026,
   submissionDeadline: '2027-01-15T10:00:00+00:00',
+  goalSubmissionDeadline: '2027-02-15',
   deadlinePassed: false,
   submittedAt: null,
   employeeSignedAt: null,

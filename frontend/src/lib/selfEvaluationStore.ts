@@ -26,6 +26,9 @@ export interface SelfEvaluationRecord {
   deadlinePassed: boolean
   /** Server-owned lock flag: open reviews and post-submit-before-manager-end. */
   commitmentsEditable: boolean
+  /** The server's day the submitted review's commitments lock — the date the
+      submitted view's note quotes. */
+  goalSubmissionDeadline: string
   /** Server-owned last-save stamp for the "Last saved at" display. */
   lastSavedAt: string | null
 }
@@ -128,6 +131,7 @@ export function mergeRecordFromApi(
     submissionDeadline: data.submissionDeadline,
     deadlinePassed: data.deadlinePassed,
     commitmentsEditable: data.commitmentsEditable,
+    goalSubmissionDeadline: data.goalSubmissionDeadline,
   }
 }
 
@@ -154,6 +158,7 @@ export function recordFromApi(data: SelfEvaluationWire): SelfEvaluationRecord {
     submissionDeadline: data.submissionDeadline,
     deadlinePassed: data.deadlinePassed,
     commitmentsEditable: data.commitmentsEditable,
+    goalSubmissionDeadline: data.goalSubmissionDeadline,
     lastSavedAt: data.lastSavedAt,
   }
 }

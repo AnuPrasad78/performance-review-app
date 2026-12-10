@@ -7,12 +7,13 @@ import { SupportingDocumentsPanel } from '../components/organisms/SupportingDocu
 import { ForwardCommitmentsPanel } from '../components/organisms/ForwardCommitmentsPanel'
 import { ReviewSignoffPanel } from '../components/organisms/ReviewSignoffPanel'
 import { BinaryChoice } from '../components/molecules/BinaryChoice'
+import { SubmittedBanner } from '../components/molecules/SubmittedBanner'
 import { Button } from '../components/atoms/Button'
 import { Skeleton } from '../components/atoms/Skeleton'
 import { Card } from '../components/atoms/Card'
 import { Modal } from '../components/molecules/Modal'
 import { saveSelfEvaluation, submitSelfEvaluation, fetchSelfEvaluation } from '../lib/api'
-import { daysUntilDeadlineUtc, formatInstant } from '../lib/dates'
+import { daysUntilDeadlineUtc, formatInstant, formatIsoDate } from '../lib/dates'
 import { downloadSelfEvaluationPdf } from '../lib/selfEvaluationPdf'
 import { useDeadlineClock } from '../hooks/useDeadlineClock'
 import {
@@ -664,29 +665,6 @@ export function EmployeeDashboardPage() {
               </>
             ) : (
               <>
-                <nav className="steps-nav" aria-label="Review sections">
-                  {STEPS.map((stepEntry, index) => {
-                    const classes = [
-                      'steps-nav__step',
-                      index === sectionIndex ? 'is-active' : '',
-                      stepDone[index] ? 'is-done' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ')
-                    return (
-                      <span
-                        key={stepEntry.key}
-                        className={classes}
-                        aria-current={index === sectionIndex ? 'step' : undefined}
-                      >
-                        <span className="steps-nav__num" aria-hidden="true">
-                          {stepDone[index] ? '✓' : index + 1}
-                        </span>
-                        <span className="steps-nav__label">{stepEntry.title}</span>
-                      </span>
-                    )
-                  })}
-                </nav>
                 {record.commitmentsEditable ? (
                   goalsPreviewOpen ? (
                     <>
@@ -718,12 +696,15 @@ export function EmployeeDashboardPage() {
                     </>
                   ) : (
                     <>
-                      <Card caption="Submitted — commitments stay open" captionAccent className="card--commitments-open">
-                        <p className="committed-open-note">
-                          Your self-evaluation is read-only now. The forward commitments stay
-                          editable until the goal submission deadline.
-                        </p>
-                      </Card>
+                      <SubmittedBanner
+                        note={
+                          <>
+                            Note: <strong>Forward commitments</strong> stay editable until{' '}
+                            <strong>{formatIsoDate(record.goalSubmissionDeadline)}</strong>
+                          </>
+                        }
+                        onDownload={() => downloadSelfEvaluationPdf(draft, 'Self Evaluation')}
+                      />
                       <ForwardCommitmentsPanel
                         commitments={draft.commitments}
                         readOnly={false}

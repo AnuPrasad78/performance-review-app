@@ -1311,10 +1311,36 @@ a { color: var(--teal-deep); }
 .review-summary__answer--missing { color: rgba(213, 3, 42, 1); }
 /* uploaded file names in the sign-off read as a plain list, not a gap */
 .review-summary__documents { margin: 0; padding-left: 20px; list-style: disc; }
-/* the submitted sheet's notice: heavy ink at the design's size, above the
-   editable forward commitments */
-.committed-open-note { margin: 0; font-size: 14px; font-weight: 700; color: rgba(14, 14, 14, 1); }
-.card--commitments-open .card__caption { font-size: 14px; color: #47a2b0; }
+/* the submitted view's success banner (reference mock): check announcement
+   left, download action right, one white card above what stays editable */
+.submitted-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 17.6px 22.4px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+}
+.submitted-banner__icon { width: 34px; height: 34px; color: var(--teal); }
+.submitted-banner__text { flex: 1; min-width: 0; }
+.submitted-banner__title {
+  margin: 0;
+  font-family: 'Inter', var(--font);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--teal);
+}
+.submitted-banner__note {
+  margin: 1.6px 0 0;
+  font-family: 'Inter', var(--font);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.submitted-banner__note strong, .submitted-banner__note b { color: var(--ink-strong); font-weight: 700; }
+.submitted-banner__download { flex: none; }
 /* the welcome sheet needs no border of its own and reads at the 14px scale */
 .card--welcome { border: none; }
 .card--welcome .card__caption { font-size: 14px; color: #47a2b0; }

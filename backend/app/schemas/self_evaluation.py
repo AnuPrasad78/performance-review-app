@@ -51,6 +51,10 @@ class SelfEvaluationOut(ApiModel):
     employee: RosterEmployeeOut
     review_year: int
     submission_deadline: datetime.datetime
+    #: The day the submitted review's forward commitments lock. The submitted
+    #: view's note shows it as the "stay editable until" date, so the client
+    #: quotes the server's calendar instead of guessing one.
+    goal_submission_deadline: datetime.date
     #: Server-computed: now(UTC) > submission_deadline. The client renders the
     #: closed state and the countdown from this pair and never re-derives the
     #: calendar math — same ownership rule as commitments_editable below.

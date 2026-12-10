@@ -42,6 +42,8 @@ def test_no_evaluation_row_reads_as_an_empty_open_form() -> None:
     assert payload["forwardCommitments"] == []
     # An open review is its own commitment window: editable until submitted.
     assert payload["commitmentsEditable"] is True
+    # The submitted view's note quotes this as the lock date.
+    assert payload["goalSubmissionDeadline"] == "2027-02-15"
     # The profile card renders straight from this sub-object.
     assert payload["employee"]["employeeId"] == "EMP-V001"
     assert payload["employee"]["designation"] == "Software Engineer"

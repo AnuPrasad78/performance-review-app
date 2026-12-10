@@ -324,6 +324,9 @@ export interface SelfEvaluationWire {
   employee: Employee
   reviewYear: number
   submissionDeadline: string
+  /** The day the submitted review's forward commitments lock — the date the
+      submitted view's note quotes, owned by the server's calendar. */
+  goalSubmissionDeadline: string
   deadlinePassed: boolean
   submittedAt: string | null
   employeeSignedAt: string | null

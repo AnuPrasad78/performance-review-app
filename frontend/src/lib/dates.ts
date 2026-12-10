@@ -38,6 +38,12 @@ export function isIsoInstant(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}T\d{2}/.test(value) && !Number.isNaN(new Date(value).getTime())
 }
 
+/** Wire acceptance for bare calendar dates (YYYY-MM-DD), e.g. the goal
+    submission deadline the backend stores as a date column. */
+export function isIsoDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(new Date(value + 'T00:00:00').getTime())
+}
+
 /** An ISO instant to "Nov. 26, 2026, 10:42 AM" in local time — the single
     formatter for the "Last saved at / Auto saved at" copy. Falls back to
     the raw input when not parseable, like formatIsoDate does. */

@@ -42,7 +42,7 @@ import type {
   SupportingDocumentUploadResult,
   TopicResponses,
 } from './types'
-import { isIsoInstant } from './dates'
+import { isIsoDate, isIsoInstant } from './dates'
 import { REVIEW_STATUS_WORDS } from './reviewStatusStore'
 
 /** Same-origin /api by default (Vite dev proxy in dev); VITE_API_URL points at
@@ -172,6 +172,9 @@ function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
   if (typeof value.reviewYear !== 'number' || typeof value.submissionDeadline !== 'string') {
     return null
   }
+  if (!(typeof value.goalSubmissionDeadline === 'string' && isIsoDate(value.goalSubmissionDeadline))) {
+    return null
+  }
   if (!isIsoInstant(value.submissionDeadline)) return null
   if (typeof value.overallSummary !== 'string') return null
   if (!(value.priorManagerReview === null || typeof value.priorManagerReview === 'boolean')) {
@@ -185,6 +188,7 @@ function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
     employee,
     reviewYear: value.reviewYear,
     submissionDeadline: value.submissionDeadline,
+    goalSubmissionDeadline: value.goalSubmissionDeadline,
     deadlinePassed: value.deadlinePassed,
     submittedAt: value.submittedAt,
     employeeSignedAt: value.employeeSignedAt,

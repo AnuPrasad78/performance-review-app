@@ -185,6 +185,7 @@ def render_document(
         prior_manager_review=evaluation.prior_manager_review if evaluation is not None else None,
         forward_commitments=_commitments(evaluation),
         commitments_editable=_commitments_editable(evaluation, cycle),
+        goal_submission_deadline=cycle.goal_submission_deadline,
         last_saved_at=_last_saved_at(evaluation),
     )
 
