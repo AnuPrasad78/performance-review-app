@@ -6,7 +6,6 @@ export type IconName =
   | 'mail'
   | 'users'
   | 'upload'
-  | 'download'
   | 'calendar'
   | 'eye'
   | 'eye-off'
@@ -59,13 +58,6 @@ const GLYPHS: Record<IconName, ReactNode> = {
       <path d="M4 16v5h16v-5" />
       <path d="M12 15V4" />
       <path d="m9 7 3-3 3 3" />
-    </>
-  ),
-  download: (
-    <>
-      <path d="M4 16v5h16v-5" />
-      <path d="M12 4v11" />
-      <path d="m9 12 3 3 3-3" />
     </>
   ),
   calendar: (

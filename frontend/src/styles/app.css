@@ -1322,7 +1322,7 @@ a { color: var(--teal-deep); }
   border: 1px solid var(--hairline);
   border-radius: 8px;
 }
-.submitted-banner__icon { width: 34px; height: 34px; color: var(--teal); }
+.submitted-banner__icon { width: 34px; height: 34px; flex: none; }
 .submitted-banner__text { flex: 1; min-width: 0; }
 .submitted-banner__title {
   margin: 0;
@@ -1341,6 +1341,7 @@ a { color: var(--teal-deep); }
 }
 .submitted-banner__note strong, .submitted-banner__note b { color: var(--ink-strong); font-weight: 700; }
 .submitted-banner__download { flex: none; }
+.submitted-banner__download-icon { width: 14px; height: 14px; }
 /* the welcome sheet needs no border of its own and reads at the 14px scale */
 .card--welcome { border: none; }
 .card--welcome .card__caption { font-size: 14px; color: #47a2b0; }

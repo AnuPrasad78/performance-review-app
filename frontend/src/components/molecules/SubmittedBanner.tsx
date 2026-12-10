@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Button } from '../atoms/Button'
-import { Icon } from '../atoms/Icon'
+import checkCircleUrl from '../../assets/check-circle.svg'
+import downloadUrl from '../../assets/download.svg'
 
 export interface SubmittedBannerProps {
   /** The note under the heading; the caller owns its copy and any emphasis. */
@@ -14,13 +15,13 @@ export interface SubmittedBannerProps {
 export function SubmittedBanner({ note, onDownload }: SubmittedBannerProps) {
   return (
     <div className="submitted-banner" role="status">
-      <Icon className="submitted-banner__icon" name="circle-check" size={34} />
+      <img className="submitted-banner__icon" src={checkCircleUrl} alt="" />
       <div className="submitted-banner__text">
         <p className="submitted-banner__title">Self evaluation submitted successfully.</p>
         <p className="submitted-banner__note">{note}</p>
       </div>
       <Button className="submitted-banner__download" onClick={onDownload}>
-        <Icon name="download" size={15} />
+        <img className="submitted-banner__download-icon" src={downloadUrl} alt="" />
         Download self evaluation
       </Button>
     </div>
