@@ -72,6 +72,9 @@ export function EmployeeDashboardPage() {
   /** Placeholder bands wait 180ms before showing — fast answers never flash. */
   const skeletonVisible = useDelaySkeleton(record === null)
   const [notEligible, setNotEligible] = useState<string | null>(null)
+  /** The SSO-verified person the roster does not carry: a welcome card of
+      its own — "MyPerformance Hub" — distinct from the recent joiner's. */
+  const [notEnrolled, setNotEnrolled] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   /** Wording and colour travel together: submission refusals read red, draft
@@ -161,6 +164,10 @@ export function EmployeeDashboardPage() {
         // The cycle's joining-date cutoff: the welcome the recent joiner
         // sees at sign-in, in the server's own wording.
         setNotEligible(result.detail)
+      } else if (result.code === 'not_enrolled') {
+        // SSO-verified but not on the roster: the person is in the app, the
+        // cycle just is not theirs — the MyPerformance Hub welcome card.
+        setNotEnrolled(result.detail)
       } else {
         setLoadError(result.detail)
       }
@@ -216,6 +223,21 @@ export function EmployeeDashboardPage() {
           <div className="hero-card__body">
             <Card caption="Welcome to Emids" captionAccent className="card--welcome">
               <p>{notEligible}</p>
+            </Card>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (notEnrolled !== null) {
+    return (
+      <div className="hero-page">
+        <HeroHeader greeting={greeting} />
+        <div className="hero-card brand-frame">
+          <div className="hero-card__body">
+            <Card caption="Welcome to MyPerformance Hub" captionAccent className="card--welcome card--welcome--off-roster">
+              <p>{notEnrolled}</p>
             </Card>
           </div>
         </div>
