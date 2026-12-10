@@ -172,8 +172,13 @@ function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
   if (typeof value.reviewYear !== 'number' || typeof value.submissionDeadline !== 'string') {
     return null
   }
+  // null is the backend's word for a cycle that dates no lock day
+  // (SelfEvaluationOut.goal_submission_deadline).
   if (
-    !(value.goalSubmissionDeadline === '' || (typeof value.goalSubmissionDeadline === 'string' && isIsoDate(value.goalSubmissionDeadline)))
+    !(
+      value.goalSubmissionDeadline === null ||
+      (typeof value.goalSubmissionDeadline === 'string' && isIsoDate(value.goalSubmissionDeadline))
+    )
   ) {
     return null
   }
