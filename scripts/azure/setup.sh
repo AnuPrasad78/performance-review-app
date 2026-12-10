@@ -107,15 +107,22 @@ set_secret() { az keyvault secret set --vault-name "$KEY_VAULT_NAME" -n "$1" --v
 # Binds CUSTOM_HOSTNAME to the web app with a free managed certificate. Azure
 # validates DNS itself, so until the records exist this prints them and fails.
 bind_custom_hostname() { # <default host>
-  local bound verification out
+  local bound listed verification out
   exists az containerapp show -g "$RESOURCE_GROUP" -n "$WEB_APP_NAME" || {
     warn "the web app does not exist yet; re-run setup to bind $CUSTOM_HOSTNAME"; return 1; }
   bound=$(az containerapp hostname list -g "$RESOURCE_GROUP" -n "$WEB_APP_NAME" \
     --query "[?name=='$CUSTOM_HOSTNAME' && bindingType=='SniEnabled'] | length(@)" -o tsv)
   [[ $bound == 1 ]] && { echo "  bound"; return 0; }
-  if out=$(az containerapp hostname bind -g "$RESOURCE_GROUP" -n "$WEB_APP_NAME" \
-      --hostname "$CUSTOM_HOSTNAME" --environment "$CONTAINERAPPS_ENV_NAME" \
-      --validation-method CNAME -o none 2>&1); then
+  listed=$(az containerapp hostname list -g "$RESOURCE_GROUP" -n "$WEB_APP_NAME" \
+    --query "[?name=='$CUSTOM_HOSTNAME'] | length(@)" -o tsv)
+  # Azure issues a managed certificate only for a hostname already on the app
+  # (RequireCustomHostnameInEnvironment), so add it unbound first. Both steps
+  # validate the DNS records; issuing the certificate takes several minutes.
+  if out=$({ [[ $listed == 1 ]] || az containerapp hostname add -g "$RESOURCE_GROUP" \
+        -n "$WEB_APP_NAME" --hostname "$CUSTOM_HOSTNAME" -o none; } 2>&1 &&
+      az containerapp hostname bind -g "$RESOURCE_GROUP" -n "$WEB_APP_NAME" \
+        --hostname "$CUSTOM_HOSTNAME" --environment "$CONTAINERAPPS_ENV_NAME" \
+        --validation-method CNAME -o none 2>&1); then
     echo "  bound with a managed certificate"; return 0
   fi
   verification=$(az containerapp env show -g "$RESOURCE_GROUP" -n "$CONTAINERAPPS_ENV_NAME" \
