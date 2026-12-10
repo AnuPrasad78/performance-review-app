@@ -14,7 +14,7 @@ function atCap(): ForwardCommitment[] {
 }
 
 describe('ForwardCommitmentsPanel', () => {
-  it('offers Add More while fewer than the cap is filled', () => {
+  it('offers Add more while fewer than the cap is filled', () => {
     render(
       <ForwardCommitmentsPanel
         commitments={[row(1, 'one'), row(2, 'two'), row(3, '')]}
@@ -27,7 +27,7 @@ describe('ForwardCommitmentsPanel', () => {
     expect(screen.getByRole('button', { name: 'Add commitment' })).toBeInTheDocument()
   })
 
-  it('hides Add More once ten commitments are filled', () => {
+  it('hides Add more once ten commitments are filled', () => {
     render(
       <ForwardCommitmentsPanel
         commitments={atCap()}
@@ -40,7 +40,7 @@ describe('ForwardCommitmentsPanel', () => {
     expect(screen.queryByRole('button', { name: 'Add commitment' })).not.toBeInTheDocument()
   })
 
-  it('keeps Add More away from read-only renders even below the cap', () => {
+  it('keeps Add more away from read-only renders even below the cap', () => {
     render(
       <ForwardCommitmentsPanel
         commitments={[row(1, 'one')]}

@@ -45,7 +45,7 @@ export function ForwardCommitmentsPanel({
         <span className="commitments__col-label">
           Support required<span className="req"> *</span>
         </span>
-        <span className="commitments__col-label">Manager Comments</span>
+        <span className="commitments__col-label">Manager comments</span>
       </div>
       {commitments.map((commitment, index) => (
         <div key={commitment.id} className="commitments__item">
@@ -101,7 +101,7 @@ export function ForwardCommitmentsPanel({
           aria-label="Add commitment"
           onClick={onAdd}
         >
-          Add More
+          Add more
         </Button>
       ) : null}
     </div>

@@ -131,7 +131,7 @@ export function ReviewSignoffPanel({
               <tr>
                 <th scope="col">Commitments</th>
                 <th scope="col">Support required</th>
-                <th scope="col">Manager Comments</th>
+                <th scope="col">Manager comments</th>
               </tr>
             </thead>
             <tbody>
