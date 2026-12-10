@@ -6,14 +6,16 @@ export function todayIsoDate(): string {
   return `${now.getFullYear()}-${month}-${day}`
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
+/** Month labels of the company date standard ("MON. DD, YYYY"): three-letter
+    abbreviations with a period, except the short months March–July, which
+    stay full words. Used as-is — a bare label already carries its period. */
+export const MONTHS = ['Jan.', 'Feb.', 'March', 'April', 'May', 'June', 'July', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'] as const
 
-/** "2027-01-15" → "15-Jan-2027". Falls back to the raw input when not a date. */
+/** "2027-01-15" → "Jan. 15, 2027". Falls back to the raw input when not a date. */
 export function formatIsoDate(isoDate: string): string {
   const parsed = new Date(isoDate + 'T00:00:00')
   if (Number.isNaN(parsed.getTime())) return isoDate
-  const day = String(parsed.getDate()).padStart(2, '0')
-  return `${day}-${MONTHS[parsed.getMonth()]}-${parsed.getFullYear()}`
+  return `${MONTHS[parsed.getMonth()]} ${parsed.getDate()}, ${parsed.getFullYear()}`
 }
 
 /** Whole days left before the deadline instant, UTC-clock based so every
@@ -36,13 +38,12 @@ export function isIsoInstant(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}T\d{2}/.test(value) && !Number.isNaN(new Date(value).getTime())
 }
 
-/** An ISO instant to "26-Nov-2026, 10:42 AM" in local time — the single
+/** An ISO instant to "Nov. 26, 2026, 10:42 AM" in local time — the single
     formatter for the "Last saved at / Auto saved at" copy. Falls back to
     the raw input when not parseable, like formatIsoDate does. */
 export function formatInstant(iso: string): string {
   const parsed = new Date(iso)
   if (Number.isNaN(parsed.getTime())) return iso
-  const day = String(parsed.getDate()).padStart(2, '0')
   const clock = parsed.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-  return `${day}-${MONTHS[parsed.getMonth()]}-${parsed.getFullYear()}, ${clock}`
+  return `${MONTHS[parsed.getMonth()]} ${parsed.getDate()}, ${parsed.getFullYear()}, ${clock}`
 }

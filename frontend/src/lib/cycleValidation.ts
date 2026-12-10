@@ -70,7 +70,7 @@ export function draftToCycleSettings(draft: CycleSettingsDraft): CycleSettings {
   }
 }
 
-/** "2027-01-15T10:00:00+00:00" → "15-Jan-2027 10:00" — the toast's rendering
+/** "2027-01-15T10:00:00+00:00" → "Jan. 15, 2027 10:00" — the toast's rendering
     of the instant the form starts closing. */
 export function draftToDeadlineLabel(instant: string): string {
   const parsed = new Date(instant)

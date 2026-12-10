@@ -10,6 +10,7 @@ import { TableQueryControls, type TableFilterSpec } from '../components/molecule
 import { ColumnFilterMenu } from '../components/molecules/ColumnFilterMenu'
 import { FilterChipsBar, type AppliedFilterChip } from '../components/molecules/FilterChipsBar'
 import { appliedFilters, type AppliedFilter } from '../lib/exportFilters'
+import { MONTHS } from '../lib/dates'
 import { REVIEW_BOARD_COLUMNS } from '../components/organisms/ReviewStatusBoard'
 import { COMPLETION_FILTERS } from '../lib/reviewStatusStore'
 import { AdminTemplate } from '../components/templates/AdminTemplate'
@@ -79,27 +80,16 @@ const formatDate = (iso: string): string => {
   const day = new Date(iso)
   return Number.isNaN(day.getTime())
     ? iso
-    : day.toLocaleDateString('en-GB', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-        timeZone: 'UTC',
-      })
+    : `${MONTHS[day.getUTCMonth()]} ${day.getUTCDate()}, ${day.getUTCFullYear()}`
 }
 
 /** A scheduled moment reads in the admin's own wall clock — they chose it
     in their local time, so the label says the same words back. */
 const formatMoment = (iso: string): string => {
   const moment = new Date(iso)
-  return Number.isNaN(moment.getTime())
-    ? iso
-    : moment.toLocaleString('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      })
+  if (Number.isNaN(moment.getTime())) return iso
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return `${MONTHS[moment.getMonth()]} ${moment.getDate()}, ${pad(moment.getHours())}:${pad(moment.getMinutes())}`
 }
 
 /** The picker's default: tomorrow, 09:00 — a nudge placed for the next

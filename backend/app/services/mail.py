@@ -146,6 +146,17 @@ def _send_sync(
         raise MailDeliveryError("the sendMail call failed") from exc
 
 
+#: Month labels of the company date standard ("MON. DD, YYYY"): three-letter
+#: abbreviations with a period, except the short months March–July, which
+#: stay full words. Mirrors frontend/src/lib/dates.ts's MONTHS.
+_MONTH_LABELS = ("Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sep.", "Oct.", "Nov.", "Dec.")
+
+
+def _format_display_date(day: datetime.date) -> str:
+    """Company-standard "MON. DD, YYYY" date, e.g. "Dec. 31, 2026"."""
+    return f"{_MONTH_LABELS[day.month - 1]} {day.day}, {day.year}"
+
+
 def _format_slot(slot: datetime.datetime | None, display_timezone: str | None = None) -> str:
     """The receipt's "submitted successfully on …" stamp — the submitter's
     own wall clock (their browser sends its IANA zone with the submit
@@ -166,7 +177,7 @@ def _format_slot(slot: datetime.datetime | None, display_timezone: str | None = 
     local = slot.astimezone(zone)
     hour_12 = local.hour % 12 or 12
     suffix = "am" if local.hour < 12 else "pm"
-    return f"{local.strftime('%d %B %Y at')} {hour_12}:{local.minute:02d} {suffix}"
+    return f"{_format_display_date(local.date())} at {hour_12}:{local.minute:02d} {suffix}"
 
 
 #: The one team signature both mails share — the sign-off is written once
@@ -402,7 +413,7 @@ def _receipt_text(
         "- Your self-evaluation is now locked and has moved to your "
         "reporting manager's evaluation phase.\n"
         "- Your forward commitments stay editable until the manager review "
-        f"window closes on {cycle.manager_review_end.strftime('%d %B %Y')}.\n"
+        f"window closes on {_format_display_date(cycle.manager_review_end)}.\n"
         "\n"
         f"You can review your submission any time in {_portal_phrase(portal_url, html=False)}.\n"
         "If you need a correction after this point, contact your HR team.\n"
@@ -445,7 +456,7 @@ def _receipt_html(
         "<li>Your self-evaluation is now locked and has moved to your reporting "
         "manager's evaluation phase.</li>"
         "<li>Your forward commitments stay editable until the manager review window "
-        f"closes on {cycle.manager_review_end.strftime('%d %B %Y')}.</li>"
+        f"closes on {_format_display_date(cycle.manager_review_end)}.</li>"
         "</ul>"
         + invite
         + f"<p style=\"margin:32px 0 0;\">{_TEAM_SIGN_OFF_HTML}</p>"
@@ -536,7 +547,7 @@ def _deadline_day(moment: datetime.datetime) -> str:
     """The reminder's deadline, written the way the receipt writes dates."""
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=datetime.UTC)
-    return moment.date().strftime("%d %B %Y")
+    return _format_display_date(moment.date())
 
 
 def _progress_statement(progress: int) -> str:
