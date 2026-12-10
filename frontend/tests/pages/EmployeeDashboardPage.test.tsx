@@ -932,7 +932,7 @@ describe('EmployeeDashboardPage — supporting documents', () => {
 
     await user.click(screen.getByRole('button', { name: 'No' }))
     expect(await screen.findByRole('heading', { name: 'Additional evidence documents' })).toBeInTheDocument()
-    expect(screen.getByText(/Optional — attach any additional evidence/)).toBeInTheDocument()
+    expect(screen.getByText(/Optional: Attach any additional evidence/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Upload documents' })).toBeInTheDocument()
   })
 

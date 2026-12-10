@@ -53,7 +53,7 @@ export function SupportingDocumentsPanel({
   const prompt =
     purpose === 'prior-manager'
       ? 'Upload the response document(s) from the other manager(s) for the review period Jan. 1, 2026 to Dec. 31, 2026.'
-      : 'Optional — attach any additional evidence that supports your review, such as client appreciation emails or awards.'
+      : 'Optional: Attach any additional evidence that supports your review, such as client appreciation emails or awards.'
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   /** The card's hover guide rides the required-response variant only — an
