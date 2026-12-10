@@ -627,6 +627,19 @@ a { color: var(--teal-deep); }
   line-height: 1.5;
   color: #4c5b6a;
 }
+/* submission refusals read as errors, not stamps */
+.save-stamp--error {
+  color: var(--red-deep);
+  font-weight: 600;
+}
+.modal__error-title {
+  color: var(--req-red);
+  font-weight: 600;
+}
+.modal__error-detail {
+  color: var(--red-deep);
+  font-weight: 600;
+}
 .nowrap { white-space: nowrap; }
 
 /* employee dashboard vocabulary (ui.md §4.2) */
@@ -1352,6 +1365,14 @@ a { color: var(--teal-deep); }
 }
 .review-summary__ack .checkbox { flex: none; margin: 0; background: var(--surface); }
 .review-summary__ack strong { font-weight: 700; }
+/* a submit attempt without the tick: the checkbox row carries the flag as one
+   continuous red lining — the untouched checkbox inside keeps its plain look */
+.review-summary__ack--error {
+  background: rgba(213, 3, 42, 0.06);
+  outline: 1px solid var(--req-red);
+}
+/* per-card loading veil — the read's in-flight moment is announced over the
+   stale numbers instead of silently swapping them under the user */
 /* per-card loading veil — the read's in-flight moment is announced over the
    stale numbers instead of silently swapping them under the user */
 .pie-card__body, .table-region { position: relative; }
