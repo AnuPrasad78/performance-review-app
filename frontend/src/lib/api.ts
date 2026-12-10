@@ -172,7 +172,9 @@ function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
   if (typeof value.reviewYear !== 'number' || typeof value.submissionDeadline !== 'string') {
     return null
   }
-  if (!(typeof value.goalSubmissionDeadline === 'string' && isIsoDate(value.goalSubmissionDeadline))) {
+  if (
+    !(value.goalSubmissionDeadline === '' || (typeof value.goalSubmissionDeadline === 'string' && isIsoDate(value.goalSubmissionDeadline)))
+  ) {
     return null
   }
   if (!isIsoInstant(value.submissionDeadline)) return null

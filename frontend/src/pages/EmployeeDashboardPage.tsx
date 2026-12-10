@@ -309,11 +309,16 @@ export function EmployeeDashboardPage() {
   const draft = record.draft
   const answersEditable = record.submittedAt === null
   /** Both submitted views quote the same lock fact; the date stays the
-      server's goal deadline, never a client-computed one. */
+      server's goal deadline, never a client-computed one, and a cycle with
+      no date keeps the note's sentence whole. */
   const commitmentsEditableNote = (
     <>
       Note: <strong>Forward commitments</strong> stay editable until{' '}
-      <strong>{formatIsoDate(record.goalSubmissionDeadline)}</strong>
+      <strong>
+        {record.goalSubmissionDeadline === ''
+          ? 'the goal setting deadline'
+          : formatIsoDate(record.goalSubmissionDeadline)}
+      </strong>
     </>
   )
   const busy = autoSave.saving || submitting

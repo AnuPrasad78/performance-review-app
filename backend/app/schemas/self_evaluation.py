@@ -53,8 +53,10 @@ class SelfEvaluationOut(ApiModel):
     submission_deadline: datetime.datetime
     #: The day the submitted review's forward commitments lock. The submitted
     #: view's note shows it as the "stay editable until" date, so the client
-    #: quotes the server's calendar instead of guessing one.
-    goal_submission_deadline: datetime.date
+    #: quotes the server's calendar instead of guessing one. None when the
+    #: cycle dates none (a legacy row) — the note then keeps its fallback
+    #: phrasing without a date.
+    goal_submission_deadline: datetime.date | None = None
     #: Server-computed: now(UTC) > submission_deadline. The client renders the
     #: closed state and the countdown from this pair and never re-derives the
     #: calendar math — same ownership rule as commitments_editable below.

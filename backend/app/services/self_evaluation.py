@@ -160,6 +160,9 @@ def _commitments_editable(evaluation: Evaluation | None, cycle: ReviewCycle) -> 
         # earlier — the cycle's date-order constraints pin it on or after
         # the submission deadline's day.
         return not deadline_passed(cycle)
+    if cycle.goal_submission_deadline is None:
+        # A legacy cycle dates no lock day: nothing proves the window closed.
+        return True
     return cycle.goal_submission_deadline >= datetime.date.today()
 
 

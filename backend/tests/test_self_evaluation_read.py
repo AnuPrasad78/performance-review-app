@@ -4,7 +4,9 @@ are stubbed, so no database is involved."""
 
 import datetime
 
+from app.models.review_cycle import ReviewCycle
 from tests.evaluation_fixtures import (
+    CYCLE,
     IDENTITY,
     evaluation,
     make_client,
@@ -88,6 +90,28 @@ def test_open_evaluation_marries_q_columns_to_topics() -> None:
     ]
     assert payload["submittedAt"] is None
     assert payload["employeeSignedAt"] is None
+
+
+def test_cycle_without_goal_deadline_reads_null_and_the_open_window() -> None:
+    # A legacy cycle can date no lock day: the wire answers null instead of a
+    # made-up date, and the lock flag grants what nothing refutes.
+    cycle = ReviewCycle(
+        review_year=CYCLE.review_year,
+        submission_deadline=CYCLE.submission_deadline,
+        goal_submission_deadline=None,
+        manager_review_start=CYCLE.manager_review_start,
+        manager_review_end=CYCLE.manager_review_end,
+        hr_approval_release_by=CYCLE.hr_approval_release_by,
+    )
+    row = evaluation(
+        "SELF_EVALUATION_COMPLETED",
+        updated_at=datetime.datetime(2026, 11, 20, 9, 30, tzinfo=UTC),
+    )
+    client, _ = make_client(evaluation_row=row, cycle=cycle)
+    payload = read(client).json()
+
+    assert payload["goalSubmissionDeadline"] is None
+    assert payload["commitmentsEditable"] is True
 
 
 def test_submitted_status_derives_the_wire_dates() -> None:

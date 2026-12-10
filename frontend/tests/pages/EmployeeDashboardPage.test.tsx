@@ -759,6 +759,19 @@ describe('EmployeeDashboardPage — forward commitments', () => {
     expect(screen.getByRole('button', { name: /^← Back$/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save Draft' })).not.toBeInTheDocument()
   })
+
+  it('names the goal setting deadline when the cycle dates none', async () => {
+    vi.stubGlobal(
+      'fetch',
+      apiReturning(
+        openWire({ submittedAt: '2026-11-20', commitmentsEditable: true, goalSubmissionDeadline: '' }),
+      ),
+    )
+
+    render(page())
+    const note = await screen.findByText((_, element) => element?.className === 'submitted-banner__note')
+    expect(note).toHaveTextContent('stay editable until the goal setting deadline')
+  })
 })
 
 describe('EmployeeDashboardPage — submission deadline', () => {
