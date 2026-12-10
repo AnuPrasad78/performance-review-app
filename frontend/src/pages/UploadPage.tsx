@@ -22,11 +22,13 @@ export function UploadPage() {
   const [failure, setFailure] = useState<FailureState>(null)
   const [pendingConflicts, setPendingConflicts] = useState<RosterImportReport | null>(null)
   const [pendingInserts, setPendingInserts] = useState<Employee[]>([])
+  const [pendingUnchanged, setPendingUnchanged] = useState(0)
 
   async function analyzeFile(file: File): Promise<void> {
     setAnalyzing(true)
     setFailure(null)
     setPendingConflicts(null)
+    setPendingUnchanged(0)
     const result = await importRosterCsv(file)
     setAnalyzing(false)
     if (!result.ok) {
@@ -37,18 +39,28 @@ export function UploadPage() {
     const inserts = result.report.employees.filter(
       (employee) => !conflictEmails.has(employee.email),
     )
-    if (result.report.conflicts.length > 0) {
-      setPendingConflicts(result.report)
+    // Identical rows (email matched, no field changes) are no-ops: held out
+    // of the decision entirely and out of the writes — the admin is told
+    // how many matched on the toast instead of a Keep/Update row each.
+    const changedConflicts = result.report.conflicts.filter(
+      (conflict) => conflict.changedFields.length > 0,
+    )
+    const unchanged = result.report.conflicts.length - changedConflicts.length
+    setPendingUnchanged(unchanged)
+    if (changedConflicts.length > 0) {
+      setPendingConflicts({ ...result.report, conflicts: changedConflicts })
       setPendingInserts(inserts)
       return
     }
-    // No decision needed: the only valid change is adding the new rows.
-    await apply({ inserts, updates: [] }, result.report)
+    // No decision needed: only the genuinely new rows apply, and rows that
+    // already match the roster are left untouched.
+    await apply({ inserts, updates: [] }, result.report, unchanged)
   }
 
   async function apply(
     payload: { inserts: Employee[]; updates: Employee[] },
     report: RosterImportReport,
+    unchanged = 0,
   ): Promise<void> {
     setApplying(true)
     const result = await applyRosterImport(payload)
@@ -64,10 +76,15 @@ export function UploadPage() {
       pairingNoteCount > 0
         ? ` ${pairingNoteCount} row(s) have a different number of leader emails than names — stored as arrived; upload again with one email per name.`
         : ''
+    const unchangedSentence =
+      unchanged > 0
+        ? ` ${unchanged} row(s) already match the roster — nothing to change.`
+        : ''
     notify(
       'success',
       describeImport(result.importedCount, result.updatedCount, report.duplicatesSkipped) +
-        pairingSentence,
+        pairingSentence +
+        unchangedSentence,
     )
   }
 
@@ -104,8 +121,9 @@ export function UploadPage() {
           if (pendingConflicts === null) return
           const report = pendingConflicts
           const inserts = pendingInserts
+          const unchanged = pendingUnchanged
           setPendingConflicts(null)
-          void apply({ inserts, updates }, report)
+          void apply({ inserts, updates }, report, unchanged)
         }}
         onDismiss={() => setPendingConflicts(null)}
       />

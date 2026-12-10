@@ -11,7 +11,7 @@ export const QUESTION_LABELS: Record<AssessmentQuestionId, string> = {
 /** Wizard-step headings that differ from the review document's own titles;
     unspecified questions show their document title. */
 export const WIZARD_QUESTION_HEADINGS: Partial<Record<AssessmentQuestionId, string>> = {
-  contribution: 'Lets start with your performance',
+  contribution: "Let's start with your performance",
 }
 
 /** Static 2026 review form content (the review document this screen implements). The
@@ -37,7 +37,7 @@ export const REVIEW_QUESTIONS: readonly AssessmentQuestion[] = [
     id: 'development',
     title: 'Where do you want to get better in 2027?',
     question:
-      'Identify the capabilities or areas you (or your manager) see as development areas, and how you plan to grow them in the next cycle.',
+      'Identify the capabilities or areas you (or your manager) see as development areas, and how you plan to grow them in the next cycle?',
     employeeResponse: '',
     managerComment: null,
   },
@@ -67,27 +67,27 @@ export const DEFAULT_SUBMISSION_DEADLINE = '2027-01-15'
 export const RATING_SCALE_REFERENCE: readonly RatingScaleEntry[] = [
   {
     value: 1,
-    name: 'Significantly below expectations',
+    name: 'Significantly Below Expectations',
     description: 'The employee significantly needs improvement.',
   },
   {
     value: 2,
-    name: 'Below expectations',
+    name: 'Below Expectations',
     description: 'The employee needs improvement.',
   },
   {
     value: 3,
-    name: 'Meets expectations',
+    name: 'Meets Expectations',
     description: 'Meets expected targets; achieved intended results.',
   },
   {
     value: 4,
-    name: 'Exceeds expectations',
+    name: 'Exceeds Expectations',
     description: 'Delivered and exceeded targets and results.',
   },
   {
     value: 5,
-    name: 'Significantly exceeds expectations',
+    name: 'Significantly Exceeds Expectations',
     description: 'Significantly exceeded targets; contributed to process improvement.',
   },
 ]

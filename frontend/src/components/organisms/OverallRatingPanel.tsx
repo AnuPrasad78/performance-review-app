@@ -19,11 +19,11 @@ export interface OverallRatingPanelProps {
 
 /** Per-rating guidance revealed on hover or keyboard focus, one chip at a time. */
 const RATING_TOOLTIPS: Record<RatingValue, string> = {
-  5: 'Significantly exceeds expectations: Significantly exceeded targets; contributed to process improvement.',
-  4: 'Exceeds expectations: Delivered and exceeded targets and results.',
-  3: 'Meets expectations: Meets expected targets; achieved intended results.',
-  2: 'Below expectations: The employee needs improvement.',
-  1: 'Significantly below expectations: The employee significantly needs improvement.',
+  5: 'Significantly Exceeds Expectations: Significantly exceeded targets; contributed to process improvement.',
+  4: 'Exceeds Expectations: Delivered and exceeded targets and results.',
+  3: 'Meets Expectations: Meets expected targets; achieved intended results.',
+  2: 'Below Expectations: The employee needs improvement.',
+  1: 'Significantly Below Expectations: The employee significantly needs improvement.',
 }
 
 /** The published scale, revealed on hover or keyboard focus beside the
@@ -115,8 +115,8 @@ export function OverallRatingPanel({
     <div className="rating-panel">
       <h3 className="question-panel__title">Overall self-rating</h3>
       <p className="question-panel__prompt">
-        Self rate and explain the rating with specific examples from throughout the year,
-        considering the employee's responses and role responsibilities.{' '}
+        Self-rate and explain your rating with specific examples from throughout the
+        year, considering your responses and role responsibilities{' '}
         <span className="req">*</span>
       </p>
       {readOnly ? (

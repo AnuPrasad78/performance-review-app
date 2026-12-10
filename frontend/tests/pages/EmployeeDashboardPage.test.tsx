@@ -222,7 +222,7 @@ describe('EmployeeDashboardPage — shell', () => {
 
     render(page())
 
-    expect(await screen.findByRole('heading', { name: 'Lets start with your performance' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: "Let's start with your performance" })).toBeInTheDocument()
     expect(screen.getByText(/^What were your most significant contributions/)).toBeInTheDocument()
     expect(screen.getByText(/Describe your key strengths/)).toBeInTheDocument()
     expect(screen.getByText(/Identify the capabilities or areas you \(or your manager\)/)).toBeInTheDocument()
@@ -279,7 +279,7 @@ describe('EmployeeDashboardPage — draft state over the API', () => {
     // textarea and settles the save before the section changes.
     await user.click(screen.getByRole('button', { name: /^Next/ }))
     expect(calls.some((call) => call.method === 'PATCH')).toBe(true)
-    expect(await screen.findByText(/Draft save on /)).toBeInTheDocument()
+    expect(await screen.findByText(/Draft saved on /)).toBeInTheDocument()
   })
 
   it('memorizes a draft through the manual Save-draft PATCH', async () => {
@@ -288,12 +288,12 @@ describe('EmployeeDashboardPage — draft state over the API', () => {
 
     render(page())
     await user.type(await screen.findByDisplayValue('Delivered the intake rewrite.'), ' — for the Cigna One migration')
-    await user.click(screen.getByRole('button', { name: 'Save Draft' }))
+    await user.click(screen.getByRole('button', { name: 'Save draft' }))
 
     const patched = calls.find((call) => call.method === 'PATCH')
     expect(patched?.url).toContain('/api/evaluations/me')
     // The manual save uses the same save seam and the same word.
-    expect(screen.getByText(/Draft save on /)).toBeInTheDocument()
+    expect(screen.getByText(/Draft saved on /)).toBeInTheDocument()
   })
 
   it('keeps the rest of the draft when a different question is edited', async () => {
@@ -387,7 +387,7 @@ describe('EmployeeDashboardPage — forward gating', () => {
     )
 
     render(page())
-    await screen.findByRole('heading', { name: 'Lets start with your performance' })
+    await screen.findByRole('heading', { name: "Let's start with your performance" })
     const next = screen.getByRole('button', { name: /^Next/ })
     expect(next).toBeEnabled()
 
@@ -629,7 +629,7 @@ describe('EmployeeDashboardPage — submit gate', () => {
     // the submit disappears.
     expect(await screen.findByRole('button', { name: 'Download' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Submit my review' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Save Draft' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument()
   })
 
   it('aborts the submission when the pre-submit save fails', async () => {
@@ -746,7 +746,7 @@ describe('EmployeeDashboardPage — forward commitments', () => {
     expect(screen.getByRole('button', { name: 'Download self evaluation' })).toBeInTheDocument()
     expect(document.querySelector('.steps-nav')).not.toBeInTheDocument()
     expect(screen.getByDisplayValue('Own the intake rewrite')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save Draft' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Update commitments' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Download' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Next/ })).not.toBeInTheDocument()
@@ -757,7 +757,7 @@ describe('EmployeeDashboardPage — forward commitments', () => {
     await user.type(screen.getByLabelText('Commitment 1'), ' and ship it')
     expect(updateButton).toBeEnabled()
 
-    // Update Commitments opens the preview: the reference success banner with
+    // Update commitments opens the preview: the reference success banner with
     // its own Download, and Back leading back to the sheet.
     await user.click(updateButton)
     expect(await screen.findByText('Forward commitments updated successfully.')).toBeInTheDocument()
@@ -825,7 +825,7 @@ describe('EmployeeDashboardPage — submission deadline', () => {
     expect(await screen.findByRole('heading', { name: 'Submission Closed' })).toBeInTheDocument()
     expect(screen.getByText('The submission period for this review has ended.')).toBeInTheDocument()
     expect(screen.getByText('You can no longer fill out or submit your review')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Lets start with your performance' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: "Let's start with your performance" })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Next/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument()
   })
@@ -861,12 +861,12 @@ describe('EmployeeDashboardPage — rating scale reference', () => {
     await user.hover(trigger)
 
     const popover = await screen.findByRole('group', { name: 'Rating scale (5 to 1)' })
-    expect(within(popover).getByText('Below expectations')).toBeInTheDocument()
-    expect(within(popover).getByText('Exceeds expectations')).toBeInTheDocument()
+    expect(within(popover).getByText('Below Expectations')).toBeInTheDocument()
+    expect(within(popover).getByText('Exceeds Expectations')).toBeInTheDocument()
     // The rows read 5 → 1.
     const order = popover.textContent ?? ''
-    expect(order.indexOf('Significantly exceeds expectations')).toBeLessThan(
-      order.indexOf('Significantly below expectations'),
+    expect(order.indexOf('Significantly Exceeds Expectations')).toBeLessThan(
+      order.indexOf('Significantly Below Expectations'),
     )
   })
 })
@@ -881,12 +881,12 @@ describe('EmployeeDashboardPage — supporting documents', () => {
 
     // The gate reads unanswered first, and the panel hides behind it.
     expect(
-      await screen.findByText(/Did you work under any other manager apart from the current manager in the period Jan.–Dec. 2026/),
+      await screen.findByText(/Did you work under any manager other than your current manager during the period from Jan. 1, 2026 to Dec. 31, 2026/),
     ).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Response documents from previous manager' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Response documents from other managers' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Yes' }))
 
-    expect(await screen.findByRole('heading', { name: 'Response documents from previous manager' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Response documents from other managers' })).toBeInTheDocument()
     expect(
       calls.some(
         (call) => call.url.includes('/api/evaluations/me/documents') && call.method === undefined,
@@ -915,7 +915,7 @@ describe('EmployeeDashboardPage — supporting documents', () => {
 
     await user.click(within(guide).getByRole('button', { name: 'OK' }))
     expect(screen.queryByRole('dialog', { name: 'How to attach a prior manager review' })).not.toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: 'Response documents from previous manager' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Response documents from other managers' })).toBeInTheDocument()
   })
 
   it('switches to the optional evidence panel when the gate turns No', async () => {
@@ -928,7 +928,7 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     await screen.findByDisplayValue('Delivered the intake rewrite.')
     await user.click(screen.getByRole('button', { name: /Rating/ }))
     await user.click(screen.getByRole('button', { name: 'Yes' }))
-    expect(await screen.findByRole('heading', { name: 'Response documents from previous manager' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Response documents from other managers' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'No' }))
     expect(await screen.findByRole('heading', { name: 'Additional evidence documents' })).toBeInTheDocument()
@@ -961,7 +961,7 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     )
 
     render(page())
-    await screen.findByRole('heading', { name: 'Lets start with your performance' })
+    await screen.findByRole('heading', { name: "Let's start with your performance" })
     await userNote()
     const ratingStep = document.querySelectorAll('.steps-nav__step')[1]
     expect(ratingStep?.className).not.toContain('is-done')
@@ -971,7 +971,7 @@ describe('EmployeeDashboardPage — supporting documents', () => {
       navigate there from the opening questions step first. */
   async function userNote(): Promise<void> {
     const user = userEvent.setup()
-    await screen.findByRole('heading', { name: 'Lets start with your performance' })
+    await screen.findByRole('heading', { name: "Let's start with your performance" })
     await user.click(screen.getByRole('button', { name: /Rating/ }))
     await screen.findByRole('button', { name: 'Upload documents' })
   }
@@ -984,7 +984,7 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     await screen.findByDisplayValue('Delivered the intake rewrite.')
     await user.click(screen.getByRole('button', { name: /Rating/ }))
     await user.click(screen.getByRole('button', { name: 'Yes' }))
-    await user.click(screen.getByRole('button', { name: 'Save Draft' }))
+    await user.click(screen.getByRole('button', { name: 'Save draft' }))
     const gateCall = calls.find((call) => call.body?.priorManagerReview === true)
     expect(gateCall).toBeDefined()
   })
@@ -999,9 +999,9 @@ describe('EmployeeDashboardPage — supporting documents', () => {
 
     render(page())
     await screen.findByRole('heading', { name: 'Annual Performance Review 2026' })
-    expect(screen.queryByRole('heading', { name: 'Response documents from previous manager' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Response documents from other managers' })).not.toBeInTheDocument()
     // The read-only sign-off summary is the submitted form's document record.
-    expect(await screen.findByText('Prior manager review documents')).toBeInTheDocument()
+    expect(await screen.findByText("Other managers' review documents")).toBeInTheDocument()
   })
 
   it('the submitted view reads the yes/no answer back from the record, any browser', async () => {
@@ -1017,7 +1017,7 @@ describe('EmployeeDashboardPage — supporting documents', () => {
     // Answered Yes on another machine: the record carries the choice, the
     // read-only form repeats no answered question or upload controls — the
     // sign-off summary is the record.
-    expect(screen.queryByText('Did you work under any other manager apart from the current manager in the period Jan.–Dec. 2026?')).not.toBeInTheDocument()
+    expect(screen.queryByText('Did you work under any manager other than your current manager during the period from Jan. 1, 2026 to Dec. 31, 2026?')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Upload documents' })).not.toBeInTheDocument()
   })
 

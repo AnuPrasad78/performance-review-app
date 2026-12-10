@@ -3,7 +3,7 @@ import type { AssessmentQuestion } from '../../lib/types'
 
 export interface ReviewQuestionPanelProps {
   question: AssessmentQuestion
-  /** Optional bold lead line, e.g. "Lets start with your performance";
+  /** Optional bold lead line, e.g. "Let's start with your performance";
       unset when the prompt text alone identifies the question. */
   heading?: string | null
   readOnly: boolean

@@ -100,7 +100,7 @@ export function ReviewSignoffPanel({
         <div className="review-summary__entry">
           <p className="review-summary__prompt">Overall self-rating</p>
           <p className="review-summary__answer">
-            You rate{' '}
+            You rated yourself{' '}
             <strong>{rating === undefined ? '—' : `${draft.overallRating} — ${rating.name}`}</strong>
           </p>
         </div>
@@ -110,7 +110,7 @@ export function ReviewSignoffPanel({
         </div>
         {draft.priorManagerReview === true ? (
           <div className="review-summary__entry">
-            <p className="review-summary__prompt">Prior manager review documents</p>
+            <p className="review-summary__prompt">Other managers' review documents</p>
             {documents === undefined || documents.length === 0 ? (
               <p className="review-summary__answer">N/A</p>
             ) : (

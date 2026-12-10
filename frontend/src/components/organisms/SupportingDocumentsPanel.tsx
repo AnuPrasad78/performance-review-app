@@ -49,10 +49,10 @@ export function SupportingDocumentsPanel({
   onDelete,
   onDownload,
 }: SupportingDocumentsPanelProps) {
-  const caption = purpose === 'prior-manager' ? 'Response documents from previous manager' : 'Additional evidence documents'
+  const caption = purpose === 'prior-manager' ? 'Response documents from other managers' : 'Additional evidence documents'
   const prompt =
     purpose === 'prior-manager'
-      ? 'Upload the prior/another manager response for the review period of Jan.–Dec. 2026.'
+      ? 'Upload the response document(s) from the other manager(s) for the review period Jan. 1, 2026 to Dec. 31, 2026.'
       : 'Optional — attach any additional evidence that supports your review, such as client appreciation emails or awards.'
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
@@ -174,7 +174,7 @@ export function SupportingDocumentsPanel({
             Upload documents
           </Button>
           <p className="muted documents-panel__hint">
-            PDF, DOC, DOCX, JPG, PNG · 5 MB total across all files
+            File formats: PDF, DOC, DOCX, JPG, PNG | Total upload limit: 5 MB.
           </p>
           <input
             ref={inputRef}
