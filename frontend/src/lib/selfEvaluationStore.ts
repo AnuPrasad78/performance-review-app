@@ -123,8 +123,9 @@ function managerCommentOf(value: string): string | null {
     the client draft (typing continued during the request), so only the
     server-owned fields — dates, deadline, lock flag — are taken back; the
     local draft keeps every unsaved keystroke instead of being clobbered.
-    The commitments baseline follows the echo: what the round trip stored is
-    now the answered state the Update action compares against. */
+    The commitments baseline does NOT follow the echo: an autosave's echo
+    would otherwise re-arm the Update action by matching the mid-typing text
+    the request just stored. Only a page load rebuilds the baseline. */
 export function mergeRecordFromApi(
   record: SelfEvaluationRecord,
   data: SelfEvaluationWire,
@@ -137,7 +138,6 @@ export function mergeRecordFromApi(
     deadlinePassed: data.deadlinePassed,
     commitmentsEditable: data.commitmentsEditable,
     goalSubmissionDeadline: data.goalSubmissionDeadline,
-    commitmentsBaseline: commitmentsFromApi(data.forwardCommitments),
   }
 }
 

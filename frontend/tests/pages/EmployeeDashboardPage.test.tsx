@@ -764,6 +764,11 @@ describe('EmployeeDashboardPage — forward commitments', () => {
     expect(screen.getByRole('button', { name: 'Download self evaluation' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^← Back$/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save Draft' })).not.toBeInTheDocument()
+
+    // Back keeps the action live: an echo save may have stored the typed
+    // text, but only a page load re-arms the idle comparison.
+    await user.click(screen.getByRole('button', { name: /^← Back$/ }))
+    expect(screen.getByRole('button', { name: 'Update commitments' })).toBeEnabled()
   })
 
   it('names the goal setting deadline when the cycle dates none', async () => {
