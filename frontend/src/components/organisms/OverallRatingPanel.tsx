@@ -22,8 +22,8 @@ const RATING_TOOLTIPS: Record<RatingValue, string> = {
   5: 'Significantly Exceeds Expectations: Significantly exceeded targets; contributed to process improvement.',
   4: 'Exceeds Expectations: Delivered and exceeded targets and results.',
   3: 'Meets Expectations: Meets expected targets; achieved intended results.',
-  2: 'Below Expectations: The employee needs improvement.',
-  1: 'Significantly Below Expectations: The employee significantly needs improvement.',
+  2: 'Partially Meets Expectations: Partially met expected targets; needs improvement.',
+  1: 'Needs Improvement: Did not meet expected targets; needs improvement.',
 }
 
 /** The published scale, revealed on hover or keyboard focus beside the

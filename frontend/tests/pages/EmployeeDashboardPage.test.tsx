@@ -861,12 +861,12 @@ describe('EmployeeDashboardPage — rating scale reference', () => {
     await user.hover(trigger)
 
     const popover = await screen.findByRole('group', { name: 'Rating scale (5 to 1)' })
-    expect(within(popover).getByText('Below Expectations')).toBeInTheDocument()
+    expect(within(popover).getByText('Partially Meets Expectations')).toBeInTheDocument()
     expect(within(popover).getByText('Exceeds Expectations')).toBeInTheDocument()
     // The rows read 5 → 1.
     const order = popover.textContent ?? ''
     expect(order.indexOf('Significantly Exceeds Expectations')).toBeLessThan(
-      order.indexOf('Significantly Below Expectations'),
+      order.indexOf('Needs Improvement'),
     )
   })
 })

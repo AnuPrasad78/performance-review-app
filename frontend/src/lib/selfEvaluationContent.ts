@@ -67,13 +67,13 @@ export const DEFAULT_SUBMISSION_DEADLINE = '2027-01-15'
 export const RATING_SCALE_REFERENCE: readonly RatingScaleEntry[] = [
   {
     value: 1,
-    name: 'Significantly Below Expectations',
-    description: 'The employee significantly needs improvement.',
+    name: 'Needs Improvement',
+    description: 'Did not meet expected targets; needs improvement.',
   },
   {
     value: 2,
-    name: 'Below Expectations',
-    description: 'The employee needs improvement.',
+    name: 'Partially Meets Expectations',
+    description: 'Partially met expected targets; needs improvement.',
   },
   {
     value: 3,
