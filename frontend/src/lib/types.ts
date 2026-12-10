@@ -81,6 +81,10 @@ export type RosterImportReport = {
   importedCount: number
   duplicatesSkipped: number
   conflicts: RosterConflict[]
+  /** Non-blocking pairing notes: rows stored with fewer leader emails than
+      names; the client reads them as advice on the success toast. Absent in
+      copies that predate the field. */
+  pairingNotes?: RosterRowError[]
   /** Every validated row; the client echoes the new ones back in the apply
       call (rows the admin decided to keep simply stay out). */
   employees: Employee[]

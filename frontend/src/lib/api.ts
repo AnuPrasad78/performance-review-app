@@ -315,6 +315,13 @@ export async function importRosterCsv(file: File): Promise<RosterImportResult> {
       importedCount: parsed.importedCount,
       duplicatesSkipped: typeof parsed.duplicatesSkipped === 'number' ? parsed.duplicatesSkipped : 0,
       employees: employeesFrom(parsed.employees),
+      pairingNotes: Array.isArray(parsed.pairingNotes)
+        ? parsed.pairingNotes.flatMap((note: unknown) =>
+            isRecord(note) && typeof note.line === 'number' && typeof note.message === 'string'
+              ? [{ line: note.line, message: note.message }]
+              : [],
+          )
+        : [],
       conflicts: parsed.conflicts.flatMap((conflict: unknown) => {
         if (!isRecord(conflict)) return []
         const existing = employeeFrom(conflict.existing)

@@ -58,7 +58,15 @@ export function UploadPage() {
       return
     }
     roster.refresh()
-    notify('success', describeImport(result.importedCount, result.updatedCount, report.duplicatesSkipped))
+    const pairingSentence =
+      (report.pairingNotes ?? []).length > 0
+        ? ` ${(report.pairingNotes ?? []).length} row(s) have fewer leader emails than names — stored as arrived; upload again when you have the missing emails.`
+        : ''
+    notify(
+      'success',
+      describeImport(result.importedCount, result.updatedCount, report.duplicatesSkipped) +
+        pairingSentence,
+    )
   }
 
   return (
