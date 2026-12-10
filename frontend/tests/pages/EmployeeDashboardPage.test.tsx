@@ -765,10 +765,13 @@ describe('EmployeeDashboardPage — forward commitments', () => {
     expect(screen.getByRole('button', { name: /^← Back$/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save Draft' })).not.toBeInTheDocument()
 
-    // Back keeps the action live: an echo save may have stored the typed
-    // text, but only a page load re-arms the idle comparison.
+    // Back lands on the sheet with the action idle again: the accepted
+    // Update became the answered state. A further edit re-arms it.
     await user.click(screen.getByRole('button', { name: /^← Back$/ }))
-    expect(screen.getByRole('button', { name: 'Update commitments' })).toBeEnabled()
+    const reArmed = screen.getByRole('button', { name: 'Update commitments' })
+    expect(reArmed).toBeDisabled()
+    await user.type(screen.getByLabelText('Commitment 1'), ' and more')
+    expect(reArmed).toBeEnabled()
   })
 
   it('names the goal setting deadline when the cycle dates none', async () => {

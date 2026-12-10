@@ -324,7 +324,12 @@ export function EmployeeDashboardPage() {
   const busy = autoSave.saving || submitting
   /** The Update action sends what the sheet holds; it stays idle until some
       commitment's own text left the last answered state — rows the form pads
-      for display do not count as news. */
+      for display do not count as news. An accepted Update re-arms the idle
+      state: the sent rows become the next answered baseline. */
+  const reBaselineCommitments = (): void =>
+    setRecord((current) =>
+      current === null ? current : { ...current, commitmentsBaseline: current.draft.commitments },
+    )
   const commitmentsDirty =
     draft.commitments.length !== record.commitmentsBaseline.length ||
     draft.commitments.some((commitment, index) => {
@@ -735,8 +740,12 @@ export function EmployeeDashboardPage() {
                             busy={busy}
                             disabled={!commitmentsDirty}
                             onClick={() => {
-                              void autoSave.flush()
-                              setGoalsPreviewOpen(true)
+                              void autoSave.flush().then((result) => {
+                                if (result === null || result.ok) {
+                                  reBaselineCommitments()
+                                  setGoalsPreviewOpen(true)
+                                }
+                              })
                             }}
                           >
                             Update commitments
