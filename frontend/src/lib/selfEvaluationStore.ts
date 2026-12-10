@@ -27,8 +27,8 @@ export interface SelfEvaluationRecord {
   /** Server-owned lock flag: open reviews and post-submit-before-manager-end. */
   commitmentsEditable: boolean
   /** The server's day the submitted review's commitments lock — the date the
-      submitted view's note quotes. */
-  goalSubmissionDeadline: string
+      submitted view's note quotes; null when the cycle dates none. */
+  goalSubmissionDeadline: string | null
   /** The commitments as last answered to the server: the Update action stays
       idle until the sheet differs from this snapshot. */
   commitmentsBaseline: readonly ForwardCommitment[]

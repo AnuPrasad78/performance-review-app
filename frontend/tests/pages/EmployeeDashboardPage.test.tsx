@@ -778,7 +778,7 @@ describe('EmployeeDashboardPage — forward commitments', () => {
     vi.stubGlobal(
       'fetch',
       apiReturning(
-        openWire({ submittedAt: '2026-11-20', commitmentsEditable: true, goalSubmissionDeadline: '' }),
+        openWire({ submittedAt: '2026-11-20', commitmentsEditable: true, goalSubmissionDeadline: null }),
       ),
     )
 

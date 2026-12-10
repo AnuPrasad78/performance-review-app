@@ -315,7 +315,7 @@ export function EmployeeDashboardPage() {
     <>
       Note: <strong>Forward commitments</strong> stay editable until{' '}
       <strong>
-        {record.goalSubmissionDeadline === ''
+        {record.goalSubmissionDeadline === null
           ? 'the goal setting deadline'
           : formatIsoDate(record.goalSubmissionDeadline)}
       </strong>
