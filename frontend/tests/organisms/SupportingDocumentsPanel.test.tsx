@@ -18,6 +18,25 @@ function wire(overrides: Partial<SupportingDocument> = {}): SupportingDocument {
 const noop = (): void => {}
 
 describe('SupportingDocumentsPanel', () => {
+  it('writes nothing to the browser console while it renders', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(noop)
+    render(
+      <SupportingDocumentsPanel
+        documents={[wire()]}
+        loading={false}
+        busy={false}
+        actionError={null}
+        readOnly={false}
+        onUpload={noop}
+        onDelete={noop}
+        onDownload={noop}
+      />,
+    )
+
+    expect(log).not.toHaveBeenCalled()
+    log.mockRestore()
+  })
+
   it('keeps the quiet empty state when nothing is attached yet', () => {
     render(
       <SupportingDocumentsPanel
