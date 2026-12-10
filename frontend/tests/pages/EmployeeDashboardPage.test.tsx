@@ -740,26 +740,23 @@ describe('EmployeeDashboardPage — forward commitments', () => {
     render(page())
     // The submitted banner carries the announcement, the note's lock date,
     // and the download action; the goals sheet is the only content below it,
-    // and Update Commitments swaps it for the read-only preview.
+    // and Update commitments swaps it for the read-only preview.
     expect(await screen.findByText('Self evaluation submitted successfully.')).toBeInTheDocument()
     expect(screen.getByText((_, element) => element?.className === 'submitted-banner__note')).toHaveTextContent('Feb. 15, 2027')
     expect(screen.getByRole('button', { name: 'Download self evaluation' })).toBeInTheDocument()
     expect(document.querySelector('.steps-nav')).not.toBeInTheDocument()
     expect(screen.getByDisplayValue('Own the intake rewrite')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save Draft' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Update Commitments' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Update commitments' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Download' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Next/ })).not.toBeInTheDocument()
 
-    // Update Commitments opens the preview: the sign-off summary with its
-    // Download, and Edit goals leading back to the sheet.
-    await user.click(screen.getByRole('button', { name: 'Update Commitments' }))
-    // The submitted view carries no steps nav; the preview sections are the
-    // sign-off summary's own headings.
-    expect(screen.getAllByText('Rating').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByText('Self-Evaluation').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByRole('button', { name: /^← Edit forward commitments/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument()
+    // Update Commitments opens the preview: the reference success banner with
+    // its own Download, and Back leading back to the sheet.
+    await user.click(screen.getByRole('button', { name: 'Update commitments' }))
+    expect(await screen.findByText('Forward commitments updated successfully.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download self evaluation' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^← Back$/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save Draft' })).not.toBeInTheDocument()
   })
 })

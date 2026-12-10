@@ -308,6 +308,14 @@ export function EmployeeDashboardPage() {
 
   const draft = record.draft
   const answersEditable = record.submittedAt === null
+  /** Both submitted views quote the same lock fact; the date stays the
+      server's goal deadline, never a client-computed one. */
+  const commitmentsEditableNote = (
+    <>
+      Note: <strong>Forward commitments</strong> stay editable until{' '}
+      <strong>{formatIsoDate(record.goalSubmissionDeadline)}</strong>
+    </>
+  )
   const busy = autoSave.saving || submitting
   const errorFor = (questionId: AssessmentQuestionId): string | null =>
     validation?.fieldErrors.questionErrors[questionId] ?? null
@@ -668,28 +676,15 @@ export function EmployeeDashboardPage() {
                 {record.commitmentsEditable ? (
                   goalsPreviewOpen ? (
                     <>
-                      <ReviewSignoffPanel
-                        draft={draft}
-                        signedAt={record.employeeSignedAt ?? record.submittedAt}
-                        readOnly
-                        acknowledged
-                        documents={supports.documents}
+                      <SubmittedBanner
+                        heading="Forward commitments updated successfully."
+                        note={commitmentsEditableNote}
+                        onDownload={() => downloadSelfEvaluationPdf(draft, 'Self Evaluation')}
                       />
                       <div className="form-actions wizard-actions form-actions--split">
                         <div>
                           <Button variant="ghost" className="btn--back" onClick={() => setGoalsPreviewOpen(false)}>
-                            ← Edit forward commitments
-                          </Button>
-                        </div>
-                        <div>
-                          <SaveNotice notice={notice} kind={noticeKind} />
-                          <Button className="btn--sentence" onClick={() =>
-                            downloadSelfEvaluationPdf(
-                              draft,
-                              'Self Evaluation',
-                            )
-                          }>
-                            Download
+                            ← Back
                           </Button>
                         </div>
                       </div>
@@ -697,12 +692,8 @@ export function EmployeeDashboardPage() {
                   ) : (
                     <>
                       <SubmittedBanner
-                        note={
-                          <>
-                            Note: <strong>Forward commitments</strong> stay editable until{' '}
-                            <strong>{formatIsoDate(record.goalSubmissionDeadline)}</strong>
-                          </>
-                        }
+                        heading="Self evaluation submitted successfully."
+                        note={commitmentsEditableNote}
                         onDownload={() => downloadSelfEvaluationPdf(draft, 'Self Evaluation')}
                       />
                       <ForwardCommitmentsPanel
@@ -729,7 +720,7 @@ export function EmployeeDashboardPage() {
                               setGoalsPreviewOpen(true)
                             }}
                           >
-                            Update Commitments
+                            Update commitments
                           </Button>
                         </div>
                       </div>
