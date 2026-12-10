@@ -22,10 +22,11 @@ all eight cells blank. When a cell is present it validates as before:
 Current Account and Project trim; the leader-role columns may hold
 SEVERAL comma-separated values — split on the comma, every item trimmed,
 stored re-joined as "A, B", a blank item in the middle is a row error;
-each leader's email column parses as its own comma-separated list of
-valid addresses, pairwise against its names — one email per name, same
-count, same order, whenever the pair carries values (a lone RM email
-with no RM name is the uneven-pair row error it always was). Cell-level
+each leader's email column, WHEN it carries values, parses as its own
+comma-separated list of valid addresses pairwise against the names —
+one email per name, same count, same order; names without any email
+column upload as-is since the 2026-12-10 ask (a lone email with no name
+stays the uneven-pair row error it always was). Cell-level
 rules: Email is shape-checked; Status may be blank, importing as Active,
 and otherwise is limited to Active/Inactive;
 the Date of Joining cell is one of the accepted spellings — ISO
@@ -91,8 +92,6 @@ REQUIRED_COLUMNS = (
     "designation",
     "date of joining",
     "location",
-    "org",
-    "business unit",
     "current account",
     "project",
 )
@@ -260,7 +259,12 @@ def _split_list(raw: str) -> list[str] | None:
     return None if "" in parts else parts
 
 
-def _row_values(row_index: dict[str, int], cells: list[str]) -> dict[str, object] | str:
+def _row_values(
+    row_index: dict[str, int],
+    cells: list[str],
+    line_number: int,
+    notes: list[RosterRowError],
+) -> dict[str, object] | str:
     """Parse and validate one row; the wire row's every cell.
 
     Returns the values dict — each header column mapped to its trimmed
@@ -292,16 +296,27 @@ def _row_values(row_index: dict[str, int], cells: list[str]) -> dict[str, object
         values[column] = ", ".join(parts)
 
     for role, email_column in PAIRED_EMAIL_COLUMNS.items():
-        if raw[email_column] == "" and raw[role] == "":
-            continue  # both optional cells blank: nothing to pair or check
-        emails = _split_list(raw[email_column]) if raw[email_column] != "" else []
+        if raw[email_column] == "":
+            # Emails optional since the 2026-12-10 ask: names alone pass,
+            # whatever their count, and no address is checked or changed.
+            continue
+        emails = _split_list(raw[email_column])
         names = lists[role]
         if emails is None:
             return f"'{email_column}' is a comma-separated list and one of its values is blank."
         if len(emails) != len(names):
-            return (
-                f"{role} and {email_column} must hold one email per name, in the "
-                f"same order ({len(names)} name(s), {len(emails)} email(s))."
+            # 2026-12-10 ask: a count mismatch stops blocking the row — both
+            # cells store exactly as sent, and a note rides the report asking
+            # the admin to add the missing addresses in a later upload.
+            notes.append(
+                RosterRowError(
+                    line=line_number,
+                    message=(
+                        f"{role} has {len(names)} name(s) but {email_column} "
+                        f"carries {len(emails)} — stored as arrived; add the "
+                        f"missing emails in a later upload."
+                    ),
+                )
             )
         invalid = next(
             (one for one in emails if not EMAIL_PATTERN.fullmatch(one.lower())),
@@ -337,6 +352,9 @@ class ParsedRoster:
 
     rows: list[RosterEmployeeOut]
     duplicates_skipped: int
+    #: Lines whose leader-email count differs from the names count — stored
+    #: as arrived; the report's notifications ask for the missing emails.
+    pairing_notes: list[RosterRowError]
 
 
 def parse_roster_csv(data: bytes) -> ParsedRoster:
@@ -358,13 +376,14 @@ def parse_roster_csv(data: bytes) -> ParsedRoster:
     row_errors: list[RosterRowError] = []
     seen_emails: set[str] = set()
     duplicates_skipped = 0
+    pairing_notes: list[RosterRowError] = []
 
     for cells in rows:
         line_number = feed.end_line
         if cells and all(cell.strip() == "" for cell in cells):
             continue
 
-        values = _row_values(row_index, cells)
+        values = _row_values(row_index, cells, line_number, pairing_notes)
         if isinstance(values, str):
             row_errors.append(RosterRowError(line=line_number, message=values))
             continue
@@ -414,4 +433,5 @@ def parse_roster_csv(data: bytes) -> ParsedRoster:
     return ParsedRoster(
         rows=employees,
         duplicates_skipped=duplicates_skipped,
+        pairing_notes=pairing_notes,
     )

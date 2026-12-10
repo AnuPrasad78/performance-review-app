@@ -67,6 +67,10 @@ class RosterImportReport(ApiModel):
     imported_count: int
     duplicates_skipped: int
     conflicts: list[RosterConflict]
+    #: Non-blocking pairing notes (pr_ interaction: leader email counts that
+    #: differ from their names) — the client reads them as advice, never as
+    #: a rejection; the rows stored exactly as the file sent them.
+    pairing_notes: list[RosterRowError]
     #: Every validated row of the file. The client echoes the new ones back in
     #: RosterApplyPayload (those it decided to keep are left out) — the apply
     #: step writes only what this report produced, verbatim.

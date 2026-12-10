@@ -335,35 +335,53 @@ def test_a_row_missing_employee_fields_names_each_of_them() -> None:
     message = excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
     expected = (
         "missing required value(s): employee id, employee name, designation, "
-        "date of joining, location, org, business unit, current account, "
-        "project."
+        "date of joining, location, current account, project."
     )
     assert message == expected
 
 
-def test_paired_email_count_is_required_when_the_role_is_present() -> None:
-    # Optional means cell-optional, not rule-free: once a role carries names,
-    # its email column must pair positionally — one email per name, in order.
+def test_names_upload_without_their_emails() -> None:
+    # 2026-12-10: a blank email cell uploads whatever names the role
+    # carries — no email validation runs when the cell is empty.
+    table = list(csv.reader(io.StringIO(valid_roster_text())))
+    table[2][13] = ""  # Bilal's DM email cell, beside his two DM names
+    buffer = io.StringIO(newline="")
+    csv.writer(buffer, lineterminator="\n").writerows(table)
+    rows = parse_roster_csv(buffer.getvalue().encode("utf-8-sig")).rows
+    bilal = rows[1]
+    assert bilal.delivery_manager == "Suresh Iyer, Anil Menon"
+    assert bilal.delivery_manager_email == ""
+
+
+def test_paired_email_count_mismatch_notes_and_stores() -> None:
+    # 2026-12-10: a count mismatch stops blocking the row — both cells
+    # store exactly as sent, and a note rides the parsed roster asking for
+    # the missing addresses in a later upload.
     text = valid_roster_text().replace(
         '"suresh.iyer@emids.com, anil.menon@emids.com"', "suresh.iyer@emids.com", 1
     )
-    with pytest.raises(RosterRowsInvalid) as excinfo:
-        parse_roster_csv(text.encode("utf-8-sig"))
-    message = excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
-    assert "delivery manager" in message
-    assert "2 name(s), 1 email(s)" in message
+    parsed = parse_roster_csv(text.encode("utf-8-sig"))
+    bilal = parsed.rows[1]
+    assert bilal.delivery_manager == "Suresh Iyer, Anil Menon"
+    assert bilal.delivery_manager_email == "suresh.iyer@emids.com"
+    (note,) = parsed.pairing_notes
+    assert note.message.startswith("delivery manager has")
+    assert "2 name(s)" in note.message and "carries 1" in note.message
 
 
-def test_emails_without_names_are_an_uneven_pair() -> None:
-    # The reverse pairing leg: addresses with no names behind them are the
-    # same uneven-pair error, never silently stored.
+def test_emails_without_their_name_note_and_store() -> None:
+    # The reverse leg takes the same leniency: an email cell that carries
+    # addresses with no names stores what it was sent and the note explains
+    # the pairing, instead of blocking the row.
     text = valid_roster_text().replace(
         "Priya Raghavan,priya.raghavan@emids.com,", ",priya.raghavan@emids.com,", 1
     )
-    with pytest.raises(RosterRowsInvalid) as excinfo:
-        parse_roster_csv(text.encode("utf-8-sig"))
-    message = excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
-    assert "reporting manager" in message
+    parsed = parse_roster_csv(text.encode("utf-8-sig"))
+    asha = parsed.rows[0]
+    assert asha.reporting_manager == ""
+    assert asha.reporting_manager_email == "priya.raghavan@emids.com"
+    (note,) = parsed.pairing_notes
+    assert "reporting manager has 0 name(s)" in note.message
 
 
 def test_a_blank_item_inside_a_list_is_rejected() -> None:
