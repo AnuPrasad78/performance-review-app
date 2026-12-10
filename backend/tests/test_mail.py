@@ -2,9 +2,11 @@
 around the Graph boundary. No network — the transport calls are stubbed."""
 
 import datetime
+from pathlib import Path
 
 import pytest
 
+import app
 from app.core.config import Settings
 from app.services import mail
 from tests.evaluation_fixtures import CYCLE, roster_employee
@@ -261,6 +263,23 @@ def test_mails_embed_inline_attachments_for_every_cid_reference() -> None:
         for attachment in message["attachments"]:
             assert attachment["isInline"] is True
             assert attachment["contentBytes"] != ""
+
+
+def test_mail_artwork_ships_inside_the_app_package() -> None:
+    # The api image is built from backend/ and copies only app/ (and alembic):
+    # artwork outside the package never reaches a deployed environment, whose
+    # mails then silently fall back to the text chrome.
+    package = Path(app.__file__).resolve().parent
+    assert mail._ASSETS_DIR.is_relative_to(package)
+    assert set(mail._load_assets()) == {
+        "hero-photo",
+        "icon-thumbs-up",
+        "hero-photo-meeting",
+        "icon-timer",
+        "footer-band",
+        "icon-arrow",
+        "logo",
+    }
 
 
 def test_mails_fall_back_to_text_chrome_without_assets() -> None:
