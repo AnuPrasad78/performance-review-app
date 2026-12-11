@@ -83,10 +83,18 @@ function meetingFrom(value: unknown): ManagerMeeting | null {
   }
 }
 
-export async function fetchManagerReportees(): Promise<ManagerReporteesResult> {
+/** GET /api/manager/reportees — the board read. `statuses` (the wire words,
+    repeated query params) filters server-side; the status panel's tiles
+    drive it. */
+export async function fetchManagerReportees(
+  statuses?: readonly ReviewStatus[],
+): Promise<ManagerReporteesResult> {
+  const params = new URLSearchParams()
+  for (const status of statuses ?? []) params.append('status', status)
+  const query = params.size > 0 ? `?${params.toString()}` : ''
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/manager/reportees`, {
+    response = await fetch(`${API_BASE}/api/manager/reportees${query}`, {
       headers: identityHeaders(),
       credentials: CREDENTIALS,
     })

@@ -24,9 +24,13 @@ from app.models.admin_account import (
 from app.models.employee import Employee
 from app.models.review_cycle import ReviewCycle
 from app.repositories.admin_account_repository import get_admin_account_repository
+from app.repositories.admin_activity_repository import (
+    get_admin_activity_repository,
+)
 from app.repositories.employee_repository import get_employee_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
 from app.schemas.employee import ROSTER_ATTRIBUTES
+from tests.evaluation_fixtures import NO_ACTIVITY_LEDGER
 
 MASTER = "boss@emids.com"
 DB_ADMIN = "team.admin@emids.com"
@@ -74,9 +78,23 @@ def roster_employee(employee_id: str, email: str, name: str) -> Employee:
     return employee
 
 
+def _settings_payload() -> dict[str, str]:
+    """A complete, date-order-valid cycle save — the PUT is the admin-gate
+    probe, so the payload only has to parse."""
+    return {
+        "reviewYear": 2026,
+        "submissionDeadline": "2027-01-15T10:00:00+00:00",
+        "goalSubmissionDeadline": "2027-01-25",
+        "managerReviewStart": "2027-01-16",
+        "managerReviewEnd": "2027-02-14",
+        "hrApprovalReleaseBy": "2027-03-01",
+        "employeeEligibilityDate": "2026-09-30",
+    }
+
+
 def _cycle() -> ReviewCycle:
-    # One live cycle so the gate probe (/api/cycle-settings) passes the gate
-    # and answers 200 — the point is the 403/200 boundary, not the payload.
+    # One live cycle so the gate probe (the cycle-settings PUT) resolves its
+    # dependencies — the point is the 403/200 boundary, not the payload.
     deadline = datetime.datetime(2027, 1, 15, 10, 0, tzinfo=datetime.UTC)
     return ReviewCycle(
         review_year=2026,
@@ -85,12 +103,19 @@ def _cycle() -> ReviewCycle:
         manager_review_start=deadline.date() + datetime.timedelta(days=1),
         manager_review_end=deadline.date() + datetime.timedelta(days=30),
         hr_approval_release_by=deadline.date() + datetime.timedelta(days=45),
+        employee_eligibility_date=deadline.date() - datetime.timedelta(days=107),
     )
 
 
 class _SingleCycleRepository:
     async def current(self) -> ReviewCycle:
         return _cycle()
+
+    async def find_by_year(self, review_year: int) -> ReviewCycle | None:
+        return _cycle() if review_year == 2026 else None
+
+    async def add(self, cycle: ReviewCycle) -> None:
+        pass
 
 
 def make_client(
@@ -118,6 +143,7 @@ def make_client(
             accounts or []
         )
     app.dependency_overrides[get_review_cycle_repository] = lambda: _SingleCycleRepository()
+    app.dependency_overrides[get_admin_activity_repository] = lambda: NO_ACTIVITY_LEDGER
     return TestClient(app)
 
 
@@ -179,22 +205,29 @@ def test_master_list_outranks_the_table() -> None:
 
 def test_master_admin_passes_the_admin_gate() -> None:
     client = make_client([], master_emails=[MASTER])
-    response = client.get("/api/cycle-settings", headers={"X-Stub-User": MASTER})
+    response = client.put(
+        "/api/cycle-settings", json=_settings_payload(), headers={"X-Stub-User": MASTER}
+    )
     assert response.status_code == 200
-    assert response.json()["reviewYear"] == 2026
 
 
 def test_db_admin_passes_the_admin_gate() -> None:
     client = make_client([], accounts=[_account(DB_ADMIN)])
-    response = client.get("/api/cycle-settings", headers={"X-Stub-User": DB_ADMIN})
+    response = client.put(
+        "/api/cycle-settings", json=_settings_payload(), headers={"X-Stub-User": DB_ADMIN}
+    )
     assert response.status_code == 200
-    assert response.json()["reviewYear"] == 2026
 
 
 def test_employee_is_still_refused_the_admin_gate() -> None:
+    # The cycle-settings read is open to every signed-in identity (the
+    # published calendar is not confidential), so the gate probe is the
+    # admin-only save.
     asha = roster_employee("EMP-V001", ASHA, "Asha Menon")
     client = make_client([asha])
-    response = client.get("/api/cycle-settings", headers={"X-Stub-User": ASHA})
+    response = client.put(
+        "/api/cycle-settings", json=_settings_payload(), headers={"X-Stub-User": ASHA}
+    )
     assert response.status_code == 403
     assert response.json()["code"] == "admin_required"
 

@@ -198,7 +198,6 @@ export function SupportingDocumentsPanel({
       {resolvedPrompt !== null ? (
         <p className="muted documents-panel__prompt">{resolvedPrompt}</p>
       ) : null}
-      {actionSlot !== undefined ? actionSlot : null}
       {!readOnly ? (
         <>
           <Button variant="ghost" busy={busy} onClick={() => inputRef.current?.click()}>
@@ -268,6 +267,7 @@ export function SupportingDocumentsPanel({
           ))}
         </ul>
       )}
+      {actionSlot !== undefined ? actionSlot : null}
       {purpose === 'prior-manager' && guideOpen && guidePlacement !== null
         ? createPortal(
             <div

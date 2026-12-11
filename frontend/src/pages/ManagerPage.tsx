@@ -4,10 +4,12 @@ import { Button } from '../components/atoms/Button'
 import { ReporteesBoard } from '../components/organisms/ReporteesBoard'
 import { DelegatedReviewsBoard } from '../components/organisms/DelegatedReviewsBoard'
 import { ManagerSubmissionView } from '../components/organisms/ManagerSubmissionView'
+import { ReviewCycleStatusPanel } from '../components/organisms/ReviewCycleStatusPanel'
 import { AssignCoverageModal, type CoverageDraft } from '../components/molecules/AssignCoverageModal'
 import { MeetingScheduler } from '../components/organisms/MeetingScheduler'
 import { MeetingList } from '../components/organisms/MeetingList'
 import { useManagerReportees } from '../hooks/useManagerReportees'
+import { fetchCycleSettings } from '../lib/api'
 import {
   assignCoverage,
   cancelManagerMeeting,
@@ -17,6 +19,7 @@ import {
   fetchDelegatedEvaluation,
   fetchDelegatedReviews,
   fetchManagerMeetings,
+  fetchManagerReportees,
   fetchMyCoverage,
   fetchConsolidatedSummary,
   fetchReporteeDocumentSummary,
@@ -36,6 +39,8 @@ import type {
   ManagerMeeting,
   ManagerMeetingMode,
   ManagerReminderResult,
+  ReviewStatus,
+  ReviewStatusWire,
   SelfEvaluationWire,
   SupportingDocument,
 } from '../lib/types'
@@ -119,6 +124,37 @@ function ReviewsSection({
   onSendReminder: (employeeId: string) => Promise<ManagerReminderResult>
 }): ReactNode {
   const [tab, setTab] = useState<'team' | 'delegated'>('team')
+
+  // The status board's "Due" line: the manager-review window's end — the
+  // cycle's published calendar (the read is roster-open; only the save is
+  // admin-only).
+  const [dueDate, setDueDate] = useState<string | null>(null)
+  useEffect(() => {
+    void fetchCycleSettings().then((result) => {
+      if (result.ok) setDueDate(result.settings.managerReviewEnd)
+    })
+  }, [])
+
+  // The board's status filter, driven by the panel's tiles: null is the
+  // whole team (the hook's own read), a tile's word set re-reads the board
+  // from the server narrowed to those stored lifecycle words.
+  const [statusFilter, setStatusFilter] = useState<readonly ReviewStatus[] | null>(null)
+  const [filteredReportees, setFilteredReportees] = useState<readonly ReviewStatusWire[]>([])
+  const [filterLoading, setFilterLoading] = useState(false)
+  useEffect(() => {
+    if (statusFilter === null) return undefined
+    let cancelled = false
+    setFilterLoading(true)
+    void fetchManagerReportees(statusFilter).then((result) => {
+      if (cancelled) return
+      setFilterLoading(false)
+      if (result.ok) setFilteredReportees(result.reportees)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [statusFilter])
+  const boardReportees = statusFilter === null ? reportees : filteredReportees
 
   // Own team: one review open at a time, plus its documents.
   const [openId, setOpenId] = useState<string | null>(null)
@@ -379,45 +415,59 @@ function ReviewsSection({
   }
 
   const tabsRow = (
-    <div style={{ display: 'flex', gap: 8, alignContent: 'flex-start' }}>
-      <Button
-        size="sm"
-        variant={tab === 'team' ? 'primary' : 'ghost'}
-        onClick={() => setTab('team')}
-      >
-        Team submissions
-      </Button>
-      <Button
-        size="sm"
-        variant={tab === 'delegated' ? 'primary' : 'ghost'}
-        onClick={() => setTab('delegated')}
-      >
-        Delegated to me
+    <div style={{ display: 'flex', gap: 8, alignContent: 'flex-start', justifyContent: 'space-between' }}>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <Button
+          variant={tab === 'team' ? 'primary' : 'ghost'}
+          onClick={() => setTab('team')}
+        >
+          Team submissions
+        </Button>
+        <Button
+          variant={tab === 'delegated' ? 'primary' : 'ghost'}
+          onClick={() => setTab('delegated')}
+        >
+          Delegated to me
+        </Button>
+      </div>
+      <Button variant="ghost" onClick={() => setCoverageModalOpen(true)}>
+        {activeCoverage === null ? 'Coverage & Delegation' : 'Away cover'}
       </Button>
     </div>
   )
 
+  const tabsHeader = (
+    <>
+      <ReviewCycleStatusPanel
+        reportees={reportees}
+        dueDate={dueDate}
+        activeStatuses={statusFilter}
+        onSelectStatuses={setStatusFilter}
+      />
+      {tabsRow}
+    </>
+  )
+
   if (tab === 'delegated') {
     if (delegatedOpenId !== null && delegatedDocument !== null) {
+      // Same full-page read as the team review: the board chrome stays
+      // behind with the list.
       return (
-        <>
-          {tabsRow}
-          <ManagerSubmissionView
-            key={`${delegatedOpenId}:${delegatedDocument.lastSavedAt ?? ''}`}
-            data={delegatedDocument}
-            busy={busy}
-            onBack={() => setDelegatedOpenId(null)}
-            onSchedule={onSchedule}
-            onSave={saveCovered}
-            {...NO_DOCS}
-            {...NO_SUMMARY}
-          />
-        </>
+        <ManagerSubmissionView
+          key={`${delegatedOpenId}:${delegatedDocument.lastSavedAt ?? ''}`}
+          data={delegatedDocument}
+          busy={busy}
+          onBack={() => setDelegatedOpenId(null)}
+          onSchedule={onSchedule}
+          onSave={saveCovered}
+          {...NO_DOCS}
+          {...NO_SUMMARY}
+        />
       )
     }
     return (
       <div className="page-stack">
-        {tabsRow}
+        {tabsHeader}
         {!delegatedLoaded ? (
           <div className="table__empty" role="status">
             <span aria-hidden="true">Loading covered reviews …</span>
@@ -441,32 +491,31 @@ function ReviewsSection({
   }
 
   if (openId !== null && document !== null) {
+    // The open review reads full-page: the status board and tabs belong to
+    // the team list, and "Back to team" is the way back.
     return (
-      <>
-        {tabsRow}
-        <ManagerSubmissionView
-          key={`${openId}:${document.lastSavedAt ?? ''}`}
-          data={document}
-          busy={busy}
-          onBack={() => setOpenId(null)}
-          onSchedule={onSchedule}
-          onSave={save}
-          documents={documents}
-          docsLoading={docsLoading}
-          docsBusy={docsBusy}
-          docsError={docsError}
-          onDownload={downloadDocument}
-          summary={summary}
-          summaryLoading={summaryLoading}
-          summaryError={summaryError}
-          summaryOpen={summaryOpen}
-          onToggleSummary={toggleSummary}
-          consolidated={consolidated}
-          consolidatedLoading={consolidatedLoading}
-          consolidatedError={consolidatedError}
-          onRequestConsolidated={requestConsolidated}
-        />
-      </>
+      <ManagerSubmissionView
+        key={`${openId}:${document.lastSavedAt ?? ''}`}
+        data={document}
+        busy={busy}
+        onBack={() => setOpenId(null)}
+        onSchedule={onSchedule}
+        onSave={save}
+        documents={documents}
+        docsLoading={docsLoading}
+        docsBusy={docsBusy}
+        docsError={docsError}
+        onDownload={downloadDocument}
+        summary={summary}
+        summaryLoading={summaryLoading}
+        summaryError={summaryError}
+        summaryOpen={summaryOpen}
+        onToggleSummary={toggleSummary}
+        consolidated={consolidated}
+        consolidatedLoading={consolidatedLoading}
+        consolidatedError={consolidatedError}
+        onRequestConsolidated={requestConsolidated}
+      />
     )
   }
   if (!loaded) {
@@ -478,7 +527,7 @@ function ReviewsSection({
   }
   return (
     <div className="page-stack">
-      {tabsRow}
+      {tabsHeader}
       {activeCoverage !== null ? (
         <div className="coverage-strip" role="status">
           <strong>Away cover planned</strong>
@@ -505,14 +554,19 @@ function ReviewsSection({
           {coverageError}
         </p>
       ) : null}
-      <ReporteesBoard
-        reportees={reportees}
-        coverage={activeCoverage}
-        onPlanCover={() => setCoverageModalOpen(true)}
-        onOpen={(employeeId) => setOpenId(employeeId)}
-        onSchedule={onSchedule}
-        onSendReminder={onSendReminder}
-      />
+      {filterLoading ? (
+        <div className="table__empty" role="status">
+          <span aria-hidden="true">Loading the filtered team …</span>
+        </div>
+      ) : (
+        <ReporteesBoard
+          reportees={boardReportees}
+          coverage={activeCoverage}
+          onOpen={(employeeId) => setOpenId(employeeId)}
+          onSchedule={onSchedule}
+          onSendReminder={onSendReminder}
+        />
+      )}
       <AssignCoverageModal
         open={coverageModalOpen}
         peers={peers}

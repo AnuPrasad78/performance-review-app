@@ -259,6 +259,42 @@ def test_manager_sees_reportees_with_status_words() -> None:
     assert payload["reportees"][1]["status"] == "not_started"
 
 
+def test_reportee_board_filters_by_status_words_server_side() -> None:
+    rows = {
+        ASHA.employee_id: evaluation("SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id),
+        OLEVIA.employee_id: evaluation("NOT_STARTED", employee_id=OLEVIA.employee_id),
+    }
+    client, _ = make_manager_client(ROSTER, rows=rows)
+
+    single = client.get(
+        "/api/manager/reportees",
+        params={"status": "self_evaluation_completed"},
+        headers=MANAGER_HEADERS,
+    )
+    assert single.status_code == 200
+    assert [one["employee"]["employeeId"] for one in single.json()["reportees"]] == [
+        ASHA.employee_id
+    ]
+
+    union = client.get(
+        "/api/manager/reportees",
+        params=[("status", "not_started"), ("status", "self_evaluation_completed")],
+        headers=MANAGER_HEADERS,
+    )
+    assert union.status_code == 200
+    assert [one["employee"]["employeeId"] for one in union.json()["reportees"]] == [
+        ASHA.employee_id,
+        OLEVIA.employee_id,
+    ]
+
+    unknown = client.get(
+        "/api/manager/reportees",
+        params={"status": "somewhere_else"},
+        headers=MANAGER_HEADERS,
+    )
+    assert unknown.status_code == 422
+
+
 def test_reportee_document_read_serves_submitted_only() -> None:
     rows = {ASHA.employee_id: evaluation("SELF_EVALUATION_IN_PROGRESS", employee_id=ASHA.employee_id)}
     client, _ = make_manager_client(ROSTER, rows=rows)

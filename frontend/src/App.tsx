@@ -137,7 +137,7 @@ function ManagerLayout() {
     <div className="theme-manager">
       <SessionProfileProvider>
         <ManagerProfileBridge />
-        <AppShell brandLabel="Talent & Culture" navSections={MANAGER_NAV_SECTIONS}>
+        <AppShell brandLabel="MyPerformance Hub" navSections={MANAGER_NAV_SECTIONS}>
           <Outlet />
         </AppShell>
       </SessionProfileProvider>
