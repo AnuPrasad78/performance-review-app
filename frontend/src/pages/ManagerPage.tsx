@@ -22,6 +22,7 @@ import {
   fetchReporteeEvaluation,
   saveDelegatedComments,
   saveManagerComments,
+  sendReporteeReminder,
 } from '../lib/managerApi'
 import type {
   DelegationWire,
@@ -30,6 +31,7 @@ import type {
   ManagerCommentsPartial,
   ManagerMeeting,
   ManagerMeetingMode,
+  ManagerReminderResult,
   SelfEvaluationWire,
   SupportingDocument,
 } from '../lib/types'
@@ -58,6 +60,7 @@ export function ManagerPage() {
                 onSchedule={(employeeId) =>
                   navigate(`/manager/meetings?employeeId=${encodeURIComponent(employeeId)}`)
                 }
+                onSendReminder={sendReporteeReminder}
               />
             ) : (
               <MeetingsSection reportees={reportees} prefillEmployeeId={searchParams.get('employeeId')} />
@@ -92,10 +95,12 @@ function ReviewsSection({
   reportees,
   loaded,
   onSchedule,
+  onSendReminder,
 }: {
   reportees: ReturnType<typeof useManagerReportees>['reportees']
   loaded: boolean
   onSchedule: (employeeId: string) => void
+  onSendReminder: (employeeId: string) => Promise<ManagerReminderResult>
 }): ReactNode {
   const [tab, setTab] = useState<'team' | 'delegated'>('team')
 
@@ -414,6 +419,7 @@ function ReviewsSection({
         onPlanCover={() => setCoverageModalOpen(true)}
         onOpen={(employeeId) => setOpenId(employeeId)}
         onSchedule={onSchedule}
+        onSendReminder={onSendReminder}
       />
       <AssignCoverageModal
         open={coverageModalOpen}

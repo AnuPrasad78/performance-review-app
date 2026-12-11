@@ -111,6 +111,14 @@
   color: var(--ink);
   border-color: var(--line-grey);
 }
+/* a busy primary button keeps its teal fill — the disabled recipe above
+   would white the fill out and hide the white spinner riding inside it */
+.theme-manager .btn--primary:disabled:has(> .spinner) {
+  background-color: var(--teal);
+  border-color: var(--teal);
+  color: #ffffff;
+  opacity: 0.75;
+}
 .theme-manager .btn:disabled .icon,
 .theme-manager .btn:disabled svg { opacity: 0.45; }
 
@@ -363,6 +371,14 @@
   flex-wrap: wrap;
   justify-content: flex-end;
 }
+/* a refused reminder names its skip reason under the actions, spanning the
+   card grid so it never crowds the buttons */
+.theme-manager .reportees-board__reminder-error {
+  grid-column: 1 / -1;
+  color: var(--red-deep);
+  font-size: 13px;
+  margin: 0;
+}
 
 /* §6 manager tags — grey / amber / blue / green pairs */
 .theme-manager .mtag {
@@ -396,3 +412,18 @@
 .theme-manager .card .question-panel + .question-panel { margin-top: 14.4px; }
 .theme-manager .question-panel__columns > .textarea:first-child { margin-top: 23.6px; }
 .theme-manager .question-panel__columns .textarea { font-size: 12px; }
+
+/* 14. Meeting scheduler — the card's stacked fields breathe: the default
+   block flow butts every row against the one above it (0px gap), so the
+   form reads as one grey lump. The actions row loses its wizard-footer
+   padding, which would double up under the flex gap and off-center the
+   button inside the card's own padding. */
+.theme-manager .meeting-scheduler { display: flex; flex-direction: column; gap: 20px; }
+.theme-manager .meeting-scheduler .form-row { gap: 20px 14.4px; }
+.theme-manager .meeting-scheduler .form-actions { padding: 0; }
+
+/* 15. Confirm dialogs — the generic recipe's 19.2px paddings plus the
+   actions band make a one-line confirm read like a poster; tighten both so
+   the question and its buttons sit close together. */
+.theme-manager .modal__body { padding: 18px 20px 6px; }
+.theme-manager .modal__actions { padding: 10px 16px 16px; }

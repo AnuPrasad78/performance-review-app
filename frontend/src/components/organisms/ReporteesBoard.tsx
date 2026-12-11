@@ -3,7 +3,7 @@ import { Button } from '../atoms/Button'
 import { Card } from '../atoms/Card'
 import { EmployeeReviewCard } from '../molecules/EmployeeReviewCard'
 import { managerStatusDescriptor } from '../../lib/managerStatus'
-import type { DelegationWire, ReviewStatusWire } from '../../lib/types'
+import type { DelegationWire, ManagerReminderResult, ReviewStatusWire } from '../../lib/types'
 
 export interface ReporteesBoardProps {
   reportees: readonly ReviewStatusWire[]
@@ -15,6 +15,9 @@ export interface ReporteesBoardProps {
       the server refuses them anyway; the card offers the reminder instead. */
   onOpen: (employeeId: string) => void
   onSchedule: (employeeId: string) => void
+  /** The reminder send, owned by the page (it owns the API client); the
+      card renders only the outcome. */
+  onSendReminder: (employeeId: string) => Promise<ManagerReminderResult>
 }
 
 const FILTERS = [
@@ -37,7 +40,7 @@ function coverageNoteFor(coverage: DelegationWire | null, employeeId: string): s
   return `covered by ${coverage.delegate.name} from ${start.slice(8, 10)}/${start.slice(5, 7)}`
 }
 
-export function ReporteesBoard({ reportees, coverage, onPlanCover, onOpen, onSchedule }: ReporteesBoardProps) {
+export function ReporteesBoard({ reportees, coverage, onPlanCover, onOpen, onSchedule, onSendReminder }: ReporteesBoardProps) {
   const [filter, setFilter] = useState<FilterKey>('everyone')
   const [query, setQuery] = useState('')
 
@@ -104,6 +107,7 @@ export function ReporteesBoard({ reportees, coverage, onPlanCover, onOpen, onSch
               coverageNote={coverageNoteFor(coverage, reportee.employee.employeeId)}
               onOpen={onOpen}
               onSchedule={onSchedule}
+              onSendReminder={onSendReminder}
             />
           ))}
         </div>

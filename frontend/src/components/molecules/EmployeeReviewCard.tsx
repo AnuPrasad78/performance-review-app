@@ -3,7 +3,7 @@ import { Button } from '../atoms/Button'
 import { formatIsoDate } from '../../lib/dates'
 import { initialsOf } from '../../lib/authUsers'
 import { managerStatusDescriptor } from '../../lib/managerStatus'
-import type { ReviewStatusWire } from '../../lib/types'
+import type { ManagerReminderResult, ReviewStatusWire } from '../../lib/types'
 
 export interface EmployeeReviewCardProps {
   reportee: ReviewStatusWire
@@ -12,12 +12,34 @@ export interface EmployeeReviewCardProps {
   coverageNote: string | null
   onOpen: (employeeId: string) => void
   onSchedule: (employeeId: string) => void
+  /** The page's reminder send — the admin reminder's email under this
+      manager's mailbox; the card only renders its outcome. */
+  onSendReminder: (employeeId: string) => Promise<ManagerReminderResult>
 }
 
-export function EmployeeReviewCard({ reportee, coverageNote, onOpen, onSchedule }: EmployeeReviewCardProps) {
+export function EmployeeReviewCard({
+  reportee,
+  coverageNote,
+  onOpen,
+  onSchedule,
+  onSendReminder,
+}: EmployeeReviewCardProps) {
   const { employee, status, submittedAt } = reportee
   const descriptor = managerStatusDescriptor(status)
-  const [reminded, setReminded] = useState(false)
+  const [reminderState, setReminderState] = useState<'idle' | 'busy' | 'sent'>('idle')
+  const [reminderError, setReminderError] = useState<string | null>(null)
+
+  const sendReminder = async (): Promise<void> => {
+    setReminderState('busy')
+    setReminderError(null)
+    const result = await onSendReminder(employee.employeeId)
+    if (result.ok) {
+      setReminderState('sent')
+    } else {
+      setReminderState('idle')
+      setReminderError(result.detail)
+    }
+  }
 
   const submittedDate = submittedAt === null ? null : formatIsoDate(submittedAt)
   const meta = submittedDate === null
@@ -36,8 +58,13 @@ export function EmployeeReviewCard({ reportee, coverageNote, onOpen, onSchedule 
       </div>
       <div className="reportees-board__acts">
         {descriptor.stage === 0 ? (
-          <Button variant="ghost" disabled={reminded} onClick={() => setReminded(true)}>
-            {reminded ? 'Reminder sent' : 'Send reminder'}
+          <Button
+            variant="ghost"
+            busy={reminderState === 'busy'}
+            disabled={reminderState !== 'idle'}
+            onClick={() => void sendReminder()}
+          >
+            {reminderState === 'sent' ? 'Reminder sent' : 'Send reminder'}
           </Button>
         ) : descriptor.stage === 3 ? (
           <Button variant="ghost" onClick={() => onOpen(employee.employeeId)}>
@@ -54,6 +81,11 @@ export function EmployeeReviewCard({ reportee, coverageNote, onOpen, onSchedule 
           </Button>
         ) : null}
       </div>
+      {reminderError !== null ? (
+        <p className="reportees-board__reminder-error" role="alert">
+          {reminderError}
+        </p>
+      ) : null}
     </article>
   )
 }

@@ -601,6 +601,14 @@ export type ManagerStatusResult =
   | { ok: true; isManager: boolean }
   | { ok: false; detail: string; code: string }
 
+/** POST /api/manager/reportees/{id}/reminder — the manager-sent nudge: the
+    admin reminder's email under the manager's mailbox. A backend skip
+    (already submitted, inactive) answers sent=false and reads as a failure
+    carrying the skip reason spelled out. */
+export type ManagerReminderResult =
+  | { ok: true }
+  | { ok: false; detail: string; code: string }
+
 /** PATCH /api/manager/reportees/{id}/manager-comments — presence-shaped, the
     manager-owned members only (the mirror of SelfEvaluationPartial). */
 export interface ManagerCommentsPartial {
