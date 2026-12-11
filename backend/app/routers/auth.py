@@ -8,6 +8,10 @@ the cookie is what get_current_user reads from then on. Every route maps
 identity through the one shared authenticate_email seam, with its single
 401-envelope behavior; successful SSO bounces the browser back to the SPA
 so the static host (or the Vite proxy) answers the next request.
+
+The session answers carry access_level for the console personas (the
+Users-surface capability word, pr_0022) so the browser can hide what the
+backend would refuse; employees carry it as null.
 """
 
 from typing import Annotated
@@ -15,10 +19,19 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
 
-from app.core.auth import AuthUser, authenticate_verified_email, get_current_user
+from app.core.auth import (
+    AuthUser,
+    authenticate_verified_email,
+    console_access_for,
+    get_current_user,
+)
 from app.core.config import Settings, get_settings
 from app.core.errors import SsoError
 from app.core.sessions import SessionClaims, issue_session
+from app.repositories.admin_account_repository import (
+    AdminAccountRepository,
+    get_admin_account_repository,
+)
 from app.repositories.employee_repository import EmployeeRepository, get_employee_repository
 from app.schemas.auth import SessionOut, SessionRequest
 from app.services import sso as sso_service
@@ -29,33 +42,57 @@ router = APIRouter(tags=["auth"])
 _SSO_STATE_COOKIE = "sso_state"
 
 
-@router.post("/auth/session", response_model=SessionOut)
+@router.post("/auth/session", response_model=SessionOut, response_model_exclude_none=True)
 async def open_session(
     payload: SessionRequest,
     response: Response,
     repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
+    admin_accounts: Annotated[
+        AdminAccountRepository, Depends(get_admin_account_repository)
+    ],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> SessionOut:
-    user = await sign_in_with_form(payload.email, payload.password, repository, settings)
+    user = await sign_in_with_form(
+        payload.email, payload.password, repository, admin_accounts, settings
+    )
     if settings.password_sign_in_enabled:
         # A verified password earns the same credential as SSO: the cookie,
         # since the stub header is no longer honored in this regime.
         _set_session_cookie(response, SessionClaims(user.email, user.name), settings)
-    return SessionOut(
-        employee_id=user.employee_id, name=user.name, email=user.email, role=user.role
-    )
+    return await _session_out(user, admin_accounts)
 
 
-@router.get("/auth/session", response_model=SessionOut)
+@router.get(
+    "/auth/session", response_model=SessionOut, response_model_exclude_none=True
+)
 async def read_cookie_session(
     user: Annotated[AuthUser, Depends(get_current_user)],
+    admin_accounts: Annotated[
+        AdminAccountRepository, Depends(get_admin_account_repository)
+    ],
 ) -> SessionOut:
     """Session adoption: identify the holder of the app's session cookie.
 
     The SPA calls this when it boots with no remembered session, so a
     completed SSO login lights up the interface without a second prompt."""
+    return await _session_out(user, admin_accounts)
+
+
+async def _session_out(
+    user: AuthUser,
+    admin_accounts: AdminAccountRepository,
+) -> SessionOut:
+    """The session's wire shape; the capability word rides only for the
+    console personas — it says nothing about an employee."""
+    access_level = None
+    if user.role != "employee":
+        access_level = (await console_access_for(user, admin_accounts)).level
     return SessionOut(
-        employee_id=user.employee_id, name=user.name, email=user.email, role=user.role
+        employee_id=user.employee_id,
+        name=user.name,
+        email=user.email,
+        role=user.role,
+        access_level=access_level,
     )
 
 
@@ -81,6 +118,9 @@ async def begin_sso(settings: Annotated[Settings, Depends(get_settings)]) -> Res
 async def complete_sso(
     request: Request,
     repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
+    admin_accounts: Annotated[
+        AdminAccountRepository, Depends(get_admin_account_repository)
+    ],
     settings: Annotated[Settings, Depends(get_settings)],
     code: str | None = None,
     state: str | None = None,
@@ -94,7 +134,7 @@ async def complete_sso(
     id_token = await sso_service.redeem_sso_code(settings, code or "")
     identity = await sso_service.identity_from_id_token(settings, id_token)
     user = await authenticate_verified_email(
-        identity.email, identity.name, repository, settings
+        identity.email, identity.name, repository, admin_accounts, settings
     )
 
     redirect = RedirectResponse(_app_root(settings), status_code=303)

@@ -11,6 +11,7 @@ import type { AuthResult } from '../lib/authUsers'
 
 export const ROLE_HOME: Record<AuthRole, string> = {
   admin: '/review-status',
+  master_admin: '/review-status',
   employee: '/dashboard',
 }
 

@@ -8,9 +8,14 @@ import { fetchSession } from './api'
 
 import type { SelfEvaluationEmployee } from './types'
 
-export type AuthRole = 'admin' | 'employee'
+/** The three personas the backend's resolve_role can answer (hybrid roles,
+    pr_0020): the env master admins, the admin_accounts-managed admins, and
+    everyone else. Mirrors the backend's AuthRole spelling letter for
+    letter. */
+export type AuthRole = 'master_admin' | 'admin' | 'employee'
 
 export const ROLE_LABELS: Record<AuthRole, string> = {
+  master_admin: 'Master administrator',
   admin: 'Review administration',
   employee: 'Employee',
 }
@@ -19,6 +24,9 @@ export interface LoginAccount {
   email: string
   name: string
   role: AuthRole
+  /** The Users-surface capability word (module D); console personas only —
+      the backend omits it for employees and it reads as full when absent. */
+  accessLevel?: 'view_only' | 'edit' | 'full'
 }
 
 export type AuthResult = { ok: true; account: LoginAccount } | { ok: false; error: string }
@@ -41,6 +49,7 @@ export async function authenticate(email: string, password: string): Promise<Aut
       email: result.session.email,
       name: result.session.name,
       role: result.session.role,
+      accessLevel: result.session.accessLevel ?? undefined,
     },
   }
 }

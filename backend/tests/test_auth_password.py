@@ -76,7 +76,7 @@ def test_off_roster_admin_signs_in_with_the_password() -> None:
     client = make_client(_settings())
     response = client.post("/api/auth/session", json={"email": ADMIN, "password": PROVISION_PASSWORD})
     assert response.status_code == 200
-    assert response.json()["role"] == "admin"
+    assert response.json()["role"] == "master_admin"
 
 
 @pytest.mark.parametrize("password", ["", "wrong", PROVISION_PASSWORD.lower()])

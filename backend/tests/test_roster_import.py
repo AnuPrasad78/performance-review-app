@@ -18,9 +18,13 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.models.employee import Employee
+from app.repositories.admin_activity_repository import (
+    get_admin_activity_repository,
+)
 from app.repositories.employee_repository import get_employee_repository
 from app.services.roster_import import RosterRowsInvalid, parse_roster_csv
 from app.services.roster_mapping import to_employee
+from tests.evaluation_fixtures import NO_ACTIVITY_LEDGER
 
 FIXTURES = Path(__file__).parent / "fixtures"
 ADMIN = "hr.admin@emids.com"
@@ -34,6 +38,7 @@ def make_client(stored: list[Employee] | None = None) -> TestClient:
     app = create_app(settings)
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_employee_repository] = lambda: _StubEmployeeRepository(stored or [])
+    app.dependency_overrides[get_admin_activity_repository] = lambda: NO_ACTIVITY_LEDGER
     return TestClient(app, headers={"X-Stub-User": ADMIN})
 
 

@@ -1,4 +1,11 @@
 import type {
+  AdminAccessLevel,
+  AdminActivityCsvResult,
+  AdminActivityEntry,
+  AdminActivityResult,
+  AdminUserActionResult,
+  AdminUserRecord,
+  AdminUsersResult,
   CycleSettings,
   CycleSettingsResult,
   Employee,
@@ -151,12 +158,24 @@ function sessionFrom(value: unknown): SessionWire | null {
   if (!isRecord(value)) return null
   if (typeof value.employeeId !== 'string') return null
   if (typeof value.name !== 'string' || typeof value.email !== 'string') return null
-  if (value.role !== 'admin' && value.role !== 'employee') return null
+  if (
+    value.role !== 'master_admin' &&
+    value.role !== 'admin' &&
+    value.role !== 'employee'
+  ) {
+    return null
+  }
   return {
     employeeId: value.employeeId,
     name: value.name,
     email: value.email.toLowerCase(),
     role: value.role,
+    accessLevel:
+      value.accessLevel === 'view_only' ||
+      value.accessLevel === 'edit' ||
+      value.accessLevel === 'full'
+        ? value.accessLevel
+        : null,
   }
 }
 
@@ -1313,4 +1332,258 @@ export async function downloadSupportingDocument(
     return { ok: false, ...envelopeFields(parsed) }
   }
   return { ok: true, blob: await response.blob() }
+}
+
+
+/** ---------- Master admin: admin accounts + the activity ledger ----------
+    Every call here is master-gated on the backend (get_master_admin_user);
+    a plain admin's calls answer the 403 master_admin_required envelope. */
+
+const MASTER_UNAVAILABLE = {
+  detail: 'The administration surface is only available where the review API is running.',
+  code: 'unsupported_environment',
+}
+
+function adminUserFrom(value: unknown): AdminUserRecord | null {
+  if (!isRecord(value)) return null
+  if (typeof value.email !== 'string') return null
+  if (value.source !== 'database' && value.source !== 'config') return null
+  if (value.status !== 'ACTIVE' && value.status !== 'INACTIVE') return null
+  if (
+    value.accessLevel !== 'view_only' &&
+    value.accessLevel !== 'edit' &&
+    value.accessLevel !== 'full'
+  ) {
+    return null
+  }
+  const optionalString = (key: string): string | null =>
+    typeof value[key] === 'string' ? (value[key] as string) : null
+  const optionalNumber = (key: string): number | null =>
+    typeof value[key] === 'number' ? (value[key] as number) : null
+  return {
+    email: value.email,
+    displayName: optionalString('displayName'),
+    source: value.source,
+    status: value.status,
+    accessLevel: value.accessLevel,
+    createdBy: optionalString('createdBy'),
+    createdAt: optionalString('createdAt'),
+    deactivatedAt: optionalString('deactivatedAt'),
+    deactivatedBy: optionalString('deactivatedBy'),
+    adminAccountId: optionalNumber('adminAccountId'),
+  }
+}
+
+function adminActivityFrom(value: unknown): AdminActivityEntry | null {
+  if (!isRecord(value)) return null
+  if (
+    typeof value.logId !== 'number' ||
+    typeof value.actorEmail !== 'string' ||
+    typeof value.actorRole !== 'string' ||
+    typeof value.action !== 'string'
+  ) {
+    return null
+  }
+  return {
+    logId: value.logId,
+    actorEmail: value.actorEmail,
+    actorRole: value.actorRole,
+    action: value.action,
+    detail: isRecord(value.detail) ? value.detail : null,
+    csvFilename: typeof value.csvFilename === 'string' ? value.csvFilename : null,
+    csvAvailable: value.csvAvailable === true,
+    createdAt: typeof value.createdAt === 'string' ? value.createdAt : null,
+  }
+}
+
+/** The master admin's merged view of the console's admin carriers. */
+export async function fetchAdminUsers(): Promise<AdminUsersResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/admin-users`, {
+      credentials: CREDENTIALS,
+      headers: identityHeaders(),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: MASTER_UNAVAILABLE.detail, code: MASTER_UNAVAILABLE.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (!Array.isArray(parsed.admins)) {
+    return { ok: false, detail: MASTER_UNAVAILABLE.detail, code: MASTER_UNAVAILABLE.code }
+  }
+  return {
+    ok: true,
+    admins: parsed.admins.flatMap((row: unknown) => {
+      const admin = adminUserFrom(row)
+      return admin !== null ? [admin] : []
+    }),
+  }
+}
+
+/** Create an ordinary admin (POST /api/admin-users); the backend refuses
+    malformed addresses, master-listed ones and duplicates by envelope. */
+export async function createAdminUser(
+  email: string,
+  accessLevel: AdminAccessLevel = 'full',
+): Promise<AdminUserActionResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/admin-users`, {
+      method: 'POST',
+      credentials: CREDENTIALS,
+      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      body: JSON.stringify({ email, accessLevel }),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: MASTER_UNAVAILABLE.detail, code: MASTER_UNAVAILABLE.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  const admin = adminUserFrom(parsed)
+  if (admin === null) {
+    return { ok: false, detail: MASTER_UNAVAILABLE.detail, code: MASTER_UNAVAILABLE.code }
+  }
+  return { ok: true, admin }
+}
+
+async function setAdminUserStatus(
+  adminAccountId: number,
+  action: 'deactivate' | 'reactivate',
+): Promise<AdminUserActionResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/admin-users/${adminAccountId}/${action}`, {
+      method: 'POST',
+      credentials: CREDENTIALS,
+      headers: identityHeaders(),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: MASTER_UNAVAILABLE.detail, code: MASTER_UNAVAILABLE.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  const admin = adminUserFrom(parsed)
+  if (admin === null) {
+    return { ok: false, detail: MASTER_UNAVAILABLE.detail, code: MASTER_UNAVAILABLE.code }
+  }
+  return { ok: true, admin }
+}
+
+/** Take an admin's console access away; the loss applies at their next
+    request (the backend re-resolves the role every time). */
+export function deactivateAdminUser(adminAccountId: number): Promise<AdminUserActionResult> {
+  return setAdminUserStatus(adminAccountId, 'deactivate')
+}
+
+/** Resume a deactivated admin row, clearing its deactivation stamps. */
+export function reactivateAdminUser(adminAccountId: number): Promise<AdminUserActionResult> {
+  return setAdminUserStatus(adminAccountId, 'reactivate')
+}
+
+/** The master admin's ledger: newest first, windowed, filterable by action
+    and actor (the page reads it one window at a time). */
+export async function fetchAdminActivity(query: {
+  limit: number
+  offset: number
+  /** ISO instant; only ledger rows at or after it come back (the When
+      filter). Absent/null = the ledger's whole history. */
+  since?: string | null
+}): Promise<AdminActivityResult> {
+  let response: Response
+  try {
+    const params = new URLSearchParams({
+      limit: String(query.limit),
+      offset: String(query.offset),
+    })
+    if (query.since !== undefined && query.since !== null && query.since !== '') {
+      params.set('since', query.since)
+    }
+    response = await fetch(`${API_BASE}/api/admin-activity?${params}`, {
+      credentials: CREDENTIALS,
+      headers: identityHeaders(),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: MASTER_UNAVAILABLE.detail, code: MASTER_UNAVAILABLE.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (!Array.isArray(parsed.entries) || typeof parsed.total !== 'number') {
+    return { ok: false, detail: MASTER_UNAVAILABLE.detail, code: MASTER_UNAVAILABLE.code }
+  }
+  return {
+    ok: true,
+    entries: parsed.entries.flatMap((row: unknown) => {
+      const entry = adminActivityFrom(row)
+      return entry !== null ? [entry] : []
+    }),
+    total: parsed.total,
+    limit: typeof parsed.limit === 'number' ? parsed.limit : query.limit,
+    offset: typeof parsed.offset === 'number' ? parsed.offset : query.offset,
+  }
+}
+
+/** The exact uploaded file behind a ledger row — byte-for-byte what the
+    admin submitted (rows over the storage cap answer csv_absent instead). */
+export async function downloadAdminActivityCsv(
+  logId: number,
+): Promise<AdminActivityCsvResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/admin-activity/${logId}/csv`, {
+      credentials: CREDENTIALS,
+      headers: identityHeaders(),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  if (!response.ok) {
+    const parsed = await envelopeOf(response)
+    if (parsed === null) return { ok: false, ...MASTER_UNAVAILABLE }
+    return { ok: false, ...envelopeFields(parsed) }
+  }
+  return { ok: true, blob: await response.blob() }
+}
+
+
+/** Move an admin along the Users-surface ladder (module D): the change
+    applies at the admin's next request — every capability gate re-reads the
+    column, so no re-sign-in is needed. */
+export async function setAdminUserAccess(
+  adminAccountId: number,
+  accessLevel: AdminAccessLevel,
+): Promise<AdminUserActionResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/admin-users/${adminAccountId}/access`, {
+      method: 'POST',
+      credentials: CREDENTIALS,
+      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      body: JSON.stringify({ accessLevel }),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: MASTER_UNAVAILABLE.detail, code: MASTER_UNAVAILABLE.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  const admin = adminUserFrom(parsed)
+  if (admin === null) {
+    return { ok: false, detail: MASTER_UNAVAILABLE.detail, code: MASTER_UNAVAILABLE.code }
+  }
+  return { ok: true, admin }
 }

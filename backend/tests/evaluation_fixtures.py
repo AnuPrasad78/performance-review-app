@@ -12,6 +12,9 @@ from app.main import create_app
 from app.models.employee import Employee
 from app.models.evaluation import Evaluation
 from app.models.review_cycle import ReviewCycle
+from app.repositories.admin_activity_repository import (
+    get_admin_activity_repository,
+)
 from app.repositories.document_repository import get_document_repository
 from app.repositories.employee_repository import RosterYearPage, get_employee_repository
 from app.repositories.evaluation_repository import get_evaluation_repository
@@ -562,6 +565,7 @@ def make_notify_client(
     app.dependency_overrides[get_review_cycle_repository] = lambda: _StubCycleRepository(cycle)
     app.dependency_overrides[get_scheduled_reminder_repository] = lambda: SCHEDULE_REMINDER_STUB
     app.dependency_overrides[get_reminder_receipt_repository] = lambda: RECEIPT_STUB
+    app.dependency_overrides[get_admin_activity_repository] = lambda: NO_ACTIVITY_LEDGER
     return TestClient(app)
 
 
@@ -625,3 +629,15 @@ def save(client: TestClient, body: object) -> object:
 
 def submit(client: TestClient, body: object | None = None) -> object:
     return client.post("/api/evaluations/me/submit", json=body, headers=IDENTITY)
+
+
+class _NoActivityLedger:
+    """The weave routes' ledger stub: record() is a no-op, so the strict
+    pairing never reaches a real database in stubbed tests."""
+
+    async def record(self, *args: object, **kwargs: object) -> None:
+        return None
+
+
+#: Shared instance — the weave override binds it in every builder client.
+NO_ACTIVITY_LEDGER = _NoActivityLedger()

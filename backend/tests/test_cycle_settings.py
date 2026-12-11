@@ -10,9 +10,16 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.models.review_cycle import ReviewCycle
+from app.repositories.admin_activity_repository import (
+    get_admin_activity_repository,
+)
 from app.repositories.employee_repository import get_employee_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
-from tests.evaluation_fixtures import _RosterRepository, roster_employee
+from tests.evaluation_fixtures import (
+    NO_ACTIVITY_LEDGER,
+    _RosterRepository,
+    roster_employee,
+)
 
 UTC = datetime.UTC
 
@@ -83,6 +90,7 @@ def make_client(cycles: list[ReviewCycle]) -> tuple[TestClient, MutableCycleRepo
     )
     cycles_stub = MutableCycleRepository(cycles)
     app.dependency_overrides[get_review_cycle_repository] = lambda: cycles_stub
+    app.dependency_overrides[get_admin_activity_repository] = lambda: NO_ACTIVITY_LEDGER
     return TestClient(app), cycles_stub
 
 
