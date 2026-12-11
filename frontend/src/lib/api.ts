@@ -42,7 +42,7 @@ import type {
   SupportingDocumentUploadResult,
   TopicResponses,
 } from './types'
-import { isIsoInstant } from './dates'
+import { isIsoDate, isIsoInstant } from './dates'
 import { REVIEW_STATUS_WORDS } from './reviewStatusStore'
 
 /** Same-origin /api by default (Vite dev proxy in dev); VITE_API_URL points at
@@ -119,6 +119,10 @@ export function employeeFrom(value: unknown): Employee | null {
     deliveryManager: stringField('deliveryManager'),
     businessPartner: stringField('businessPartner'),
     reportingManager: stringField('reportingManager'),
+    reportingManagerEmail: stringField('reportingManagerEmail'),
+    deliveryManagerEmail: stringField('deliveryManagerEmail'),
+    deliveryHeadEmail: stringField('deliveryHeadEmail'),
+    businessPartnerEmail: stringField('businessPartnerEmail'),
     status: value.status === 'Inactive' ? 'Inactive' : 'Active',
     joiningDate: stringField('joiningDate'),
   }
@@ -170,6 +174,16 @@ export function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
   if (typeof value.reviewYear !== 'number' || typeof value.submissionDeadline !== 'string') {
     return null
   }
+  // null is the backend's word for a cycle that dates no lock day
+  // (SelfEvaluationOut.goal_submission_deadline).
+  if (
+    !(
+      value.goalSubmissionDeadline === null ||
+      (typeof value.goalSubmissionDeadline === 'string' && isIsoDate(value.goalSubmissionDeadline))
+    )
+  ) {
+    return null
+  }
   if (!isIsoInstant(value.submissionDeadline)) return null
   if (typeof value.overallSummary !== 'string') return null
   if (!(value.priorManagerReview === null || typeof value.priorManagerReview === 'boolean')) {
@@ -183,6 +197,7 @@ export function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
     employee,
     reviewYear: value.reviewYear,
     submissionDeadline: value.submissionDeadline,
+    goalSubmissionDeadline: value.goalSubmissionDeadline,
     deadlinePassed: value.deadlinePassed,
     submittedAt: value.submittedAt,
     employeeSignedAt: value.employeeSignedAt,
@@ -246,6 +261,10 @@ function employeeToWire(employee: Employee): Record<string, string | null> {
     deliveryManager: employee.deliveryManager,
     businessPartner: employee.businessPartner,
     reportingManager: employee.reportingManager,
+    reportingManagerEmail: employee.reportingManagerEmail,
+    deliveryManagerEmail: employee.deliveryManagerEmail,
+    deliveryHeadEmail: employee.deliveryHeadEmail,
+    businessPartnerEmail: employee.businessPartnerEmail,
     status: employee.status,
     joiningDate: employee.joiningDate === '' ? null : employee.joiningDate,
   }
@@ -318,6 +337,13 @@ export async function importRosterCsv(file: File): Promise<RosterImportResult> {
       importedCount: parsed.importedCount,
       duplicatesSkipped: typeof parsed.duplicatesSkipped === 'number' ? parsed.duplicatesSkipped : 0,
       employees: employeesFrom(parsed.employees),
+      pairingNotes: Array.isArray(parsed.pairingNotes)
+        ? parsed.pairingNotes.flatMap((note: unknown) =>
+            isRecord(note) && typeof note.line === 'number' && typeof note.message === 'string'
+              ? [{ line: note.line, message: note.message }]
+              : [],
+          )
+        : [],
       conflicts: parsed.conflicts.flatMap((conflict: unknown) => {
         if (!isRecord(conflict)) return []
         const existing = employeeFrom(conflict.existing)

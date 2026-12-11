@@ -18,10 +18,15 @@ from tests.evaluation_fixtures import (
 
 ASHA_EMAIL = "asha_menon@emids.com"
 
+#: The roster columns render in the 2026 master-data template's own order
+#: (Employee ID first, the four leader-role email columns beside their
+#: roles), then the board's two columns.
 EXPECTED_HEADER = (
-    "﻿Employee Name,Employee ID,Email,Designation,Location,Org,Business Unit,"
-    "Current Account,Project,Delivery Head,Delivery Manager,Business Partner,"
-    "Reporting Manager,Status,Date of Joining,Form Status,Submitted Date"
+    "﻿Employee ID,Employee Name,Email,Designation,Date of Joining,Location,Org,"
+    "Business Unit,Current Account,Project,Reporting Manager,"
+    "Reporting Manager Email,Delivery Manager,Delivery Manager Email,"
+    "Delivery Head,Delivery Head Email,Business Partner,Business Partner Email,"
+    "Status,Form Status,Submitted Date"
 )
 
 
@@ -71,13 +76,13 @@ def test_the_export_renders_every_matched_row_with_board_columns() -> None:
     # reads In progress, the stored not-started and the no-row cases Not
     # started, the manager phase (past submission) Submitted — with the
     # signature date beside it only where the form closed.
-    assert lines[1].startswith("Asha Menon,EMP-V001")
+    assert lines[1].startswith("EMP-V001,Asha Menon")
     assert lines[1].endswith("Not started,")
-    assert lines[2].startswith("Bilal Khan,EMP-V002")
+    assert lines[2].startswith("EMP-V002,Bilal Khan")
     assert lines[2].endswith("In progress,")
-    assert lines[3].startswith("Cara Fernandes,EMP-V003")
+    assert lines[3].startswith("EMP-V003,Cara Fernandes")
     assert lines[3].endswith("Submitted,2027-01-10")
-    assert lines[4].startswith("Devika Nair,EMP-V004")
+    assert lines[4].startswith("EMP-V004,Devika Nair")
     assert lines[4].endswith("Not started,")
 
 
@@ -109,7 +114,7 @@ def test_the_export_honors_the_board_search_sort_and_status_filter() -> None:
 
     lines = csv_lines(response)
     assert len(lines) == 2  # header + Bilal alone: in-progress status
-    assert lines[1].startswith("Bilal Khan,EMP-V002,bilal_khan@emids.com,Software Engineer")
+    assert lines[1].startswith("EMP-V002,Bilal Khan,bilal_khan@emids.com,Software Engineer")
 
 
 def test_the_status_filter_narrows_to_the_completed_bucket_in_board_order() -> None:
@@ -121,7 +126,7 @@ def test_the_status_filter_narrows_to_the_completed_bucket_in_board_order() -> N
 
     lines = csv_lines(response)
     assert len(lines) == 2  # header + Cara alone: in-manager-review status
-    assert lines[1].startswith("Cara Fernandes,EMP-V003,cara_fernandes@emids.com,Software Engineer")
+    assert lines[1].startswith("EMP-V003,Cara Fernandes,cara_fernandes@emids.com,Software Engineer")
 
 
 def test_a_missing_cycle_answers_cycle_missing() -> None:

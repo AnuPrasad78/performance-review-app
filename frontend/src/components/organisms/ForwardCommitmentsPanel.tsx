@@ -8,6 +8,14 @@ import type { ForwardCommitment } from '../../lib/types'
     three are permanent, matching the backend's baseline list. */
 const BASELINE_ROWS = 3
 
+/** The sheet's ceiling: filled rows beyond it are refused by the backend
+    (services/self_evaluation.COMMITMENT_CAP — the authoritative number), so
+    the Add affordance disappears once the cap is reached. */
+const MAX_COMMITMENTS = 10
+
+const isFilled = (row: ForwardCommitment): boolean =>
+  row.commitment.trim() !== '' || row.support.trim() !== ''
+
 export interface ForwardCommitmentsPanelProps {
   commitments: readonly ForwardCommitment[]
   readOnly: boolean
@@ -39,7 +47,7 @@ export function ForwardCommitmentsPanel({
   const wordsDisabled = !managerEditable
   return (
     <div className="commitments">
-      <h3 className="question-panel__title">Forward commitments for year 2027</h3>
+      <h3 className="question-panel__title">Forward commitments for 2027</h3>
       <p className="commitments__note">
         Note: This will be documented as part of your goal-setting process
       </p>
@@ -50,7 +58,7 @@ export function ForwardCommitmentsPanel({
         <span className="commitments__col-label">
           Support required<span className="req"> *</span>
         </span>
-        <span className="commitments__col-label">Manager Comments</span>
+        <span className="commitments__col-label">Manager comments</span>
       </div>
       {commitments.map((commitment, index) => (
         <div key={commitment.id} className="commitments__item">
@@ -102,13 +110,13 @@ export function ForwardCommitmentsPanel({
           </div>
         </div>
       ))}
-      {!readOnly ? (
+      {!readOnly && commitments.filter(isFilled).length < MAX_COMMITMENTS ? (
         <Button
           className="btn--sentence commitments__add"
           aria-label="Add commitment"
           onClick={onAdd}
         >
-          Add More
+          Add more
         </Button>
       ) : null}
     </div>

@@ -11,12 +11,12 @@ export const QUESTION_LABELS: Record<AssessmentQuestionId, string> = {
 /** Wizard-step headings that differ from the review document's own titles;
     unspecified questions show their document title. */
 export const WIZARD_QUESTION_HEADINGS: Partial<Record<AssessmentQuestionId, string>> = {
-  contribution: 'Lets start with your performance',
+  contribution: "Let's start with your performance",
 }
 
 /** Static 2026 review form content (the review document this screen implements). The
     backend seam will replace this module's data with API responses; component code
-    reads types only. Promotion period: 01-Jan-2026 to 31-Dec-2026. */
+    reads types only. Promotion period: Jan. 1, 2026 to Dec. 31, 2026. */
 export const REVIEW_QUESTIONS: readonly AssessmentQuestion[] = [
   {
     id: 'contribution',
@@ -37,7 +37,7 @@ export const REVIEW_QUESTIONS: readonly AssessmentQuestion[] = [
     id: 'development',
     title: 'Where do you want to get better in 2027?',
     question:
-      'Identify the capabilities or areas you (or your manager) see as development areas, and how you plan to grow them in the next cycle.',
+      'Identify the capabilities or areas you (or your manager) see as development areas, and how you plan to grow them in the next cycle?',
     employeeResponse: '',
     managerComment: null,
   },
@@ -67,27 +67,27 @@ export const DEFAULT_SUBMISSION_DEADLINE = '2027-01-15'
 export const RATING_SCALE_REFERENCE: readonly RatingScaleEntry[] = [
   {
     value: 1,
-    name: 'Significantly below expectations',
-    description: 'The employee significantly needs improvement.',
+    name: 'Needs Improvement',
+    description: 'Did not meet expected targets; needs improvement.',
   },
   {
     value: 2,
-    name: 'Below expectations',
-    description: 'The employee needs improvement.',
+    name: 'Partially Meets Expectations',
+    description: 'Partially met expected targets; needs improvement.',
   },
   {
     value: 3,
-    name: 'Meets expectations',
+    name: 'Meets Expectations',
     description: 'Meets expected targets; achieved intended results.',
   },
   {
     value: 4,
-    name: 'Exceeds expectations',
+    name: 'Exceeds Expectations',
     description: 'Delivered and exceeded targets and results.',
   },
   {
     value: 5,
-    name: 'Significantly exceeds expectations',
+    name: 'Significantly Exceeds Expectations',
     description: 'Significantly exceeded targets; contributed to process improvement.',
   },
 ]
@@ -96,6 +96,7 @@ export const RATING_SCALE_REFERENCE: readonly RatingScaleEntry[] = [
     gate's guidance dialog and the attachments card's hover guide. */
 export const PRIOR_MANAGER_REVIEW_STEPS: readonly string[] = [
   'Write to your previous manager — or to every manager you worked under during the review period — and ask them to share a written review of your performance for the time you spent on their team.',
-  'Once you receive their response, upload it in the documents section below. Any additional evidence that supports the review may be attached there as well.',
+  'If any such manager is no longer with the organization, please reach out to the next reporting authority of the respective project or team, who may provide an equivalent written assessment on the former manager\'s behalf.',
+  'Once you receive their response, upload it in the documents section below. Any additional evidence that supports the review, such as client appreciation emails or awards, may be attached there as well.',
   'Keep all attachments within the accepted file types (PDF, DOC, DOCX, JPG, PNG) and the combined size limit of 5 MB.',
 ]

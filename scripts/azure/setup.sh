@@ -104,6 +104,37 @@ secret_state() {
 }
 set_secret() { az keyvault secret set --vault-name "$KEY_VAULT_NAME" -n "$1" --value "$2" -o none; }
 
+# Binds CUSTOM_HOSTNAME to the web app with a free managed certificate. Azure
+# validates DNS itself, so until the records exist this prints them and fails.
+bind_custom_hostname() { # <default host>
+  local bound listed verification out
+  exists az containerapp show -g "$RESOURCE_GROUP" -n "$WEB_APP_NAME" || {
+    warn "the web app does not exist yet; re-run setup to bind $CUSTOM_HOSTNAME"; return 1; }
+  bound=$(az containerapp hostname list -g "$RESOURCE_GROUP" -n "$WEB_APP_NAME" \
+    --query "[?name=='$CUSTOM_HOSTNAME' && bindingType=='SniEnabled'] | length(@)" -o tsv)
+  [[ $bound == 1 ]] && { echo "  bound"; return 0; }
+  listed=$(az containerapp hostname list -g "$RESOURCE_GROUP" -n "$WEB_APP_NAME" \
+    --query "[?name=='$CUSTOM_HOSTNAME'] | length(@)" -o tsv)
+  # Azure issues a managed certificate only for a hostname already on the app
+  # (RequireCustomHostnameInEnvironment), so add it unbound first. Both steps
+  # validate the DNS records; issuing the certificate takes several minutes.
+  if out=$({ [[ $listed == 1 ]] || az containerapp hostname add -g "$RESOURCE_GROUP" \
+        -n "$WEB_APP_NAME" --hostname "$CUSTOM_HOSTNAME" -o none; } 2>&1 &&
+      az containerapp hostname bind -g "$RESOURCE_GROUP" -n "$WEB_APP_NAME" \
+        --hostname "$CUSTOM_HOSTNAME" --environment "$CONTAINERAPPS_ENV_NAME" \
+        --validation-method CNAME -o none 2>&1); then
+    echo "  bound with a managed certificate"; return 0
+  fi
+  verification=$(az containerapp env show -g "$RESOURCE_GROUP" -n "$CONTAINERAPPS_ENV_NAME" \
+    --query properties.customDomainConfiguration.customDomainVerificationId -o tsv)
+  warn "$CUSTOM_HOSTNAME is not bound yet; the app stays on https://$1"
+  printf '  Azure said: %s\n' "$(tail -1 <<<"$out")" >&2
+  printf '  DNS records it needs (DNS only, not proxied), then re-run setup:\n' >&2
+  printf '    CNAME  %-40s %s\n' "$CUSTOM_HOSTNAME" "$1" >&2
+  printf '    TXT    %-40s %s\n' "asuid.$CUSTOM_HOSTNAME" "$verification" >&2
+  return 1
+}
+
 # ---- Postgres (VNet-injected, or public + firewall) ----------------------------
 log "Postgres $POSTGRES_SERVER_NAME"
 if [[ $PRIVATE == true ]]; then
@@ -181,6 +212,12 @@ if password_sign_in_enabled; then
     echo "  provision-password: set"
   fi
 fi
+# The reminder dispatch's credential: generated once per environment, never
+# shared between them.
+if scheduled_reminders_enabled; then
+  if [[ $(secret_state dispatch-token) == present ]]; then echo "  dispatch-token: present"
+  else set_secret dispatch-token "$(random_secret 32)"; echo "  dispatch-token: generated"; fi
+fi
 
 # ---- images for first creation -------------------------------------------------
 current_image() { # <app>
@@ -214,8 +251,17 @@ ENV_SUBNET=$(az containerapp env show -g "$RESOURCE_GROUP" -n "$CONTAINERAPPS_EN
 if [[ $PRIVATE == true && -z $ENV_SUBNET ]] || [[ $PRIVATE == false && -n $ENV_SUBNET ]]; then
   warn "$CONTAINERAPPS_ENV_NAME was created with a different network mode than PRIVATE_NETWORK=$PRIVATE; this cannot change in place (delete the environment and re-run to switch)"
 fi
-PUBLIC_HOST=${CUSTOM_HOSTNAME:-$WEB_APP_NAME.$(az containerapp env show -g "$RESOURCE_GROUP" \
-  -n "$CONTAINERAPPS_ENV_NAME" --query properties.defaultDomain -o tsv)}
+DEFAULT_HOST=$WEB_APP_NAME.$(az containerapp env show -g "$RESOURCE_GROUP" \
+  -n "$CONTAINERAPPS_ENV_NAME" --query properties.defaultDomain -o tsv)
+PUBLIC_HOST=$DEFAULT_HOST
+if [[ -n ${CUSTOM_HOSTNAME:-} ]]; then
+  log "Custom domain $CUSTOM_HOSTNAME"
+  # The app keeps its default host until the custom one is bound, so SSO and
+  # links never point at a name that does not answer yet.
+  if bind_custom_hostname "$DEFAULT_HOST"; then
+    PUBLIC_HOST=$CUSTOM_HOSTNAME
+  fi
+fi
 
 # ---- settings ------------------------------------------------------------------
 # The migration job and the api share the database settings; the job needs
@@ -227,6 +273,8 @@ API_SECRET_REFS=(); API_ENV=("PR_ENVIRONMENT=$APP_ENVIRONMENT"
   # Same origin behind the web proxy: no browser calls the api directly.
   "PR_CORS_ORIGINS=[]"
   "PR_APP_URL=https://$PUBLIC_HOST"
+  # The link in notification mails: this environment's own address.
+  "PR_PORTAL_URL=https://$PUBLIC_HOST"
   "WEB_CONCURRENCY=${API_WORKERS:-2}")
 for s in $(api_secret_names); do
   API_SECRET_REFS+=("$(kv_ref "$s")")
@@ -240,6 +288,14 @@ else
   CLEARED+=(PR_ENTRA_TENANT_ID PR_ENTRA_CLIENT_ID PR_ENTRA_CLIENT_SECRET PR_SSO_REDIRECT_URI)
 fi
 password_sign_in_enabled || CLEARED+=(PR_PROVISION_PASSWORD)
+scheduled_reminders_enabled || CLEARED+=(PR_DISPATCH_TOKEN)
+# Optional settings: unset in the env file means the app's own default
+# (no mail; the config.py upload ceiling), so a stale value is removed.
+if [[ -n ${MAIL_SENDER_ADDRESS:-} ]]; then API_ENV+=("PR_MAIL_SENDER_ADDRESS=$MAIL_SENDER_ADDRESS")
+else CLEARED+=(PR_MAIL_SENDER_ADDRESS); fi
+if [[ -n ${DOCUMENTS_MAX_UPLOAD_BYTES:-} ]]; then
+  API_ENV+=("PR_DOCUMENTS_MAX_UPLOAD_BYTES=$DOCUMENTS_MAX_UPLOAD_BYTES")
+else CLEARED+=(PR_DOCUMENTS_MAX_UPLOAD_BYTES); fi
 API_SCALE=(--cpu "${API_CPU:-0.5}" --memory "${API_MEMORY:-1.0Gi}"
   --min-replicas "${API_MIN_REPLICAS:-1}" --max-replicas "${API_MAX_REPLICAS:-2}"
   --scale-rule-name http --scale-rule-type http

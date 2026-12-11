@@ -15,10 +15,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
 
-from app.core.auth import AuthUser, authenticate_email, get_current_user
+from app.core.auth import AuthUser, authenticate_verified_email, get_current_user
 from app.core.config import Settings, get_settings
 from app.core.errors import SsoError
-from app.core.sessions import issue_session
+from app.core.sessions import SessionClaims, issue_session
 from app.repositories.employee_repository import EmployeeRepository, get_employee_repository
 from app.schemas.auth import SessionOut, SessionRequest
 from app.services import sso as sso_service
@@ -40,7 +40,7 @@ async def open_session(
     if settings.password_sign_in_enabled:
         # A verified password earns the same credential as SSO: the cookie,
         # since the stub header is no longer honored in this regime.
-        _set_session_cookie(response, user, settings)
+        _set_session_cookie(response, SessionClaims(user.email, user.name), settings)
     return SessionOut(
         employee_id=user.employee_id, name=user.name, email=user.email, role=user.role
     )
@@ -92,8 +92,10 @@ async def complete_sso(
     sso_service.affirm_sso_state(request.cookies.get(_SSO_STATE_COOKIE, ""), state)
 
     id_token = await sso_service.redeem_sso_code(settings, code or "")
-    email_claim = await sso_service.email_from_id_token(settings, id_token)
-    user = await authenticate_email(email_claim, repository, settings)
+    identity = await sso_service.identity_from_id_token(settings, id_token)
+    user = await authenticate_verified_email(
+        identity.email, identity.name, repository, settings
+    )
 
     redirect = RedirectResponse(_app_root(settings), status_code=303)
     redirect.delete_cookie(_SSO_STATE_COOKIE)
@@ -110,10 +112,10 @@ async def close_session(
     return response
 
 
-def _set_session_cookie(response: Response, user: AuthUser, settings: Settings) -> None:
+def _set_session_cookie(response: Response, claims: SessionClaims, settings: Settings) -> None:
     response.set_cookie(
         key=settings.session_cookie_name,
-        value=issue_session(user.email, settings.session_secret),
+        value=issue_session(claims.email, claims.name, settings.session_secret),
         secure=settings.environment == "prod",
         samesite="lax",
         httponly=True,

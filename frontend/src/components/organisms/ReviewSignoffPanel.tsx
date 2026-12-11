@@ -10,6 +10,9 @@ export interface ReviewSignoffPanelProps {
   readOnly: boolean
   acknowledged: boolean
   documents?: readonly SupportingDocument[]
+  /** Set when a submit attempt ran without the acknowledgment — flags the
+      checkbox red and says exactly what is still missing. */
+  error?: string | null
   onAcknowledgeChange?: (value: boolean) => void
 }
 
@@ -62,6 +65,7 @@ export function ReviewSignoffPanel({
   readOnly,
   acknowledged,
   documents,
+  error,
   onAcknowledgeChange,
 }: ReviewSignoffPanelProps) {
   const rating = RATING_SCALE_REFERENCE.find((entry) => entry.value === draft.overallRating)
@@ -96,7 +100,7 @@ export function ReviewSignoffPanel({
         <div className="review-summary__entry">
           <p className="review-summary__prompt">Overall self-rating</p>
           <p className="review-summary__answer">
-            You rate{' '}
+            You rated yourself{' '}
             <strong>{rating === undefined ? '—' : `${draft.overallRating} — ${rating.name}`}</strong>
           </p>
         </div>
@@ -106,7 +110,7 @@ export function ReviewSignoffPanel({
         </div>
         {draft.priorManagerReview === true ? (
           <div className="review-summary__entry">
-            <p className="review-summary__prompt">Prior manager review documents</p>
+            <p className="review-summary__prompt">Other managers' review documents</p>
             {documents === undefined || documents.length === 0 ? (
               <p className="review-summary__answer">N/A</p>
             ) : (
@@ -127,7 +131,7 @@ export function ReviewSignoffPanel({
               <tr>
                 <th scope="col">Commitments</th>
                 <th scope="col">Support required</th>
-                <th scope="col">Manager Comments</th>
+                <th scope="col">Manager comments</th>
               </tr>
             </thead>
             <tbody>
@@ -146,13 +150,18 @@ export function ReviewSignoffPanel({
         </div>
       </SignoffSection>
 
-      <label className="review-summary__ack">
+      <label
+        className={
+          error ? 'review-summary__ack review-summary__ack--error' : 'review-summary__ack'
+        }
+      >
         <input
           type="checkbox"
           className="input checkbox"
           checked={readOnly ? true : acknowledged}
           disabled={readOnly}
           aria-label="Acknowledge the review discussion"
+          aria-invalid={error ? true : undefined}
           onChange={(event) => onAcknowledgeChange?.(event.target.checked)}
         />
         <span>
@@ -160,6 +169,11 @@ export function ReviewSignoffPanel({
           <strong>{formatIsoDate(signedAt ?? todayIsoDate())}</strong>. <span className="req">*</span>
         </span>
       </label>
+      {error ? (
+        <span className="field__error" role="alert">
+          {error}
+        </span>
+      ) : null}
     </div>
   )
 }

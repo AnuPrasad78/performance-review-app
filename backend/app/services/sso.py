@@ -2,10 +2,11 @@
 
 The service owns everything that talks to Microsoft: building the authorize
 URL, exchanging the authorization code with the client secret, verifying the
-returned id_token against the tenant's JWKS, and extracting the one claim
-the app cares about — the email. Roster membership and roles are NOT
-decided here; the callback hands the email to authenticate_email
-(app/core/auth.py), the same seam the email login uses.
+returned id_token against the tenant's JWKS, and extracting what the app
+hears from Microsoft alone — the email and the display name. Roster
+membership and roles are NOT decided here; the callback hands the identity
+to authenticate_verified_email (app/core/auth.py), the same seam every
+cookie identity resolves through.
 
 Secret handling: the client secret only ever goes into the token-exchange
 POST body over TLS; it is never logged and never surfaces in an error.
@@ -21,6 +22,7 @@ import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass
 from typing import Final
 
 import jwt
@@ -38,6 +40,17 @@ STATE_TTL_SECONDS: Final[int] = 600
 # v2.0 tokens set preferred_username to the UPN; email is present when the
 # directory exposes it. One must be an address for the roster mapping to work.
 _EMAIL_CLAIMS: Final[tuple[str, ...]] = ("email", "preferred_username")
+
+
+@dataclass(frozen=True)
+class SsoIdentity:
+    """What the verified id_token attests about the person: the address the
+    roster maps on, and the display name the greeting uses while no roster
+    row carries one. An empty name means the token offered none — the
+    address-derived shaping takes over downstream."""
+
+    email: str
+    name: str
 
 
 def _tenant(settings: Settings) -> str:
@@ -141,9 +154,10 @@ async def redeem_sso_code(settings: Settings, code: str) -> str:
     return id_token
 
 
-async def email_from_id_token(settings: Settings, id_token: str) -> str:
+async def identity_from_id_token(settings: Settings, id_token: str) -> SsoIdentity:
     """Verify Microsoft's signature (RS256, tenant JWKS), issuer, and
-    audience; return the sign-in email from the token's address claims."""
+    audience; return the identity the token attests — the sign-in address
+    from the token's claims plus the display name those claims offer."""
     try:
         jwks = jwt.PyJWKClient(f"{AUTHORITY}/{_tenant(settings)}/discovery/v2.0/keys")
         key = await asyncio.to_thread(jwks.get_signing_key_from_jwt, id_token)
@@ -161,7 +175,7 @@ async def email_from_id_token(settings: Settings, id_token: str) -> str:
             code="sso_failed",
             status_code=401,
         ) from exc
-    return _address_from(claims)
+    return SsoIdentity(email=_address_from(claims), name=_display_name_from(claims))
 
 
 def _address_from(claims: dict) -> str:
@@ -174,3 +188,8 @@ def _address_from(claims: dict) -> str:
         code="sso_no_email",
         status_code=401,
     )
+
+
+def _display_name_from(claims: dict) -> str:
+    value = claims.get("name")
+    return value.strip() if isinstance(value, str) and value.strip() else ""

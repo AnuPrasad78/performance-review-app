@@ -37,6 +37,11 @@ server {
     location /api/ {
         proxy_pass ${API_UPSTREAM};
         proxy_http_version 1.1;
+        # nginx asks for "Connection: close" by default, and the VNet-injected
+        # environment's ingress (prod) answers such a request by cutting any
+        # response past ~64 KB short: the browser gets truncated JSON, e.g. a
+        # large roster preview. Keep-alive requests come back whole.
+        proxy_set_header Connection "";
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
         proxy_set_header X-Request-ID $request_id;

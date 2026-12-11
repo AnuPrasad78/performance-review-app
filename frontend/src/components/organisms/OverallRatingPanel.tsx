@@ -34,8 +34,8 @@ export function OverallRatingPanel({
     <div className="rating-panel">
       <h3 className="question-panel__title">Overall self-rating</h3>
       <p className="question-panel__prompt">
-        Self rate and explain the rating with specific examples from throughout the year,
-        considering the employee's responses and role responsibilities.{' '}
+        Self-rate and explain your rating with specific examples from throughout the
+        year, considering your responses and role responsibilities{' '}
         <span className="req">*</span>
       </p>
       {readOnly ? (

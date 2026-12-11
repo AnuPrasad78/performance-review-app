@@ -88,8 +88,17 @@ internet ─HTTPS─▶ web  (nginx: SPA + /api proxy)        external ingress, 
   successful self-evaluation submit emails that employee an acknowledgment,
   sent through Microsoft Graph as that no-reply mailbox. The app registration
   needs the **Mail.Send (Application)** permission, admin-consented, and the
-  mailbox must be mail-enabled in the tenant. An unset value (the dev
-  default) disables the mail quietly — a submit never fails because of it.
+  mailbox must be mail-enabled in the tenant. Set it per environment as
+  `MAIL_SENDER_ADDRESS` in `deploy/<env>.env`; empty disables the mail
+  quietly, and a submit never fails because of it. Mails link to the
+  environment's own URL (`PR_PORTAL_URL`, set by setup).
+- **Scheduled reminders.** `SCHEDULED_REMINDERS=true` makes setup generate a
+  per-environment `dispatch-token` in Key Vault and hand it to the api, which
+  then runs the dispatch heartbeat in every worker. Both environments keep it
+  `false` for now: the dispatch reads due rows without a lock, so two workers
+  can send the same batch twice.
+- **Upload ceiling.** `DOCUMENTS_MAX_UPLOAD_BYTES` (5 MB) is the per-file
+  limit; nginx admits 6 MB so the multipart overhead fits under it.
 - **Probes.** setup adds them once through ARM, because `az` has no probe
   flags.
   - api liveness `/api/health`: never touches the database, so a database
@@ -359,8 +368,30 @@ git checkout main && git pull
 
 A rebuilt environment gets a **new** `*.azurecontainerapps.io` address (the
 environment's domain is random), so add the redirect URI that setup prints to
-the Entra registration, and tell users the new URL. A `CUSTOM_HOSTNAME` avoids
-both.
+the Entra registration, and tell users the new URL. With a `CUSTOM_HOSTNAME`
+only the CNAME target changes; see "Custom domain".
+
+### Custom domain
+
+Prod answers on `https://myperformancehub.emids.com` (`CUSTOM_HOSTNAME`). The
+web app holds the name with a free managed certificate that Azure renews.
+Two DNS records in the emids.com zone, both **DNS only** (not proxied through
+Cloudflare, or Azure cannot validate or issue the certificate):
+
+| Type | Name | Value |
+|---|---|---|
+| CNAME | `myperformancehub` | the web app's default host, e.g. `ca-perfreview-web-prod.<env domain>` |
+| TXT | `asuid.myperformancehub` | the environment's `customDomainVerificationId` |
+
+`setup.sh` tries to bind the name on every run: it adds the name to the web
+app, then has Azure issue the certificate (about five minutes). Until both
+records resolve it
+prints them and leaves the app on its default host, so sign-in keeps working.
+Once bound, the app's URL and SSO redirect switch to the custom name: add
+`https://myperformancehub.emids.com/api/auth/sso/callback` to the Entra
+registration before that run. A rebuilt environment gets a new default host,
+so the CNAME must be repointed; the TXT value stays the same within the
+subscription.
 
 ## Writing migrations (rules CI enforces or relies on)
 
@@ -395,6 +426,3 @@ both.
   per-account credentials would remove it.
 - **Audit history.** Ratings and feedback still have none; CLAUDE.md requires
   them to be versioned.
-- **Custom domain.** The public address is the Container Apps default domain.
-  Setting `CUSTOM_HOSTNAME` changes the SSO redirect URI: update the Entra
-  registration in the same change.

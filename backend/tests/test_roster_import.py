@@ -6,6 +6,8 @@ tables is covered by test_roster_persistence.py; parsing rules by their own
 unit tests below.
 """
 
+import csv
+import io
 import json
 from pathlib import Path
 from typing import Any
@@ -153,7 +155,7 @@ def test_legacy_merged_account_project_header_is_rejected() -> None:
 def test_row_rejection_payload_lists_every_bad_line() -> None:
     text = valid_roster_text()
     lines = text.splitlines()
-    lines[4] = lines[4].replace("devika_nair@emids.com,", "")
+    lines[4] = lines[4].replace("devika.nair@emids.com", "")
     broken = "\n".join(lines) + "\n"
     response = upload(make_client(), broken)
     assert response.status_code == 400
@@ -183,18 +185,33 @@ def test_parsed_rows_mirror_csv_fields() -> None:
     first = rows[0]
     assert first.employee_id == "EMP-V001"
     assert first.name == "Asha Menon"
-    assert first.email == "asha_menon@emids.com"
+    assert first.email == "asha.menon@emids.com"
     assert first.designation == "Software Engineer"
+    assert first.joining_date is not None
+    assert first.joining_date.isoformat() == "2025-02-10"
     assert first.location == "India"
     assert first.current_account == "Cigna One"
     assert first.project == "Patient Portal"
-    assert first.delivery_head == "Arumugam Thiraviam"
-    assert first.delivery_manager == "Priya Raghavan"
     assert first.reporting_manager == "Priya Raghavan"
+    assert first.reporting_manager_email == "priya.raghavan@emids.com"
+    assert first.delivery_manager == "Priya Raghavan"
+    assert first.delivery_manager_email == "priya.raghavan@emids.com"
+    assert first.delivery_head == "Arumugam Thiraviam"
+    assert first.delivery_head_email == "arumugam.thiraviam@emids.com"
+    assert first.business_partner == "John D"
+    assert first.business_partner_email == "john.d@emids.com"
     assert first.org == "Delivery"
     assert first.business_unit == "Payer Digital"
-    assert first.business_partner == "John D"
     assert first.status == "Active"
+
+
+def test_multi_value_cell_parses_and_normalizes_its_list() -> None:
+    # Bilal reports to two delivery managers; the paired email column holds
+    # the two addresses in the same order. The stored form is the ", "-joined
+    # list regardless of the file's comma spacing.
+    bilal = next(row for row in parsed_valid_rows() if row.employee_id == "EMP-V002")
+    assert bilal.delivery_manager == "Suresh Iyer, Anil Menon"
+    assert bilal.delivery_manager_email == "suresh.iyer@emids.com, anil.menon@emids.com"
 
 
 def test_inactive_status_survives_as_inactive() -> None:
@@ -215,7 +232,7 @@ def test_duplicate_email_inside_file_is_skipped_and_counted() -> None:
 def test_duplicate_employee_id_inside_file_is_a_row_error() -> None:
     text = valid_roster_text()
     lines = text.splitlines()
-    duplicate = lines[1].replace("asha_menon@emids.com", "new_person@emids.com")
+    duplicate = lines[1].replace("asha.menon@emids.com", "new_person@emids.com")
     duplicated = "\n".join([*lines, duplicate]) + "\n"
     with pytest.raises(RosterRowsInvalid) as excinfo:
         parse_roster_csv(duplicated.encode("utf-8-sig"))
@@ -238,20 +255,167 @@ def test_bad_status_is_rejected() -> None:
     assert "status" in excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
 
 
-# --- date of joining: day-first multi-format ----------------------------------
-# The contract the parser implements (accepts; storage stays ISO) — the
-# seed fixture itself has no date tests, so these are the contract's only
-# pins. Empty-string stays None via the fixture's untouched rows.
+def _row_with_status(status: str) -> str:
+    """One upload where the first data row carries this Status cell."""
+    table = list(csv.reader(io.StringIO(valid_roster_text())))
+    table[1][18] = status
+    buffer = io.StringIO(newline="")
+    csv.writer(buffer, lineterminator="\n").writerows(table)
+    return buffer.getvalue()
 
 
-def _row_with_joining(joining: str) -> str:
-    """One upload where the first data row carries this DOJ cell — the
-    header's last column, and the fixture's names hold no commas."""
+def test_blank_status_imports_as_active() -> None:
+    # The master-data export leaves Status empty for active staff; the
+    # upload fills the blank with Active rather than rejecting the row.
+    rows = parse_roster_csv(_row_with_status("").encode("utf-8-sig")).rows
+    assert rows[0].status == "Active"
+
+
+def test_header_order_is_free() -> None:
+    # The contract maps header names to cells, never positions: the same
+    # rows in any column order parse identically. Rotating one column over
+    # keeps the other eighteen names and cells in lockstep.
+    table = list(csv.reader(io.StringIO(valid_roster_text())))
+    header, rows = table[0], table[1:]
+    rotated = [header[-1], *header[:-1]]
+    rotated_rows = [[row[-1], *row[:-1]] for row in rows]
+    # Rows serialize through the csv writer, never a bare comma join: the
+    # multi-value cells are quoted in the file and the writer requotes them.
+    buffer = io.StringIO(newline="")
+    csv.writer(buffer, lineterminator="\n").writerows([rotated, *rotated_rows])
+    parsed = parse_roster_csv(buffer.getvalue().encode("utf-8-sig"))
+    assert len(parsed.rows) == len(rows)
+    assert parsed.rows[0].employee_id == "EMP-V001"
+    assert parsed.rows[0].name == "Asha Menon"
+    assert parsed.rows[1].delivery_manager == "Suresh Iyer, Anil Menon"
+
+
+# --- completeness: the employee columns are required, the leader columns
+# --- are optional (the 2026-12 rule change) ----------------------------------
+
+
+def _row_without_leaders() -> str:
+    """The first fixture row with all eight leader cells blank."""
+    table = list(csv.reader(io.StringIO(valid_roster_text())))
+    for position in range(10, 18):
+        table[1][position] = ""
+    buffer = io.StringIO(newline="")
+    csv.writer(buffer, lineterminator="\n").writerows(table)
+    return buffer.getvalue()
+
+
+def test_leader_columns_may_be_blank() -> None:
+    # The team's master data carries no leader assignments yet; the eight
+    # leader cells upload blank, the employee fields stand alone.
+    rows = parse_roster_csv(_row_without_leaders().encode("utf-8-sig")).rows
+    first = rows[0]
+    assert first.employee_id == "EMP-V001"
+    assert first.reporting_manager == ""
+    assert first.reporting_manager_email == ""
+    assert first.delivery_manager == ""
+    assert first.delivery_manager_email == ""
+    assert first.delivery_head == ""
+    assert first.delivery_head_email == ""
+    assert first.business_partner == ""
+    assert first.business_partner_email == ""
+    # The employee's own fields arrive intact.
+    assert first.current_account == "Cigna One"
+    assert first.project == "Patient Portal"
+    assert first.status == "Active"
+
+
+def test_a_row_missing_employee_fields_names_each_of_them() -> None:
+    # The identity's email is the one cell the row carries; the rest blank.
     text = valid_roster_text()
     lines = text.splitlines()
-    head, _sep, _tail = lines[1].rpartition(",")
-    lines[1] = f"{head},{joining}"
-    return "\n".join(lines) + "\n"
+    lines[1] = ",".join(["", "", "asha.menon@emids.com", *[""] * 16])
+    broken = "\n".join(lines) + "\n"
+    with pytest.raises(RosterRowsInvalid) as excinfo:
+        parse_roster_csv(broken.encode("utf-8-sig"))
+    message = excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
+    expected = (
+        "missing required value(s): employee id, employee name, designation, "
+        "date of joining, location, current account, project."
+    )
+    assert message == expected
+
+
+def test_names_upload_without_their_emails() -> None:
+    # 2026-12-10: a blank email cell uploads whatever names the role
+    # carries — no email validation runs when the cell is empty.
+    table = list(csv.reader(io.StringIO(valid_roster_text())))
+    table[2][13] = ""  # Bilal's DM email cell, beside his two DM names
+    buffer = io.StringIO(newline="")
+    csv.writer(buffer, lineterminator="\n").writerows(table)
+    rows = parse_roster_csv(buffer.getvalue().encode("utf-8-sig")).rows
+    bilal = rows[1]
+    assert bilal.delivery_manager == "Suresh Iyer, Anil Menon"
+    assert bilal.delivery_manager_email == ""
+
+
+def test_paired_email_count_mismatch_notes_and_stores() -> None:
+    # 2026-12-10: a count mismatch stops blocking the row — both cells
+    # store exactly as sent, and a note rides the parsed roster asking for
+    # the missing addresses in a later upload.
+    text = valid_roster_text().replace(
+        '"suresh.iyer@emids.com, anil.menon@emids.com"', "suresh.iyer@emids.com", 1
+    )
+    parsed = parse_roster_csv(text.encode("utf-8-sig"))
+    bilal = parsed.rows[1]
+    assert bilal.delivery_manager == "Suresh Iyer, Anil Menon"
+    assert bilal.delivery_manager_email == "suresh.iyer@emids.com"
+    (note,) = parsed.pairing_notes
+    assert note.message.startswith("delivery manager has")
+    assert "2 name(s)" in note.message and "carries 1" in note.message
+
+
+def test_emails_without_their_name_note_and_store() -> None:
+    # The reverse leg takes the same leniency: an email cell that carries
+    # addresses with no names stores what it was sent and the note explains
+    # the pairing, instead of blocking the row.
+    text = valid_roster_text().replace(
+        "Priya Raghavan,priya.raghavan@emids.com,", ",priya.raghavan@emids.com,", 1
+    )
+    parsed = parse_roster_csv(text.encode("utf-8-sig"))
+    asha = parsed.rows[0]
+    assert asha.reporting_manager == ""
+    assert asha.reporting_manager_email == "priya.raghavan@emids.com"
+    (note,) = parsed.pairing_notes
+    assert "reporting manager has 0 name(s)" in note.message
+
+
+def test_a_blank_item_inside_a_list_is_rejected() -> None:
+    text = valid_roster_text().replace(
+        '"Suresh Iyer, Anil Menon"', '"Suresh Iyer,, Anil Menon"', 1
+    )
+    with pytest.raises(RosterRowsInvalid) as excinfo:
+        parse_roster_csv(text.encode("utf-8-sig"))
+    message = excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
+    assert "delivery manager" in message and "blank" in message
+
+
+def test_a_malformed_address_in_a_paired_list_is_rejected() -> None:
+    text = valid_roster_text().replace(
+        "arumugam.thiraviam@emids.com", "arumugam.thiraviam-at-emids.com", 1
+    )
+    with pytest.raises(RosterRowsInvalid) as excinfo:
+        parse_roster_csv(text.encode("utf-8-sig"))
+    message = excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
+    assert "delivery head email" in message
+    assert "not a valid email" in message
+
+
+# --- date of joining: day-first multi-format ----------------------------------
+# The contract the parser implements (accepts; storage stays ISO). DOJ is
+# required now, so _row_with_joining("") lands in the missing-fields error.
+
+def _row_with_joining(joining: str) -> str:
+    """One upload where the first data row carries this DOJ cell."""
+    table = list(csv.reader(io.StringIO(valid_roster_text())))
+    table[1][4] = joining
+    buffer = io.StringIO(newline="")
+    csv.writer(buffer, lineterminator="\n").writerows(table)
+    return buffer.getvalue()
 
 
 def test_joining_dates_accept_every_documented_spelling() -> None:
@@ -285,3 +449,10 @@ def test_joining_date_rejects_non_dates_as_row_errors() -> None:
             parse_roster_csv(_row_with_joining(cell).encode("utf-8-sig"))
         message = excinfo.value.payload.errors[0].message  # type: ignore[union-attr]
         assert "date of joining" in message and cell in message, cell
+
+
+def test_blank_date_of_joining_is_a_missing_required_value() -> None:
+    # DOJ is required: the eligibility gate reads the date, and a blank
+    # cell no longer passes as "no restriction".
+    with pytest.raises(RosterRowsInvalid):
+        parse_roster_csv(_row_with_joining("").encode("utf-8-sig"))

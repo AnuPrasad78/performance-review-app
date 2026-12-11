@@ -3,7 +3,7 @@ import { Icon, type IconName } from '../atoms/Icon'
 import logoUrl from '../../assets/emids-logo.svg'
 
 const FEATURES: ReadonlyArray<{ icon: IconName; label: string }> = [
-  { icon: 'user', label: 'Write and submit self-assessments' },
+  { icon: 'user', label: 'Write and submit self-evaluation' },
   { icon: 'chart', label: 'Track your review progress' },
   { icon: 'users', label: 'Reviewer feedback and sign-off' },
   { icon: 'lock', label: 'Confidential and secure workspace' },
@@ -39,7 +39,7 @@ export function LoginTemplate({ children }: { children: ReactNode }) {
         </svg>
         <div className="login__brand-copy">
           <header className="login__wordmark">
-            <img src={logoUrl} alt="emids" className="login__wordmark-logo" />
+            <img src={logoUrl} alt="Emids" className="login__wordmark-logo" />
             <span className="login__program">Performance Review</span>
           </header>
           <h2 className="login__title">

@@ -81,11 +81,16 @@ const OPEN_EVALUATION: SelfEvaluationWire = {
     deliveryManager: 'Priya Raghavan',
     businessPartner: 'John D',
     reportingManager: 'Priya Raghavan',
+    reportingManagerEmail: 'priya.raghavan@emids.com',
+    deliveryManagerEmail: 'priya.raghavan@emids.com',
+    deliveryHeadEmail: 'arumugam.thiraviam@emids.com',
+    businessPartnerEmail: 'john.d@emids.com',
     status: 'Active',
     joiningDate: '',
   },
   reviewYear: 2026,
   submissionDeadline: '2027-01-15T10:00:00+00:00',
+  goalSubmissionDeadline: '2027-02-15',
   deadlinePassed: false,
   submittedAt: null,
   employeeSignedAt: null,
@@ -172,7 +177,7 @@ describe('App — routed pages', () => {
     expect(await screen.findByRole('heading', { name: 'Annual Performance Review 2026', level: 1 })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open navigation' })).not.toBeInTheDocument()
     expect(document.querySelector('.drawer')).toBeNull()
-    expect(await screen.findByRole('heading', { name: 'Lets start with your performance' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: "Let's start with your performance" })).toBeInTheDocument()
   })
 
   it('navigates from Users to review status, Notify, the upload page and Cycle settings through the drawer', async () => {
@@ -226,6 +231,10 @@ describe('App — routed pages', () => {
       deliveryManager: 'Priya Raghavan',
       businessPartner: 'John D',
       reportingManager: 'Priya Raghavan',
+      reportingManagerEmail: 'priya.raghavan@emids.com',
+      deliveryManagerEmail: 'priya.raghavan@emids.com',
+      deliveryHeadEmail: 'arumugam.thiraviam@emids.com',
+      businessPartnerEmail: 'john.d@emids.com',
       status: 'Active',
       joiningDate: '',
     } as const

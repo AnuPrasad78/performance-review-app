@@ -18,6 +18,25 @@ function wire(overrides: Partial<SupportingDocument> = {}): SupportingDocument {
 const noop = (): void => {}
 
 describe('SupportingDocumentsPanel', () => {
+  it('writes nothing to the browser console while it renders', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(noop)
+    render(
+      <SupportingDocumentsPanel
+        documents={[wire()]}
+        loading={false}
+        busy={false}
+        actionError={null}
+        readOnly={false}
+        onUpload={noop}
+        onDelete={noop}
+        onDownload={noop}
+      />,
+    )
+
+    expect(log).not.toHaveBeenCalled()
+    log.mockRestore()
+  })
+
   it('keeps the quiet empty state when nothing is attached yet', () => {
     render(
       <SupportingDocumentsPanel
@@ -32,13 +51,14 @@ describe('SupportingDocumentsPanel', () => {
       />,
     )
 
-    expect(screen.getByRole('heading', { name: 'Manager evaluation response documents' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Response documents from other managers' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Upload documents' })).toBeEnabled()
   })
 
-  it('reveals the how-to steps while the card guide is hovered, and hides them on leave', () => {
+  it('reveals the how-to steps while the required variant is hovered, and hides them on leave', async () => {
     render(
       <SupportingDocumentsPanel
+        purpose="prior-manager"
         documents={[]}
         loading={false}
         busy={false}
@@ -56,11 +76,48 @@ describe('SupportingDocumentsPanel', () => {
 
     fireEvent.mouseEnter(guide)
     expect(screen.getByText(/follow these steps/)).toBeInTheDocument()
-    expect(screen.getAllByRole('listitem')).toHaveLength(3)
+    // The steps read the latest rule set: manager reach-out, the fallback
+    // authority when the manager has left, uploads, and the ceiling.
+    expect(screen.getAllByRole('listitem')).toHaveLength(4)
+    expect(screen.getByText(/next reporting authority of the respective project or team/)).toBeInTheDocument()
     expect(screen.getByText(/combined size limit of 5 MB/)).toBeInTheDocument()
 
-    fireEvent.mouseLeave(guide)
+    // React synthesizes onMouseEnter/Leave from mouseout — the honest way to
+    // leave the trigger while the hint is portal-rendered outside the card.
+    fireEvent.mouseOut(guide, { relatedTarget: null })
+    try {
+      await waitFor(
+        () => {
+          expect(screen.queryByText(/follow these steps/)).toBeNull()
+        },
+        { timeout: 800 },
+      )
+      // eslint-disable-next-line no-useless-return
+      return
+    } catch (error) {
+      console.error('DEBUG popover after mouseout:', screen.queryAllByText(/follow these steps/).length)
+      throw error
+    }
+  })
+
+  it('renders no how-to guide on the optional evidence variant', () => {
+    render(
+      <SupportingDocumentsPanel
+        purpose="additional-evidence"
+        documents={[]}
+        loading={false}
+        busy={false}
+        actionError={null}
+        readOnly={false}
+        onUpload={noop}
+        onDelete={noop}
+        onDownload={noop}
+      />,
+    )
+
+    expect(screen.getByRole('heading', { name: 'Additional evidence documents' })).toBeInTheDocument()
     expect(screen.queryByText(/follow these steps/)).not.toBeInTheDocument()
+    expect(document.querySelector('.documents-guide__trigger')).toBeNull()
   })
 
   it('shows the attached rows with size and stamp, and download wired', async () => {

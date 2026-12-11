@@ -109,6 +109,20 @@ def test_self_rating_outside_the_scale_is_rejected() -> None:
     assert response.json()["code"] == "self_rating_range"
 
 
+def test_commitments_up_to_the_cap_save() -> None:
+    client, evaluations = make_client()
+    body = {
+        "forwardCommitments": [
+            {"commitment": f"#{index}", "support": ""}
+            for index in range(1, 11)
+        ],
+    }
+    response = save(client, body)
+    assert response.status_code == 200
+    assert evaluations.row is not None
+    assert len(evaluations.row.forward_commitments) == 10
+
+
 def test_more_commitments_than_the_cap_is_rejected() -> None:
     client, _ = make_client()
     body = {

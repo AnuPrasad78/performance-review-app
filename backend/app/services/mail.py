@@ -146,6 +146,17 @@ def _send_sync(
         raise MailDeliveryError("the sendMail call failed") from exc
 
 
+#: Month labels of the company date standard ("MON. DD, YYYY"): three-letter
+#: abbreviations with a period, except the short months March–July, which
+#: stay full words. Mirrors frontend/src/lib/dates.ts's MONTHS.
+_MONTH_LABELS = ("Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sep.", "Oct.", "Nov.", "Dec.")
+
+
+def _format_display_date(day: datetime.date) -> str:
+    """Company-standard "MON. DD, YYYY" date, e.g. "Dec. 31, 2026"."""
+    return f"{_MONTH_LABELS[day.month - 1]} {day.day}, {day.year}"
+
+
 def _format_slot(slot: datetime.datetime | None, display_timezone: str | None = None) -> str:
     """The receipt's "submitted successfully on …" stamp — the submitter's
     own wall clock (their browser sends its IANA zone with the submit
@@ -166,7 +177,7 @@ def _format_slot(slot: datetime.datetime | None, display_timezone: str | None = 
     local = slot.astimezone(zone)
     hour_12 = local.hour % 12 or 12
     suffix = "am" if local.hour < 12 else "pm"
-    return f"{local.strftime('%d %B %Y at')} {hour_12}:{local.minute:02d} {suffix}"
+    return f"{_format_display_date(local.date())} at {hour_12}:{local.minute:02d} {suffix}"
 
 
 #: The one team signature both mails share — the sign-off is written once
@@ -183,33 +194,37 @@ _BODY_BG = "#1c1c1c"
 _MUTE = "#8fa1a8"
 _CTA_BG = "#47a2b0"
 
-# Brand artwork ships with the app in the repo's assets/ folder and is
-# embedded in every mail as an inline Graph fileAttachment the body
-# references by content id (cid:) — nothing is ever hosted. When a file is
-# absent, its slot degrades to text (wordmark, plain links, text footer).
+# Brand artwork ships inside the app package (app/assets/mail), so the api
+# image carries it: the image is built from backend/ alone and copies app/.
+# Each file is embedded in every mail as an inline Graph fileAttachment the
+# body references by content id (cid:) — nothing is ever hosted. When a file
+# is absent, its slot degrades to text (wordmark, plain links, text footer).
 # Icons are PNG, not SVG: Outlook desktop does not render vector images.
-_ASSETS_DIR_FALLBACK = "assets"
+_ASSETS_DIR = Path(__file__).resolve().parents[1] / "assets" / "mail"
 _ASSET_MIME = {
     ".jpg": "image/jpeg",
     ".png": "image/png",
 }
 _RECEIPT_FILES = ("hero-photo.jpg", "icon-thumbs-up.png")
 _REMINDER_FILES = ("hero-photo-meeting.jpg", "icon-timer.png")
-_SHARED_FILES = ("footer-band.png", "icon-arrow.png", "logo.png")
+_LOGO_FILE = "Emids_Logo_RGB_Inverted.png"
+_SHARED_FILES = ("footer-band.png", "icon-arrow.png", _LOGO_FILE)
 
 
 def _load_assets(extra_dir: str = "") -> dict[str, tuple[str, str, bytes]]:
-    """The repo's assets/ folder, read once per message build: stem →
+    """The package's mail artwork, read once per message build: stem →
     (file name, mime, bytes). A file that is not there simply drops out of
     the map, and its slot in the markup degrades to text."""
-    base = (
-        Path(extra_dir) if extra_dir else Path(__file__).resolve().parents[3]
-    ) / _ASSETS_DIR_FALLBACK
+    base = Path(extra_dir) if extra_dir else _ASSETS_DIR
     assets: dict[str, tuple[str, str, bytes]] = {}
     for name in (*_RECEIPT_FILES, *_REMINDER_FILES, *_SHARED_FILES):
         source = base / name
         if source.is_file():
-            assets[source.stem] = (name, _ASSET_MIME[source.suffix], source.read_bytes())
+            # The logo keeps the "logo" content id whatever file sits behind
+            # it — Graph cid links must be plain lowercase, and the header
+            # slot should not care which lockup the brand ships.
+            stem = "logo" if name == _LOGO_FILE else source.stem
+            assets[stem] = (name, _ASSET_MIME[source.suffix], source.read_bytes())
     return assets
 
 
@@ -233,22 +248,21 @@ def _attachments_for(html: str, assets: dict[str, tuple[str, str, bytes]]) -> li
 
 
 def _header_chrome(assets: dict[str, tuple[str, str, bytes]]) -> str:
-    logo = ""
     if "logo" in assets:
-        logo = (
-            '<img src="cid:logo" alt="" width="25" height="20" '
-            'style="display:inline-block;border:0;vertical-align:-2px;'
-            'margin-right:10px;">'
+        lockup = (
+            '<img src="cid:logo" alt="Emids" width="135" height="24" '
+            'style="display:block;border:0;">'
         )
-    wordmark = (
-        f'<span style="font-family:{_FONT_STACK};font-size:24px;font-weight:700;'
-        'letter-spacing:.08em;color:#ffffff;">EMIDS</span>'
-    )
+    else:
+        lockup = (
+            f'<span style="font-family:{_FONT_STACK};font-size:24px;font-weight:700;'
+            'letter-spacing:.08em;color:#ffffff;">Emids</span>'
+        )
     return (
         f'<tr><td style="height:4px;background-color:{_ACCENT};font-size:0;line-height:0;">&nbsp;</td></tr>'
         '<tr><td style="background-color:#1b1b1b;padding:22px 32px;">'
         '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr>'
-        f'<td style="font-size:0;line-height:0;">{logo}{wordmark}</td>'
+        f'<td style="font-size:0;line-height:0;">{lockup}</td>'
         '<td align="right" style="font-family:'
         f'{_FONT_STACK};font-size:20px;font-weight:600;color:{_ACCENT};">Annual Performance Review</td>'
         "</tr></table></td></tr>"
@@ -399,7 +413,7 @@ def _receipt_text(
         "- Your self-evaluation is now locked and has moved to your "
         "reporting manager's evaluation phase.\n"
         "- Your forward commitments stay editable until the manager review "
-        f"window closes on {cycle.manager_review_end.strftime('%d %B %Y')}.\n"
+        f"window closes on {_format_display_date(cycle.manager_review_end)}.\n"
         "\n"
         f"You can review your submission any time in {_portal_phrase(portal_url, html=False)}.\n"
         "If you need a correction after this point, contact your HR team.\n"
@@ -442,7 +456,7 @@ def _receipt_html(
         "<li>Your self-evaluation is now locked and has moved to your reporting "
         "manager's evaluation phase.</li>"
         "<li>Your forward commitments stay editable until the manager review window "
-        f"closes on {cycle.manager_review_end.strftime('%d %B %Y')}.</li>"
+        f"closes on {_format_display_date(cycle.manager_review_end)}.</li>"
         "</ul>"
         + invite
         + f"<p style=\"margin:32px 0 0;\">{_TEAM_SIGN_OFF_HTML}</p>"
@@ -533,7 +547,7 @@ def _deadline_day(moment: datetime.datetime) -> str:
     """The reminder's deadline, written the way the receipt writes dates."""
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=datetime.UTC)
-    return moment.date().strftime("%d %B %Y")
+    return _format_display_date(moment.date())
 
 
 def _progress_statement(progress: int) -> str:

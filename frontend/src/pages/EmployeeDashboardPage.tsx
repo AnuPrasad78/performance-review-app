@@ -7,12 +7,13 @@ import { SupportingDocumentsPanel } from '../components/organisms/SupportingDocu
 import { ForwardCommitmentsPanel } from '../components/organisms/ForwardCommitmentsPanel'
 import { ReviewSignoffPanel } from '../components/organisms/ReviewSignoffPanel'
 import { BinaryChoice } from '../components/molecules/BinaryChoice'
+import { SubmittedBanner } from '../components/molecules/SubmittedBanner'
 import { Button } from '../components/atoms/Button'
 import { Skeleton } from '../components/atoms/Skeleton'
 import { Card } from '../components/atoms/Card'
 import { Modal } from '../components/molecules/Modal'
 import { saveSelfEvaluation, submitSelfEvaluation, fetchSelfEvaluation } from '../lib/api'
-import { daysUntilDeadlineUtc, formatInstant } from '../lib/dates'
+import { daysUntilDeadlineUtc, formatInstant, formatIsoDate } from '../lib/dates'
 import { downloadSelfEvaluationPdf } from '../lib/selfEvaluationPdf'
 import { useDeadlineClock } from '../hooks/useDeadlineClock'
 import {
@@ -32,6 +33,7 @@ import { useDelaySkeleton } from '../hooks/useDelaySkeleton'
 import { useSessionProfile } from '../state/SessionProfileContext'
 import { useAuth } from '../state/AuthContext'
 import { greetingFor } from '../lib/greeting'
+import clockExclamationUrl from '../assets/clock-exclamation.svg'
 import type {
   AssessmentQuestionId,
   ForwardCommitment,
@@ -57,7 +59,7 @@ const STEPS: readonly WizardStep[] = [
   { key: 'questions', title: 'Self-Evaluation' },
   { key: 'overall', title: 'Rating' },
   { key: 'commitments', title: 'Forward Commitments' },
-  { key: 'signoff', title: 'Review & submit' },
+  { key: 'signoff', title: 'Review & Submit' },
 ]
 
 export function EmployeeDashboardPage() {
@@ -70,13 +72,30 @@ export function EmployeeDashboardPage() {
   /** Placeholder bands wait 180ms before showing — fast answers never flash. */
   const skeletonVisible = useDelaySkeleton(record === null)
   const [notEligible, setNotEligible] = useState<string | null>(null)
+  /** The SSO-verified person the roster does not carry: a welcome card of
+      its own — "MyPerformance Hub" — distinct from the recent joiner's. */
+  const [notEnrolled, setNotEnrolled] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  /** Wording and colour travel together: submission refusals read red, draft
+      stamps stay the quiet gray. */
+  const [noticeKind, setNoticeKind] = useState<'info' | 'error'>('info')
+  const setNoticeInfo = (text: string): void => {
+    setNotice(text)
+    setNoticeKind('info')
+  }
+  const setNoticeError = (text: string): void => {
+    setNotice(text)
+    setNoticeKind('error')
+  }
   const [validation, setValidation] = useState<SelfEvaluationValidation | null>(null)
   const [confirmingSubmit, setConfirmingSubmit] = useState(false)
   const [submitOutcome, setSubmitOutcome] = useState<'success' | 'failed' | null>(null)
   const [sectionIndex, setSectionIndex] = useState(0)
   const [acknowledged, setAcknowledged] = useState(false)
+  /** Submit without the tick flags the acknowledgment itself so the reader
+      sees the missing checkbox, not just the words at the button. */
+  const [acknowledgeError, setAcknowledgeError] = useState<string | null>(null)
   /** After submission the page shows only the editable goals; Submit swaps
       them for the read-only preview they sign to. */
   const [goalsPreviewOpen, setGoalsPreviewOpen] = useState(false)
@@ -110,9 +129,9 @@ export function EmployeeDashboardPage() {
       setRecord((current) =>
         current === null ? current : mergeRecordFromApi(current, result.data),
       )
-      setNotice(`Draft save on ${stamp ?? '—'}`)
+      setNoticeInfo(`Draft saved on ${stamp ?? '—'}`)
     },
-    onError: (detail) => setNotice(`Save failed — ${detail}`),
+    onError: (detail) => setNoticeError(`Save failed — ${detail}`),
   })
 
   /** Supporting attachments are their own server concern — the hook keeps
@@ -139,12 +158,16 @@ export function EmployeeDashboardPage() {
         // Returning is when the last-draft stamp matters: a fresh login
         // carries no client-side save history, so the server's is displayed.
         if (initial.submittedAt === null && initial.lastSavedAt !== null) {
-          setNotice(`Draft save on ${formatInstant(initial.lastSavedAt)}`)
+          setNoticeInfo(`Draft saved on ${formatInstant(initial.lastSavedAt)}`)
         }
       } else if (result.code === 'not_eligible') {
         // The cycle's joining-date cutoff: the welcome the recent joiner
         // sees at sign-in, in the server's own wording.
         setNotEligible(result.detail)
+      } else if (result.code === 'not_enrolled') {
+        // SSO-verified but not on the roster: the person is in the app, the
+        // cycle just is not theirs — the MyPerformance Hub welcome card.
+        setNotEnrolled(result.detail)
       } else {
         setLoadError(result.detail)
       }
@@ -165,6 +188,24 @@ export function EmployeeDashboardPage() {
     saveResumeIndices(record.draft.employee.email, indices)
   }, [record, sectionIndex])
 
+  /** Every section opens from its own top: a switch never lands mid-form
+      with the previous section's scroll position, so the read starts at the
+      page start. Smooth unless the user asked the browser for reduced
+      motion — the jump lands the same place either way. A refused submit
+      jumps sections too, but it owns its own scroll (the flagged field);
+      its switch opts out of the trip to the top. */
+  const suppressTopScrollRef = useRef(false)
+  useEffect(() => {
+    if (suppressTopScrollRef.current) {
+      suppressTopScrollRef.current = false
+      return
+    }
+    const reduced =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })
+  }, [sectionIndex])
+
   /** The layout's brand bar shows the session chip; it learns the real
       roster row from this page, the only place that loads it. */
   const { setProfile } = useSessionProfile()
@@ -180,8 +221,23 @@ export function EmployeeDashboardPage() {
         <HeroHeader greeting={greeting} />
         <div className="hero-card brand-frame">
           <div className="hero-card__body">
-            <Card caption="Welcome to emids" captionAccent className="card--welcome">
+            <Card caption="Welcome to Emids" captionAccent className="card--welcome">
               <p>{notEligible}</p>
+            </Card>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (notEnrolled !== null) {
+    return (
+      <div className="hero-page">
+        <HeroHeader greeting={greeting} />
+        <div className="hero-card brand-frame">
+          <div className="hero-card__body">
+            <Card caption="Welcome to MyPerformance Hub" captionAccent className="card--welcome card--welcome--off-roster">
+              <p>{notEnrolled}</p>
             </Card>
           </div>
         </div>
@@ -245,12 +301,26 @@ export function EmployeeDashboardPage() {
   // freeze, and the commitments window, are its own rules.
   if (record.deadlinePassed && record.submittedAt === null) {
     return (
-      <div className="hero-page">
+      <div className="hero-page hero-page--closed">
         <HeroHeader greeting={greeting} />
         <div className="hero-card brand-frame">
           <div className="hero-card__body">
-            <Card caption="Submission closed" captionAccent>
-              <p className="deadline-closed">Oops! Time passed</p>
+            <Card>
+              <div className="submission-closed" role="status">
+                <img
+                  src={clockExclamationUrl}
+                  alt=""
+                  className="submission-closed__icon"
+                  aria-hidden="true"
+                />
+                <h2 className="submission-closed__title">Submission Closed</h2>
+                <p className="submission-closed__copy">
+                  The submission period for this review has ended.
+                </p>
+                <p className="submission-closed__copy submission-closed__copy--muted">
+                  You can no longer fill out or submit your review
+                </p>
+              </div>
             </Card>
           </div>
         </div>
@@ -260,7 +330,38 @@ export function EmployeeDashboardPage() {
 
   const draft = record.draft
   const answersEditable = record.submittedAt === null
+  /** Both submitted views quote the same lock fact; the date stays the
+      server's goal deadline, never a client-computed one, and a cycle with
+      no date keeps the note's sentence whole. */
+  const commitmentsEditableNote = (
+    <>
+      Note: <strong>Forward commitments</strong> stay editable until{' '}
+      <strong>
+        {record.goalSubmissionDeadline === null
+          ? 'the goal setting deadline'
+          : formatIsoDate(record.goalSubmissionDeadline)}
+      </strong>
+    </>
+  )
   const busy = autoSave.saving || submitting
+  /** The Update action sends what the sheet holds; it stays idle until some
+      commitment's own text left the last answered state — rows the form pads
+      for display do not count as news. An accepted Update re-arms the idle
+      state: the sent rows become the next answered baseline. */
+  const reBaselineCommitments = (): void =>
+    setRecord((current) =>
+      current === null ? current : { ...current, commitmentsBaseline: current.draft.commitments },
+    )
+  const commitmentsDirty =
+    draft.commitments.length !== record.commitmentsBaseline.length ||
+    draft.commitments.some((commitment, index) => {
+      const answered = record.commitmentsBaseline[index]
+      return (
+        answered === undefined ||
+        answered.commitment !== commitment.commitment ||
+        answered.support !== commitment.support
+      )
+    })
   const errorFor = (questionId: AssessmentQuestionId): string | null =>
     validation?.fieldErrors.questionErrors[questionId] ?? null
 
@@ -315,6 +416,7 @@ export function EmployeeDashboardPage() {
 
   const jumpToFirstInvalid = (outcome: SelfEvaluationValidation): void => {
     if (draft.questions.some((question) => outcome.fieldErrors.questionErrors[question.id] !== undefined)) {
+      suppressTopScrollRef.current = true
       setSectionIndex(0)
     } else if (
       outcome.fieldErrors.overallRating !== null ||
@@ -322,8 +424,17 @@ export function EmployeeDashboardPage() {
       outcome.fieldErrors.priorManagerReview !== null ||
       outcome.fieldErrors.priorManagerDocs !== null
     ) {
+      suppressTopScrollRef.current = true
       setSectionIndex(1)
     }
+    // Section first, then the flag itself, one frame after the section-top
+    // effect had its chance: the first flag in reading order is the missing
+    // field, and the reader lands on it — never back at the page top.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        document.querySelector('.field__error')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }),
+    )
   }
 
   /** Submitting starts from the sign-off step: the form must be
@@ -335,11 +446,27 @@ export function EmployeeDashboardPage() {
       if (!outcome.isValid) {
         setValidation(outcome)
         jumpToFirstInvalid(outcome)
-        setNotice(INCOMPLETE_NOTICE)
+        setAcknowledgeError(null)
+        // The refused words never reach the button strip: the red flags on the
+        // fields themselves carry the whole message.
+        setNotice(null)
         return
       }
       if (!acknowledged) {
-        setNotice(ACKNOWLEDGMENT_NOTICE)
+        setAcknowledgeError(ACKNOWLEDGMENT_NOTICE)
+        // The flagged checkbox lives on the sign-off step: make sure the
+        // reader is standing on it, then bring it into its view — the same
+        // owns-its-scroll contract as the missing-field jumps above.
+        suppressTopScrollRef.current = true
+        setSectionIndex(STEPS.length - 1)
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            document
+              .querySelector('.review-summary__ack--error')
+              ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          }),
+        )
+        setNotice(null)
         return
       }
     }
@@ -356,7 +483,9 @@ export function EmployeeDashboardPage() {
     setValidation(outcome)
     if (!outcome.isValid) {
       jumpToFirstInvalid(outcome)
-      setNotice('Complete the flagged fields before submitting.')
+      // Same rule as requestSubmit: the field flags carry the message; the
+      // button strip keeps its stamps.
+      setNotice(null)
       return
     }
     setSubmitting(true)
@@ -376,10 +505,10 @@ export function EmployeeDashboardPage() {
         if (result === null) return
         if (result.ok) {
           setRecord(mergeRecordFromApi(recordRef.current ?? record, result.data))
-          setNotice('Submitted successfully.')
+          setNoticeInfo('Submitted successfully.')
           setSubmitOutcome('success')
         } else {
-          setNotice(result.detail)
+          setNoticeError(result.detail)
           setSubmitOutcome('failed')
         }
       })
@@ -492,7 +621,7 @@ export function EmployeeDashboardPage() {
                   onSummaryChange={(summary) => updateDraft((current) => ({ ...current, overallSummary: summary }))}
                 />
                 <BinaryChoice
-                  question="Did you work under any other manager apart from the current manager in between the period from Jan 2026 to Dec 2026?"
+                  question="Did you work under any manager other than your current manager during the period from Jan. 1, 2026 to Dec. 31, 2026?"
                   value={draft.priorManagerReview}
                   disabled={!answersEditable}
                   error={validation?.fieldErrors.priorManagerReview ?? null}
@@ -501,8 +630,9 @@ export function EmployeeDashboardPage() {
                     if (value) setGateGuideOpen(true)
                   }}
                 />
-                {draft.priorManagerReview === true ? (
+                {draft.priorManagerReview !== null ? (
                   <SupportingDocumentsPanel
+                    purpose={draft.priorManagerReview ? 'prior-manager' : 'additional-evidence'}
                     documents={supports.documents}
                     loading={supports.loading}
                     busy={supports.busy}
@@ -534,7 +664,11 @@ export function EmployeeDashboardPage() {
                 readOnly={!answersEditable}
                 acknowledged={acknowledged}
                 documents={supports.documents}
-                onAcknowledgeChange={setAcknowledged}
+                error={acknowledgeError}
+                onAcknowledgeChange={(value) => {
+                  setAcknowledged(value)
+                  if (value) setAcknowledgeError(null)
+                }}
               />
             ) : null}
             <div className="form-actions wizard-actions form-actions--split">
@@ -548,15 +682,15 @@ export function EmployeeDashboardPage() {
               <div>
                 {/* The save word belongs on every step: auto saves report
                     their time, and the login screen shows the last stamp. */}
-                <SaveNotice notice={notice === INCOMPLETE_NOTICE ? null : notice} />
+                <SaveNotice notice={notice} kind={noticeKind} />
                 {answersEditable ? (
                   <Button variant="link" busy={busy} onClick={() => void autoSave.flush()}>
-                    Save Draft
+                    Save draft
                   </Button>
                 ) : null}
                 {!answersEditable && record.commitmentsEditable && step.key === 'commitments' ? (
                   <Button variant="link" busy={busy} onClick={() => void autoSave.flush()}>
-                    Save Draft
+                    Save draft
                   </Button>
                 ) : null}
                 {showNext ? (
@@ -573,7 +707,6 @@ export function EmployeeDashboardPage() {
                   <Button className="btn--sentence" onClick={() =>
                     downloadSelfEvaluationPdf(
                       draft,
-                      record.employeeSignedAt ?? record.submittedAt,
                       'Self Evaluation',
                     )
                   }>
@@ -585,67 +718,29 @@ export function EmployeeDashboardPage() {
               </>
             ) : (
               <>
-                <nav className="steps-nav" aria-label="Review sections">
-                  {STEPS.map((stepEntry, index) => {
-                    const classes = [
-                      'steps-nav__step',
-                      index === sectionIndex ? 'is-active' : '',
-                      stepDone[index] ? 'is-done' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ')
-                    return (
-                      <span
-                        key={stepEntry.key}
-                        className={classes}
-                        aria-current={index === sectionIndex ? 'step' : undefined}
-                      >
-                        <span className="steps-nav__num" aria-hidden="true">
-                          {stepDone[index] ? '✓' : index + 1}
-                        </span>
-                        <span className="steps-nav__label">{stepEntry.title}</span>
-                      </span>
-                    )
-                  })}
-                </nav>
                 {record.commitmentsEditable ? (
                   goalsPreviewOpen ? (
                     <>
-                      <ReviewSignoffPanel
-                        draft={draft}
-                        signedAt={record.employeeSignedAt ?? record.submittedAt}
-                        readOnly
-                        acknowledged
-                        documents={supports.documents}
+                      <SubmittedBanner
+                        heading="Forward commitments updated successfully."
+                        note={commitmentsEditableNote}
+                        onDownload={() => downloadSelfEvaluationPdf(draft, 'Self Evaluation')}
                       />
                       <div className="form-actions wizard-actions form-actions--split">
                         <div>
                           <Button variant="ghost" className="btn--back" onClick={() => setGoalsPreviewOpen(false)}>
-                            ← Edit forward commitments
-                          </Button>
-                        </div>
-                        <div>
-                          <SaveNotice notice={notice} />
-                          <Button className="btn--sentence" onClick={() =>
-                            downloadSelfEvaluationPdf(
-                              draft,
-                              record.employeeSignedAt ?? record.submittedAt,
-                              'Self Evaluation',
-                            )
-                          }>
-                            Download
+                            ← Back
                           </Button>
                         </div>
                       </div>
                     </>
                   ) : (
                     <>
-                      <Card caption="Submitted — commitments stay open" captionAccent className="card--commitments-open">
-                        <p className="committed-open-note">
-                          Your self-evaluation is read-only now. The forward commitments stay
-                          editable until the goal submission deadline.
-                        </p>
-                      </Card>
+                      <SubmittedBanner
+                        heading="Self-evaluation submitted successfully."
+                        note={commitmentsEditableNote}
+                        onDownload={() => downloadSelfEvaluationPdf(draft, 'Self Evaluation')}
+                      />
                       <ForwardCommitmentsPanel
                         commitments={draft.commitments}
                         readOnly={false}
@@ -658,19 +753,24 @@ export function EmployeeDashboardPage() {
                       <div className="form-actions wizard-actions form-actions--split">
                         <div />
                         <div>
-                          <SaveNotice notice={notice} />
+                          <SaveNotice notice={notice} kind={noticeKind} />
                           <Button variant="link" busy={busy} onClick={() => void autoSave.flush()}>
-                            Save Draft
+                            Save draft
                           </Button>
                           <Button
-                            className="btn--sentence"
+                            className="btn--sentence commitments-update"
                             busy={busy}
+                            disabled={!commitmentsDirty}
                             onClick={() => {
-                              void autoSave.flush()
-                              setGoalsPreviewOpen(true)
+                              void autoSave.flush().then((result) => {
+                                if (result === null || result.ok) {
+                                  reBaselineCommitments()
+                                  setGoalsPreviewOpen(true)
+                                }
+                              })
                             }}
                           >
-                            Update Commitments
+                            Update commitments
                           </Button>
                         </div>
                       </div>
@@ -691,11 +791,10 @@ export function EmployeeDashboardPage() {
                     <div className="form-actions wizard-actions form-actions--split">
                       <div />
                       <div>
-                        <SaveNotice notice={notice} />
+                        <SaveNotice notice={notice} kind={noticeKind} />
                         <Button className="btn--sentence" onClick={() =>
                           downloadSelfEvaluationPdf(
                             draft,
-                            record.employeeSignedAt ?? record.submittedAt,
                             'Self Evaluation',
                           )
                         }>
@@ -757,9 +856,9 @@ export function EmployeeDashboardPage() {
         onClose={() => setSubmitOutcome(null)}
       >
         <div className="modal__body">
-          <p>Your self-evaluation was not submitted. Please try again.</p>
+          <p className="modal__error-title">Your self-evaluation was not submitted. Please try again.</p>
           {notice !== null ? (
-            <p className="muted">{notice}</p>
+            <p className="modal__error-detail">{notice}</p>
           ) : null}
         </div>
         <div className="modal__actions">
@@ -773,8 +872,8 @@ export function EmployeeDashboardPage() {
       >
         <div className="modal__body">
           <p>
-            If you reported to a manager at any time during the review period of Jan 2026 to
-            Dec 2026, please follow these steps, then click OK to continue.
+            If you reported to a manager at any time during the review period of
+            Jan.–Dec. 2026, please follow these steps, then click OK to continue.
           </p>
           <ol className="guide-steps">
             {PRIOR_MANAGER_REVIEW_STEPS.map((step) => (
@@ -790,13 +889,21 @@ export function EmployeeDashboardPage() {
   )
 }
 
-const INCOMPLETE_NOTICE = 'Complete the flagged fields before submitting.'
 const ACKNOWLEDGMENT_NOTICE = 'Tick the acknowledgment at the bottom of the page before submitting.'
 
-function SaveNotice({ notice }: { notice: string | null }): ReactNode {
+function SaveNotice({
+  notice,
+  kind = 'info',
+}: {
+  notice: string | null
+  kind?: 'info' | 'error'
+}): ReactNode {
   if (notice === null) return null
   return (
-    <p className="muted save-stamp" role="status">
+    <p
+      className={kind === 'error' ? 'save-stamp save-stamp--error' : 'muted save-stamp'}
+      role="status"
+    >
       {notice}
     </p>
   )

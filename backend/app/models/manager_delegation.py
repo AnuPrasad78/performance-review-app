@@ -109,10 +109,10 @@ class ManagerDelegation(Base):
     ends_on: Mapped[datetime.date | None] = mapped_column(Date())
     assigned_by: Mapped[str] = mapped_column(String(10), nullable=False)
     status: Mapped[str] = mapped_column(String(10), nullable=False)
-    created_at: Mapped[datetime.datetime] = mapped_column(
+    created_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
-    updated_at: Mapped[datetime.datetime] = mapped_column(
+    updated_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 

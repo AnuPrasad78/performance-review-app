@@ -5,7 +5,7 @@ import { Skeleton } from '../components/atoms/Skeleton'
 import { useDelaySkeleton } from '../hooks/useDelaySkeleton'
 import { fetchCycleSettings, saveCycleSettings } from '../lib/api'
 import { draftToDeadlineLabel } from '../lib/cycleValidation'
-import { formatIsoDate } from '../lib/dates'
+import { formatIsoDate, formatIsoDateRange } from '../lib/dates'
 import type { CycleSettings } from '../lib/types'
 import { useAdminStore } from '../state/AdminContext'
 
@@ -40,7 +40,7 @@ export function CycleSettingsPage() {
       setSettings(result.settings)
       notify(
         'success',
-        `Review cycle saved — submission deadline ${draftToDeadlineLabel(result.settings.submissionDeadline)} UTC, goal submission deadline ${formatIsoDate(result.settings.goalSubmissionDeadline)}, manager review ${formatIsoDate(result.settings.managerReviewStart)} to ${formatIsoDate(result.settings.managerReviewEnd)}, HR release by ${formatIsoDate(result.settings.hrApprovalReleaseBy)}.`,
+        `Review cycle saved — submission deadline ${draftToDeadlineLabel(result.settings.submissionDeadline)} UTC, goal submission deadline ${formatIsoDate(result.settings.goalSubmissionDeadline)}, manager review ${formatIsoDateRange(result.settings.managerReviewStart, result.settings.managerReviewEnd)}, HR release by ${formatIsoDate(result.settings.hrApprovalReleaseBy)}.`,
       )
       return { ok: true }
     }

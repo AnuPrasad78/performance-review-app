@@ -619,7 +619,7 @@ a { color: var(--teal-deep); }
 @keyframes toast-in { from { transform: translateY(9.6px); opacity: 0; } }
 
 /* polish pass — bordered cards and larger type inside the Harbor card */
-.hero-card .card { border: 0.8px solid var(--hairline); border-radius: 6.4px; }
+/* .hero-card .card { } */
 .hero-card .signoff,
 .hero-card .rating-panel,
 .hero-card .commitments { border: 0; }
@@ -633,6 +633,19 @@ a { color: var(--teal-deep); }
   font-size: 10px;
   line-height: 1.5;
   color: #4c5b6a;
+}
+/* submission refusals read as errors, not stamps */
+.save-stamp--error {
+  color: var(--red-deep);
+  font-weight: 600;
+}
+.modal__error-title {
+  color: var(--req-red);
+  font-weight: 600;
+}
+.modal__error-detail {
+  color: var(--red-deep);
+  font-weight: 600;
 }
 .nowrap { white-space: nowrap; }
 
@@ -1040,7 +1053,7 @@ a { color: var(--teal-deep); }
   border-radius: 3.2px;
   border-color: rgba(0, 0, 0, 0.1);
 }
-.commitments__note { margin: 0; font-size: 12px; color: var(--ink-3); }
+.commitments__note { margin: 0; font-family: 'Inter', var(--font); font-size: 12px; color: var(--ink-3); }
 /* the head overlays the item's right gutter so removable rows never gain an
    extra 24px band that baseline rows lack — max-width: 94% on the row leaves
    that gutter free */
@@ -1067,7 +1080,20 @@ a { color: var(--teal-deep); }
 .commitments__cell { display: flex; flex-direction: column; gap: 4.8px; min-width: 0; }
 .commitments__row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14.4px; align-items: start; max-width: 94%; }
 .commitments__row .textarea { field-sizing: content; }
-.commitments__add { align-self: flex-start; width: 110px; height: 42px; }
+/* the commitments' Add more, to the mock's spec: a transparent 110x42
+   outlined button on the brand teal, 8px radius */
+.commitments__add {
+  align-self: flex-start;
+  width: 110px;
+  height: 42px;
+  gap: 8px;
+  padding: 8px 16px;
+  background: transparent;
+  color: var(--teal);
+  border: 1px solid var(--teal);
+  border-radius: 8px;
+}
+.commitments__add:hover:not(:disabled) { background: var(--teal-wash); border-color: var(--teal); color: var(--teal-deep); }
 
 /* switch atom — knob-only pill; the track carries the state's color */
 .toggle {
@@ -1312,14 +1338,69 @@ a { color: var(--teal-deep); }
 .review-summary__answer--missing { color: rgba(213, 3, 42, 1); }
 /* uploaded file names in the sign-off read as a plain list, not a gap */
 .review-summary__documents { margin: 0; padding-left: 20px; list-style: disc; }
-/* the submitted sheet's notice: heavy ink at the design's size, above the
-   editable forward commitments */
-.committed-open-note { margin: 0; font-size: 14px; font-weight: 700; color: rgba(14, 14, 14, 1); }
-.card--commitments-open .card__caption { font-size: 14px; color: #47a2b0; }
+/* the submitted view's success banner (reference mock): check announcement
+   left, download action right, one white card above what stays editable */
+.submitted-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 17.6px 22.4px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+}
+.submitted-banner__icon { width: 50px; height: 50px; flex: none; }
+.submitted-banner__text { flex: 1; min-width: 0; }
+.submitted-banner__title {
+  margin: 0;
+  font-family: 'Inter', var(--font);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--teal);
+}
+.submitted-banner__note {
+  margin: 1.6px 0 0;
+  font-family: 'Inter', var(--font);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.submitted-banner__note strong, .submitted-banner__note b { color: var(--ink-strong); font-weight: 700; }
+/* the banner's download action, to the mock's spec: 42px tall sentence-case
+   button in the brand teal, 8px radius, 8/16 breathing, 8px icon gap */
+.submitted-banner__download {
+  flex: none;
+  height: 42px;
+  gap: 8px;
+  padding: 8px 16px;
+  font-family: 'Inter', var(--font);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  background: var(--teal);
+  border: 1px solid var(--teal);
+  border-radius: 8px;
+}
+.submitted-banner__download:hover:not(:disabled) {
+  background: var(--teal-deep);
+  border-color: var(--teal-deep);
+}
+.submitted-banner__download-icon { width: 24px; height: 24px; }
+/* the Update action idles until the sheet carries a new forward commitment */
+.commitments-update:disabled { opacity: 0.5; }
 /* the welcome sheet needs no border of its own and reads at the 14px scale */
 .card--welcome { border: none; }
 .card--welcome .card__caption { font-size: 14px; color: #47a2b0; }
 .card--welcome p { font-size: 14px; }
+/* The off-roster welcome's title reads as a heading — sentence case with
+   the interface font — not the all-caps label voice the roster cards use. */
+.card--welcome--off-roster .card__caption {
+  font-family: 'Inter', var(--font);
+  letter-spacing: 0;
+  text-transform: none;
+}
 .review-summary__row {
   margin: 0;
   font-family: 'Inter', var(--font);
@@ -1366,6 +1447,14 @@ a { color: var(--teal-deep); }
 }
 .review-summary__ack .checkbox { flex: none; margin: 0; background: var(--surface); }
 .review-summary__ack strong { font-weight: 700; }
+/* a submit attempt without the tick: the checkbox row carries the flag as one
+   continuous red lining — the untouched checkbox inside keeps its plain look */
+.review-summary__ack--error {
+  background: rgba(213, 3, 42, 0.06);
+  outline: 1px solid var(--req-red);
+}
+/* per-card loading veil — the read's in-flight moment is announced over the
+   stale numbers instead of silently swapping them under the user */
 /* per-card loading veil — the read's in-flight moment is announced over the
    stale numbers instead of silently swapping them under the user */
 .pie-card__body, .table-region { position: relative; }
@@ -1463,7 +1552,8 @@ a { color: var(--teal-deep); }
    consume tokens only. */
 .documents-panel { display: flex; flex-direction: column; gap: 12.8px; position: relative; }
 /* the card's hover guide: an info chip at the top-right whose popover
-   repeats the gate's how-to without leaving the form */
+   repeats the gate's how-to — it rides the prior-manager variant only,
+   where the attachment is required */
 .documents-guide { position: absolute; top: 14.4px; right: 14.4px; }
 .documents-guide__trigger {
   display: inline-flex;
@@ -1475,11 +1565,14 @@ a { color: var(--teal-deep); }
 }
 .documents-guide__trigger:hover { color: var(--teal); }
 .documents-guide__popover {
-  position: absolute;
-  top: calc(100% + 6.4px);
-  right: 0;
+  /* the portal pins it to the viewport: fixed covers the scroll case and
+     sidesteps the hero card's own clipping; the height ceiling keeps the
+     whole hint readable on short viewports */
+  position: fixed;
   z-index: 30;
   width: min(464px, 82vw);
+  max-height: min(60vh, 560px);
+  overflow-y: auto;
   padding: 16px;
   background: var(--surface, #ffffff);
   border: 0.8px solid var(--hairline);
@@ -1489,8 +1582,6 @@ a { color: var(--teal-deep); }
   cursor: default;
 }
 .documents-guide__intro { margin: 0; text-align: left; }
-.documents-guide__trigger:hover + .documents-guide__popover,
-.documents-guide__trigger:focus-visible ~ .documents-guide__popover { opacity: 1; }
 /* the mandatory yes/no gate above the attachments panel — same button voice
    as the wizard's actions, prompt at housekeeping-copy size */
 .binary-choice { display: flex; flex-direction: column; gap: 9.6px; }

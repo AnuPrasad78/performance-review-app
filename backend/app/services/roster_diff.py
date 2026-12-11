@@ -30,6 +30,7 @@ async def diff_roster(
         duplicates_skipped=parsed.duplicates_skipped,
         conflicts=conflicts,
         employees=parsed.rows,
+        pairing_notes=parsed.pairing_notes,
     )
 
 

@@ -24,8 +24,8 @@ function pdfFileName(wire: SelfEvaluationWire): string {
 }
 
 /** One employee's review PDF, saved under its name and ID. */
-export function saveReviewPdf(wire: SelfEvaluationWire): void {
-  saveCsvBlob(selfEvaluationPdfBlob(wire), pdfFileName(wire))
+export async function saveReviewPdf(wire: SelfEvaluationWire): Promise<void> {
+  saveCsvBlob(await selfEvaluationPdfBlob(wire), pdfFileName(wire))
 }
 
 export async function downloadCompletedReviewZip(
@@ -40,7 +40,8 @@ export async function downloadCompletedReviewZip(
   // one zip answer — the roster is sized for it.
   const entries: Record<string, Uint8Array> = {}
   for (const wire of result.reviews) {
-    const bytes = new Uint8Array(await selfEvaluationPdfBlob(wire).arrayBuffer())
+    const blob = await selfEvaluationPdfBlob(wire)
+    const bytes = new Uint8Array(await blob.arrayBuffer())
     entries[pdfFileName(wire)] = bytes
   }
   const archive = zipSync(entries, { level: 6 })

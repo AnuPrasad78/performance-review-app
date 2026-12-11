@@ -21,6 +21,7 @@ import {
 import { formatIsoDate } from '../../lib/dates'
 import { ellipsis } from '../../lib/ellipsis'
 import type { ReviewStatus } from '../../lib/types'
+import { firstValue } from '../../lib/employeeTitles'
 
 /** Lifecycle-order color ladder on white — each stage one shade deeper than
     the last, the final state wearing `--teal-deep` (validated next to the
@@ -82,11 +83,11 @@ const ROSTER_TAIL_COLUMNS: readonly DataTableColumn<EmployeeReviewStatus>[] = [
   { key: 'employeeId', header: 'Employee ID', sortKey: 'employeeId', cell: (entry) => entry.employee.employeeId },
   { key: 'designation', header: 'Designation', sortKey: 'designation', cell: (entry) => blankOr(entry.employee.designation) },
   { key: 'businessUnit', header: 'Business unit', sortKey: 'businessUnit', cell: (entry) => blankOr(entry.employee.businessUnit) },
-  { key: 'currentAccount', header: 'Current account', sortKey: 'currentAccount', cell: (entry) => blankOr(entry.employee.currentAccount) },
-  { key: 'project', header: 'Project', sortKey: 'project', cell: (entry) => blankOr(entry.employee.project) },
-  { key: 'deliveryHead', header: 'Delivery head', sortKey: 'deliveryHead', cell: (entry) => blankOr(entry.employee.deliveryHead) },
-  { key: 'deliveryManager', header: 'Delivery manager', sortKey: 'deliveryManager', cell: (entry) => blankOr(entry.employee.deliveryManager) },
-  { key: 'businessPartner', header: 'Business partner', sortKey: 'businessPartner', cell: (entry) => blankOr(entry.employee.businessPartner) },
+  { key: 'currentAccount', header: 'Current account', sortKey: 'currentAccount', cell: (entry) => blankOr(firstValue(entry.employee.currentAccount)) },
+  { key: 'project', header: 'Project', sortKey: 'project', cell: (entry) => blankOr(firstValue(entry.employee.project)) },
+  { key: 'deliveryHead', header: 'Delivery head', sortKey: 'deliveryHead', cell: (entry) => blankOr(firstValue(entry.employee.deliveryHead)) },
+  { key: 'deliveryManager', header: 'Delivery manager', sortKey: 'deliveryManager', cell: (entry) => blankOr(firstValue(entry.employee.deliveryManager)) },
+  { key: 'businessPartner', header: 'Business partner', sortKey: 'businessPartner', cell: (entry) => blankOr(firstValue(entry.employee.businessPartner)) },
   { key: 'employmentStatus', header: 'Status', sortKey: 'employmentStatus', cell: (entry) => entry.employee.status },
   {
     key: 'joiningDate',
@@ -129,7 +130,7 @@ export const REVIEW_BOARD_COLUMNS: readonly DataTableColumn<EmployeeReviewStatus
     key: 'reportingManager',
     header: 'Reporting manager',
     sortKey: 'reportingManager',
-    cell: (entry) => entry.employee.reportingManager,
+    cell: (entry) => firstValue(entry.employee.reportingManager),
   },
   {
     key: 'location',

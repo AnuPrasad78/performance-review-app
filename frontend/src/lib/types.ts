@@ -1,7 +1,10 @@
 /** Mirrors the roster CSV the backend validates (see POST /api/employees/import):
-    Employee Name, Employee ID, Email, Designation, Location, Org,
-    Business Unit, Current Account, Project, Delivery Head, Delivery Manager,
-    Business Partner, Reporting Manager, Status, Date of Joining. */
+    Employee ID, Employee Name, Email, Designation, Date of Joining, Location,
+    Org, Business Unit, Current Account, Project, Reporting Manager,
+    Reporting Manager Email, Delivery Manager, Delivery Manager Email,
+    Delivery Head, Delivery Head Email, Business Partner, Business Partner
+    Email, Status. The leader-role columns may each hold a comma-separated
+    list; each email column pairs positionally with its role's names. */
 export type EmployeeStatus = 'Active' | 'Inactive'
 
 export interface Employee {
@@ -15,9 +18,13 @@ export interface Employee {
   currentAccount: string
   project: string
   deliveryHead: string
+  deliveryHeadEmail: string
   deliveryManager: string
+  deliveryManagerEmail: string
   businessPartner: string
+  businessPartnerEmail: string
   reportingManager: string
+  reportingManagerEmail: string
   status: EmployeeStatus
   /** ISO date ('' when the roster cell is blank) — the review-form
       eligibility gate compares this against the cycle's cutoff date. */
@@ -74,6 +81,10 @@ export type RosterImportReport = {
   importedCount: number
   duplicatesSkipped: number
   conflicts: RosterConflict[]
+  /** Non-blocking pairing notes: rows stored with fewer leader emails than
+      names; the client reads them as advice on the success toast. Absent in
+      copies that predate the field. */
+  pairingNotes?: RosterRowError[]
   /** Every validated row; the client echoes the new ones back in the apply
       call (rows the admin decided to keep simply stay out). */
   employees: Employee[]
@@ -133,10 +144,14 @@ export interface RosterQuery {
   currentAccount?: string
   project?: string
   businessPartner?: string
+  businessPartnerEmail?: string
   reportingManager?: string
+  reportingManagerEmail?: string
   employmentStatus?: string
   deliveryHead?: string
+  deliveryHeadEmail?: string
   deliveryManager?: string
+  deliveryManagerEmail?: string
   status?: StatusFilter
   sortBy?: RosterSortField
   sortOrder?: SortOrder
@@ -238,7 +253,9 @@ export interface SelfEvaluationEmployee extends Employee {
   employeeId: string
   location: string
   deliveryManager: string
+  deliveryManagerEmail: string
   deliveryHead: string
+  deliveryHeadEmail: string
 }
 
 export type SelfEvaluationEmployeeField = keyof SelfEvaluationEmployee
@@ -307,6 +324,10 @@ export interface SelfEvaluationWire {
   employee: Employee
   reviewYear: number
   submissionDeadline: string
+  /** The day the submitted review's forward commitments lock — the date the
+      submitted view's note quotes, owned by the server's calendar. null when
+      the cycle dates none; the note keeps its fallback phrasing. */
+  goalSubmissionDeadline: string | null
   deadlinePassed: boolean
   submittedAt: string | null
   employeeSignedAt: string | null
@@ -510,9 +531,13 @@ export interface EmployeePatch {
   currentAccount?: string
   project?: string
   deliveryHead?: string
+  deliveryHeadEmail?: string
   deliveryManager?: string
+  deliveryManagerEmail?: string
   businessPartner?: string
+  businessPartnerEmail?: string
   reportingManager?: string
+  reportingManagerEmail?: string
   status?: EmployeeStatus
   joiningDate?: string
 }

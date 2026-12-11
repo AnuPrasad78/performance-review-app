@@ -2,9 +2,11 @@
 around the Graph boundary. No network — the transport calls are stubbed."""
 
 import datetime
+from pathlib import Path
 
 import pytest
 
+import app
 from app.core.config import Settings
 from app.services import mail
 from tests.evaluation_fixtures import CYCLE, roster_employee
@@ -47,7 +49,7 @@ def test_receipt_bodies_name_the_employee_and_the_locking() -> None:
     assert html["contentType"] == "HTML"
     body = html["content"]
     assert "Asha Menon" in body
-    assert "10 January 2027" in body
+    assert "Jan. 10, 2027" in body
     for phrase in ("submitted successfully", "manager review window closes", "2026"):
         assert phrase in body
 
@@ -59,7 +61,7 @@ def test_receipt_stamp_renders_in_the_submitters_zone() -> None:
         roster_employee(), CYCLE, moment, display_timezone="Asia/Kolkata"
     )["message"]["body"]["content"]
 
-    assert "10 January 2027 at 10:00 am" in content
+    assert "Jan. 10, 2027 at 10:00 am" in content
     assert "UTC" not in content and "IST" not in content
 
 
@@ -69,7 +71,7 @@ def test_receipt_stamp_falls_back_to_utc_for_an_unknown_zone() -> None:
         roster_employee(), CYCLE, moment, display_timezone="Mars/Olympus"
     )["message"]["body"]["content"]
 
-    assert "10 January 2027 at 2:05 pm" in content
+    assert "Jan. 10, 2027 at 2:05 pm" in content
 
 
 async def test_blank_sender_is_disabled_before_any_network(monkeypatch) -> None:
@@ -138,7 +140,7 @@ def test_reminder_subject_carries_the_review_and_the_deadline() -> None:
 
     assert subject.startswith("Reminder:")
     assert "2026 Annual Performance Review" in subject
-    assert "15 January 2027" in subject  # CYCLE.submission_deadline, receipt date style
+    assert "Jan. 15, 2027" in subject  # CYCLE.submission_deadline, receipt date style
 
 
 def test_reminder_progress_copy_covers_all_branches() -> None:
@@ -175,7 +177,7 @@ def test_reminder_days_left_copy() -> None:
     assert "1 day left" in last_day
     assert "14 days left" in weeks
     assert "deadline is today" in today
-    assert "15 January 2027 has passed" in overdue
+    assert "Jan. 15, 2027 has passed" in overdue
     assert "contact your HR team" in overdue
 
 
@@ -263,6 +265,23 @@ def test_mails_embed_inline_attachments_for_every_cid_reference() -> None:
             assert attachment["contentBytes"] != ""
 
 
+def test_mail_artwork_ships_inside_the_app_package() -> None:
+    # The api image is built from backend/ and copies only app/ (and alembic):
+    # artwork outside the package never reaches a deployed environment, whose
+    # mails then silently fall back to the text chrome.
+    package = Path(app.__file__).resolve().parent
+    assert mail._ASSETS_DIR.is_relative_to(package)
+    assert set(mail._load_assets()) == {
+        "hero-photo",
+        "icon-thumbs-up",
+        "hero-photo-meeting",
+        "icon-timer",
+        "footer-band",
+        "icon-arrow",
+        "logo",
+    }
+
+
 def test_mails_fall_back_to_text_chrome_without_assets() -> None:
     payloads = [
         mail.receipt_message(roster_employee(), CYCLE, None, asset_dir="/nonexistent"),
@@ -272,7 +291,7 @@ def test_mails_fall_back_to_text_chrome_without_assets() -> None:
     for payload in payloads:
         body = payload["message"]["body"]["content"]
         assert "<img" not in body
-        assert "EMIDS" in body
+        assert ">Emids</span>" in body
         assert "Annual Performance Review" in body
 
 
@@ -292,13 +311,14 @@ def test_status_band_titles_read_the_approved_copy() -> None:
         assert band not in receipt + reminder_body
 
 
-def test_header_places_the_logo_mark_beside_the_wordmark() -> None:
-    body = mail.receipt_message(roster_employee(), CYCLE, None)["message"]["body"][
-        "content"
-    ]
+def test_header_renders_the_inverted_logo_lockup() -> None:
+    payload = mail.receipt_message(roster_employee(), CYCLE, None)
+    body = payload["message"]["body"]["content"]
 
     mark = body.index('<img src="cid:logo"')
-    assert 0 < mark < body.index(">EMIDS</span>")
+    assert 0 < mark < body.index("Annual Performance Review")
+    spec_files = {a["name"] for a in payload["message"]["attachments"]}
+    assert "Emids_Logo_RGB_Inverted.png" in spec_files
 
 
 async def test_reminder_blank_sender_reads_false(monkeypatch) -> None:

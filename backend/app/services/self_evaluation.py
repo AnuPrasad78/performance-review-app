@@ -68,6 +68,24 @@ from app.services.roster_mapping import to_row
 #: manager phase's three words are by construction past it.
 _SELF_EVAL_ACTIVE: tuple[str, str] = (STATUS_NOT_STARTED, STATUS_SELF_EVALUATION_IN_PROGRESS)
 
+#: The welcome the SSO-verified person HR's roster does not carry reads on
+#: the dashboard: not an error page, but a note that this cycle's form is
+#: not theirs to enroll in, with their HRBP as the point of contact. The
+#: recent joiner (past the eligibility date) keeps its own distinct welcome
+#: under not_eligible.
+NOT_ENROLLED_MESSAGE = (
+    "You are not enrolled in this self-evaluation cycle. "
+    "Please contact your HRBP if you need assistance."
+)
+
+
+def _not_enrolled() -> AppError:
+    return AppError(
+        NOT_ENROLLED_MESSAGE,
+        code="not_enrolled",
+        status_code=403,
+    )
+
 
 def deadline_passed(cycle: ReviewCycle) -> bool:
     """The single definition of "the form is closed" for the whole view:
@@ -171,6 +189,9 @@ def _commitments_editable(evaluation: Evaluation | None, cycle: ReviewCycle) -> 
         # earlier — the cycle's date-order constraints pin it on or after
         # the submission deadline's day.
         return not deadline_passed(cycle)
+    if cycle.goal_submission_deadline is None:
+        # A legacy cycle dates no lock day: nothing proves the window closed.
+        return True
     return cycle.goal_submission_deadline >= datetime.date.today()
 
 
@@ -224,6 +245,7 @@ def render_document(
         prior_manager_review=evaluation.prior_manager_review if evaluation is not None else None,
         forward_commitments=_commitments(evaluation),
         commitments_editable=_commitments_editable(evaluation, cycle),
+        goal_submission_deadline=cycle.goal_submission_deadline,
         last_saved_at=_last_saved_at(evaluation),
     )
 
@@ -255,6 +277,11 @@ async def _scoped(
 async def _roster_employee(
     user: AuthUser, employee_repository: EmployeeRepository
 ) -> Employee:
+    if user.employee_id == "":
+        # An SSO-verified identity with no roster row: the person is in the
+        # app, this cycle's form is simply not theirs — a welcome of its own,
+        # never a server error.
+        raise _not_enrolled()
     employee = await employee_repository.get(user.employee_id)
     if employee is None:
         # Identity resolved moments earlier; a vanished roster row is an
@@ -271,16 +298,18 @@ async def current_self_evaluation(
     evaluation_repository: EvaluationRepository,
     cycle_repository: ReviewCycleRepository,
 ) -> SelfEvaluationOut:
-    cycle, evaluation = await _scoped(user, evaluation_repository, cycle_repository)
+    # The person first: an off-roster identity answers the welcome before
+    # any cycle or evaluation row is touched.
     employee = await _roster_employee(user, employee_repository)
+    cycle, evaluation = await _scoped(user, evaluation_repository, cycle_repository)
     enforce_eligible(employee, cycle)
     return render_document(employee, cycle, evaluation)
 
 
 def _commitment_rows(values: list[ForwardCommitmentOut]) -> list[dict[str, str]]:
     # Persistence keeps raw dictionaries with only the two rendered keys. The
-    # cap mirrors the DB's valid_forward_commitments check — migration A8 is
-    # the change that raises the two together, never this alone.
+    # cap mirrors the DB's valid_forward_commitments check — the two numbers
+    # move together, never this alone.
     rows = [{"commitment": entry.commitment, "support": entry.support} for entry in values]
     if len(rows) > COMMITMENT_CAP:
         raise AppError(

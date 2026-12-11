@@ -35,6 +35,10 @@ function employee(employeeId: string, name: string, email: string): Employee {
     deliveryManager: 'Priya Raghavan',
     businessPartner: 'John D',
     reportingManager: 'Priya Raghavan',
+    reportingManagerEmail: 'priya.raghavan@emids.com',
+    deliveryManagerEmail: 'priya.raghavan@emids.com',
+    deliveryHeadEmail: 'arumugam.thiraviam@emids.com',
+    businessPartnerEmail: 'john.d@emids.com',
     status: 'Active',
     joiningDate: '',
   }
@@ -107,6 +111,34 @@ beforeEach(() => {
 })
 
 describe('UploadPage', () => {
+  it('adds the pairing notes to the success message, whichever way the counts differ', async () => {
+    importRosterCsvMock.mockResolvedValue(
+      importResult({
+        importedCount: 1,
+        duplicatesSkipped: 0,
+        employees: [PRIYA],
+        pairingNotes: [
+          {
+            line: 2,
+            message:
+              'reporting manager has 1 name(s) but reporting manager email carries 2 — stored as arrived; add the missing emails in a later upload.',
+          },
+        ],
+      }),
+    )
+    applyRosterImportMock.mockResolvedValue({ ok: true, importedCount: 1, updatedCount: 0 })
+    render(page())
+
+    await screen.findByText('CURRENT ROSTER · 0 EMPLOYEES')
+    await uploadCsv()
+
+    const status = await screen.findByRole('status', {}, { timeout: 3000 })
+    expect(status).toHaveTextContent(
+      'Roster updated: 1 employee added. 1 row(s) have a different number of leader emails than names',
+    )
+    expect(status).not.toHaveTextContent('fewer')
+  })
+
   it('applies a conflict-free import straight away and reads back the stored roster', async () => {
     importRosterCsvMock.mockResolvedValue(IMPORTS_ALL_NEW)
     applyRosterImportMock.mockResolvedValue({ ok: true, importedCount: 1, updatedCount: 0 })

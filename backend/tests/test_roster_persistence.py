@@ -196,7 +196,7 @@ async def test_diff_reports_existing_emails_as_conflicts(
         update={"employee_id": "PRFIX-1", "email": stored.email}
     )
     report = await diff_roster(
-        ParsedRoster(rows=[incoming], duplicates_skipped=0), repository
+        ParsedRoster(rows=[incoming], duplicates_skipped=0, pairing_notes=[]), repository
     )
     assert report.imported_count == 0
     assert [conflict.email for conflict in report.conflicts] == [stored.email]

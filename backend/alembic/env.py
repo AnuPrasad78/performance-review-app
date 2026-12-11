@@ -2,10 +2,12 @@
 
 Deliberate deviations from the generated skeleton:
 
-1. The database URL is injected from app.core.config.Settings — the migration
-   engine and the running app share ONE configuration source, so it is
-   structurally impossible for migrations to point at a different database
-   than the app does.
+1. The database URL is injected from app.core.config.DatabaseSettings, the
+   base the app's Settings extends — the migration engine and the running app
+   share ONE configuration source, so it is structurally impossible for
+   migrations to point at a different database than the app does. Only the
+   database part is loaded: the migration job carries PR_DATABASE_URL alone,
+   and the app's boot invariants (prod requires SSO) are not its business.
 2. Migrations run through an async engine (asyncpg), matching db.py; the
    asyncio.run bridge below is the standard pattern.
 3. target_metadata is the ORM's metadata, so `alembic check` fails whenever
@@ -30,7 +32,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
-from app.core.config import get_settings
+from app.core.config import get_database_settings
 from app.models import Base
 
 config = context.config
@@ -39,7 +41,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Override whatever alembic.ini carries; settings win, always.
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+config.set_main_option("sqlalchemy.url", get_database_settings().database_url)
 
 target_metadata = Base.metadata
 
