@@ -118,10 +118,16 @@ class Settings(DatabaseSettings):
     # reminders this often — the admin session's lifetime plays no part.
     dispatch_interval_seconds: int = 120
 
-    # Stub-auth phase: emails hold the admin console role while roles live in
-    # settings (user_accounts.auth_role arrives with migration A5). Env syntax:
+    # The console's MASTER admins (hybrid roles, pr_0020): this env list is
+    # the one role source an app edit can never touch — the master admins
+    # who create, deactivate and reactivate the ordinary admins that live in
+    # the admin_accounts table. The variable keeps its historical name so a
+    # running deployment's configuration survives the change of meaning; its
+    # master_admin_emails_normalized alias documents the new semantics.
+    # Env syntax:
     #   PR_STUB_ADMIN_EMAILS='["boss@emids.com"]'
-    # Everyone not listed is the employee persona.
+    # Everyone not listed here — and not holding an active admin_accounts
+    # row — is the employee persona.
     stub_admin_emails: list[str] = []
 
     # Supporting documents on the self-evaluation: hard ceiling on one
@@ -136,6 +142,12 @@ class Settings(DatabaseSettings):
         "image/jpeg",
         "image/png",
     ]
+
+    # The activity ledger's storage cap (PR_ACTIVITY_MAX_CSV_BYTES): an
+    # uploaded CSV's exact bytes ride its ledger row only while they fit;
+    # larger uploads keep their filename and lose their content, so one
+    # giant file can never bloat the table the Logs page reads.
+    activity_max_csv_bytes: int = Field(default=4 * 1024 * 1024, ge=1024)
 
     # Vite's default dev-server origin; extend per environment via PR_CORS_ORIGINS.
     cors_origins: list[str] = ["http://localhost:5173"]
@@ -174,6 +186,15 @@ class Settings(DatabaseSettings):
             for one in self.stub_admin_emails
             if one.strip() != ""
         )
+
+    @property
+    def master_admin_emails_normalized(self) -> frozenset[str]:
+        """The same list under its post-hybrid meaning (pr_0020): this env
+        list names the MASTER admins — configuration, never editable from
+        the app. Ordinary admins live in the admin_accounts table, managed
+        at runtime by a master admin; core/auth.resolve_role is where the
+        two sources meet."""
+        return self.stub_admin_emails_normalized
 
     @model_validator(mode="after")
     def stub_auth_only_in_dev(self) -> "Settings":

@@ -33,6 +33,7 @@ from app.models.evaluation import RESPONSE_TOPICS, Evaluation
 from app.models.review_cycle import ReviewCycle
 from app.repositories.document_repository import DocumentRepository
 from app.repositories.employee_repository import EmployeeRepository
+from app.repositories.evaluation_repository import EvaluationRepository
 from app.repositories.review_cycle_repository import ReviewCycleRepository
 from app.schemas.ai_summary import (
     ConsolidatedSummaryIn,
@@ -41,12 +42,17 @@ from app.schemas.ai_summary import (
     EvaluationDocumentSummaryOut,
 )
 from app.schemas.documents import SupportingDocumentList
-from app.schemas.manager import ManagerCommentsPatch, ManagerReporteeList
+from app.schemas.manager import (
+    ManagerCommentsPatch,
+    ManagerReporteeList,
+    ReporteeReminderOut,
+)
 from app.schemas.self_evaluation import ReviewStatusEntry, SelfEvaluationOut
 from app.services.document_summarizer import (
     consolidate_document_summaries,
     summarize_evaluation_documents,
 )
+from app.services.notify import send_self_eval_reminders
 from app.services.roster_mapping import to_row
 from app.services.self_evaluation import (
     PAST_SUBMISSION_WORDS,
@@ -307,3 +313,36 @@ def save_columns(
         evaluation.manager_commitment_comments = list(patch.commitment_comments)
 
     return render_document(reportee, cycle, evaluation)
+
+
+async def send_reportee_reminder(
+    user: AuthUser,
+    employee_id: str,
+    *,
+    employee_repository: EmployeeRepository,
+    cycle_repository: ReviewCycleRepository,
+    evaluation_repository: EvaluationRepository,
+    settings: Settings,
+) -> ReporteeReminderOut:
+    """Nudge one direct reportee whose self-evaluation is still theirs: the
+    admin reminder's one code path — same skip rule, same email, same
+    progress figures — leaving under the manager's own mailbox instead of
+    the no-reply one. Manager nudges stay out of the admin Notified ledger
+    (its receipts carry no sender, so they would read as admin facts)."""
+    _cycle, reportees = await reportee_pairs(user, employee_repository, cycle_repository)
+    reportee, _evaluation = _reportee_pair(employee_id, reportees)
+    if reportee is None:
+        raise _not_a_direct_reportee()
+    manager = await _manager_employee(user, employee_repository)
+    summary = await send_self_eval_reminders(
+        [reportee.employee_id],
+        employee_repository=employee_repository,
+        evaluation_repository=evaluation_repository,
+        cycle_repository=cycle_repository,
+        settings=settings,
+        sender_address=manager.email,
+    )
+    return ReporteeReminderOut(
+        sent=summary.sent_count > 0,
+        skipped=summary.skipped[0].reason if summary.skipped else None,
+    )

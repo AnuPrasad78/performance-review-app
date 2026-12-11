@@ -16,6 +16,8 @@ import { CycleSettingsPage } from './pages/CycleSettingsPage'
 import { EmployeeDashboardPage } from './pages/EmployeeDashboardPage'
 import { ManagerPage } from './pages/ManagerPage'
 import { useManagerStatus } from './hooks/useManagerStatus'
+import { AdminUsersPage } from './pages/AdminUsersPage'
+import { AdminActivityPage } from './pages/AdminActivityPage'
 import type { AuthRole } from './lib/authUsers'
 
 const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
@@ -40,9 +42,47 @@ const MANAGER_NAV_SECTIONS: readonly NavSection[] = [
   { to: '/manager/meetings', label: 'Meeting', icon: 'calendar' },
 ]
 
+/** The masters' extra section: managing admin accounts and reading the
+    ledger of what the admins did — every console persona runs the base
+    sections, and only the master_admin persona also sees this one, both in
+    the drawer and behind the routes. */
+const MASTER_NAV_SECTION: readonly NavSection[] = [
+  {
+    to: '/admin-users',
+    label: 'Administration',
+    icon: 'lock',
+    children: [
+      { to: '/admin-users', label: 'Admin users' },
+      { to: '/admin-activity', label: 'Logs' },
+    ],
+  },
+]
+
+/** The drawer follows the persona AND its access level (module D): an admin
+    on the ladder's bottom step cannot upload the roster, so the upload
+    section is withheld rather than shown to end in a 403. A session from
+    before the level existed (accessLevel absent) reads as full — the
+    migration gave every real row that default. */
+function adminNavSections(
+  role: AuthRole,
+  accessLevel?: 'view_only' | 'edit' | 'full',
+): readonly NavSection[] {
+  const canUpload = accessLevel !== 'view_only'
+  const base = canUpload
+    ? ADMIN_NAV_SECTIONS
+    : ADMIN_NAV_SECTIONS.filter((section) => section.to !== '/upload')
+  return role === 'master_admin'
+    ? [...base, ...MASTER_NAV_SECTION]
+    : base
+}
+
 function AdminLayout() {
+  const { session } = useAuth()
   return (
-    <AppShell headerTitle="Admin console" navSections={ADMIN_NAV_SECTIONS}>
+    <AppShell
+      headerTitle="Admin console"
+      navSections={adminNavSections(session?.role ?? 'admin', session?.accessLevel)}
+    >
       <Outlet />
     </AppShell>
   )
@@ -115,15 +155,17 @@ function BootSplash(): ReactNode {
   )
 }
 
-/** Only sessions with the matching role get through; everyone else is routed
-    back to sign-in, keeping the attempted route for the post-login return. */
-function RequireRole({ role }: { role: AuthRole }) {
+/** Only sessions with one of the accepted roles get through; everyone else is
+    routed back to their own home, keeping the attempted route for the
+    post-login return. The admin console admits both console personas; the
+    master-only routes name just the one. */
+function RequireRole({ roles }: { roles: readonly AuthRole[] }) {
   const { session, booting } = useAuth()
   const location = useLocation()
   if (session === null) {
     return booting ? <BootSplash /> : <Navigate to="/login" replace state={{ from: location }} />
   }
-  if (session.role !== role) {
+  if (!roles.includes(session.role)) {
     return <Navigate to={ROLE_HOME[session.role]} replace />
   }
   return <Outlet />
@@ -141,7 +183,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route element={<RequireRole role="admin" />}>
+      <Route element={<RequireRole roles={['admin', 'master_admin']} />}>
         <Route element={<AdminLayout />}>
           <Route path="/users" element={<UsersPage />} />
           <Route path="/review-status" element={<ReviewStatusPage />} />
@@ -149,14 +191,21 @@ export function AppRoutes() {
           <Route path="/notify/logs" element={<NotifyPage variant="logs" />} />
           <Route path="/upload" element={<UploadPage />} />
           <Route path="/cycle-settings" element={<CycleSettingsPage />} />
+          {/* The masters' surface rides inside the console shell, behind its
+              own stricter gate — a plain admin deep-linking here is walked
+              back to the console home, not to sign-in. */}
+          <Route element={<RequireRole roles={['master_admin']} />}>
+            <Route path="/admin-users" element={<AdminUsersPage />} />
+            <Route path="/admin-activity" element={<AdminActivityPage />} />
+          </Route>
         </Route>
       </Route>
-      <Route element={<RequireRole role="employee" />}>
+      <Route element={<RequireRole roles={['employee']} />}>
         <Route element={<EmployeeLayout />}>
           <Route path="/dashboard" element={<EmployeeDashboardPage />} />
         </Route>
       </Route>
-      <Route element={<RequireRole role="employee" />}>
+      <Route element={<RequireRole roles={['employee']} />}>
         <Route element={<ManagerLayout />}>
           <Route path="/manager" element={<Navigate to="/manager/reviews" replace />} />
           <Route path="/manager/reviews" element={<ManagerPage />} />

@@ -5,6 +5,10 @@ exception is the cron's dispatch, which carries the settings' own token
 instead of a session (nobody is signed in at the scheduled moment; an
 empty token keeps the whole dispatch off). The use cases — selection,
 skip rules, scheduling, the due send — live in services/notify.
+
+The nudge, the schedule and the cancel also write the master admin's
+activity ledger with their summary facts; the cron's dispatch does not —
+no actor performed it (the ledger's actor column is a person).
 """
 
 from typing import Annotated
@@ -14,6 +18,15 @@ from fastapi import APIRouter, Depends, Header
 from app.core.auth import AuthUser, get_admin_user
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
+from app.models.admin_activity import (
+    ACTION_NUDGE_SENT,
+    ACTION_REMINDER_CANCELLED,
+    ACTION_REMINDER_SCHEDULED,
+)
+from app.repositories.admin_activity_repository import (
+    AdminActivityRepository,
+    get_admin_activity_repository,
+)
 from app.repositories.employee_repository import EmployeeRepository, get_employee_repository
 from app.repositories.evaluation_repository import (
     EvaluationRepository,
@@ -39,6 +52,7 @@ from app.schemas.notifications import (
     SelfEvalReminderScheduleRequest,
     SelfEvalReminderSummary,
 )
+from app.services.admin_activity import record
 from app.services.notify import (
     cancel_scheduled_reminder,
     dispatch_due_reminders,
@@ -64,13 +78,16 @@ async def post_self_eval_reminders(
     reminder_receipt_repository: Annotated[
         ReminderReceiptRepository, Depends(get_reminder_receipt_repository)
     ],
+    activity_repository: Annotated[
+        AdminActivityRepository, Depends(get_admin_activity_repository)
+    ],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> SelfEvalReminderSummary:
     """Nudge the selected employees whose self-evaluation still belongs to
     them; the summary counts sends, per-recipient failures, and who was
     skipped and why. Every mail that leaves receipts into the Notified
-    ledger."""
-    return await send_self_eval_reminders(
+    ledger, and the summary that leaves the activity ledger."""
+    summary = await send_self_eval_reminders(
         request.employee_ids,
         employee_repository=employee_repository,
         evaluation_repository=evaluation_repository,
@@ -79,6 +96,18 @@ async def post_self_eval_reminders(
         notification_kind="IMMEDIATE",
         settings=settings,
     )
+    await record(
+        activity_repository,
+        admin,
+        ACTION_NUDGE_SENT,
+        detail={
+            "reviewYear": summary.review_year,
+            "sent": summary.sent_count,
+            "failed": summary.failed_count,
+            "skipped": len(summary.skipped),
+        },
+    )
+    return summary
 
 
 @router.post(
@@ -92,15 +121,28 @@ async def post_scheduled_self_eval_reminders(
     scheduled_reminder_repository: Annotated[
         ScheduledReminderRepository, Depends(get_scheduled_reminder_repository)
     ],
+    activity_repository: Annotated[
+        AdminActivityRepository, Depends(get_admin_activity_repository)
+    ],
 ) -> ScheduledReminderOut:
     """Promise the same nudge at a chosen future moment — one shot; the
     dispatch (the cron's pass) sends it through the immediate path."""
-    return await schedule_self_eval_reminders(
+    scheduled = await schedule_self_eval_reminders(
         request,
         admin.email,
         cycle_repository=cycle_repository,
         scheduled_reminder_repository=scheduled_reminder_repository,
     )
+    await record(
+        activity_repository,
+        admin,
+        ACTION_REMINDER_SCHEDULED,
+        detail={
+            "count": len(request.employee_ids),
+            "scheduledAt": request.scheduled_at.isoformat(),
+        },
+    )
+    return scheduled
 
 
 @router.get(
@@ -123,16 +165,26 @@ async def get_scheduled_self_eval_reminders(
 )
 async def delete_scheduled_self_eval_reminder(
     reminder_id: int,
-    _admin: Annotated[AuthUser, Depends(get_admin_user)],
+    admin: Annotated[AuthUser, Depends(get_admin_user)],
     scheduled_reminder_repository: Annotated[
         ScheduledReminderRepository, Depends(get_scheduled_reminder_repository)
+    ],
+    activity_repository: Annotated[
+        AdminActivityRepository, Depends(get_admin_activity_repository)
     ],
 ) -> ScheduledReminderOut:
     """Take a pending promise back; an already-sent row is history, not a
     pending promise, and answers its 409."""
-    return await cancel_scheduled_reminder(
+    cancelled = await cancel_scheduled_reminder(
         reminder_id, scheduled_reminder_repository=scheduled_reminder_repository
     )
+    await record(
+        activity_repository,
+        admin,
+        ACTION_REMINDER_CANCELLED,
+        detail={"reminderId": reminder_id},
+    )
+    return cancelled
 
 
 @router.get(

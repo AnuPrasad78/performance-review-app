@@ -32,6 +32,7 @@ import type {
   ManagerMeetingMode,
   ManagerMeetingStatus,
   ManagerMeetingsResult,
+  ManagerReminderResult,
   ManagerReporteesResult,
   ManagerStatusResult,
   ReporteeDocumentSummaryResult,
@@ -101,6 +102,43 @@ export async function fetchManagerReportees(): Promise<ManagerReporteesResult> {
     return one !== null ? [one] : []
   }) as ReviewStatusWire[]
   return { ok: true, reportees }
+}
+
+/** POST /api/manager/reportees/{id}/reminder — the board's Send reminder:
+    the admin reminder's one email path, sent under this manager's own
+    mailbox. A backend skip (already submitted since the page loaded, an
+    inactive row) answers 200 with sent=false; the client reads it as a
+    failure whose detail says why, so the card never flips to "Reminder
+    sent" for mail that did not leave. */
+const REMINDER_SKIP_WORDS: Record<string, string> = {
+  already_submitted: 'The self-evaluation was already submitted.',
+  inactive: 'This employee is inactive in the roster.',
+  not_found: 'This employee is no longer in the roster.',
+}
+
+export async function sendReporteeReminder(
+  employeeId: string,
+): Promise<ManagerReminderResult> {
+  let response: Response
+  try {
+    response = await fetch(
+      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/reminder`,
+      { method: 'POST', credentials: CREDENTIALS, headers: identityHeaders() },
+    )
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (parsed.sent === true) return { ok: true }
+  const skip =
+    typeof parsed.skipped === 'string' ? REMINDER_SKIP_WORDS[parsed.skipped] : undefined
+  return {
+    ok: false,
+    detail: skip ?? 'The reminder could not be sent. Please try again.',
+    code: typeof parsed.skipped === 'string' ? parsed.skipped : 'reminder_not_sent',
+  }
 }
 
 /** GET /api/manager/status — the route shell's gate probe. FALSE is a real

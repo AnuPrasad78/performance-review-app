@@ -83,6 +83,9 @@ class Meeting(Base):
     title: Mapped[str | None] = mapped_column(String(150))
     note: Mapped[str | None] = mapped_column(Text())
     status: Mapped[str] = mapped_column(String(40), server_default="SCHEDULED")
+    # The Outlook event the scheduling placed on the manager's calendar —
+    # the bridge both sync directions walk (see services/meeting_service).
+    calendar_event_id: Mapped[str | None] = mapped_column(String(200))
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

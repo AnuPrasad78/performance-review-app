@@ -1,0 +1,79 @@
+"""admin_accounts — runtime-managed admin identities (the hybrid role model).
+
+The env allow-list (PR_STUB_ADMIN_EMAILS) carries the MASTER admins:
+console access by configuration, so no table edit can strand them. The
+ordinary admins a master admin creates live here. Deactivation, never
+deletion — an admin who loses the console keeps their row, so the activity
+ledger's history still names real people, and a re-activation resumes the
+same row.
+
+Emails are stored normalized lowercase — the same rule every sign-in
+lookup follows — and the lower() unique index is the DB-level backstop, so
+two spellings of one address can never both hold a row.
+
+access_level (pr_0022) is the admin's Users-surface capability word:
+'view_only' reads the roster, 'edit' adds single-row writes, 'full' adds
+the CSV import. Masters never consult it — their level is full by
+definition. Config masters are untouchable from the app.
+"""
+
+import datetime
+
+from sqlalchemy import CheckConstraint, DateTime, Index, Integer, String, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base
+
+STATUS_ACTIVE = "ACTIVE"
+STATUS_INACTIVE = "INACTIVE"
+ADMIN_ACCOUNT_STATUSES = (STATUS_ACTIVE, STATUS_INACTIVE)
+
+ACCESS_LEVEL_VIEW_ONLY = "view_only"
+ACCESS_LEVEL_EDIT = "edit"
+ACCESS_LEVEL_FULL = "full"
+ACCESS_LEVELS = (ACCESS_LEVEL_VIEW_ONLY, ACCESS_LEVEL_EDIT, ACCESS_LEVEL_FULL)
+
+
+class AdminAccount(Base):
+    __tablename__ = "admin_accounts"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('ACTIVE', 'INACTIVE')",
+            name="ck_admin_accounts_status",
+        ),
+        CheckConstraint(
+            "access_level IN ('view_only', 'edit', 'full')",
+            name="ck_admin_accounts_access_level",
+        ),
+    )
+
+    admin_account_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String(255))
+    #: Filled from the roster row when the person is on it; a bare address
+    #: otherwise — never a made-up name.
+    display_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), server_default=STATUS_ACTIVE)
+    #: The Users-surface ladder: view_only < edit < full. Defaults to full,
+    #: so pre-existing admins never lose a capability when this column lands.
+    #: server_default fills existing rows at migration time; default= only
+    #: applies at INSERT (flush) — SQLAlchemy never evaluates column
+    #: defaults at construction, so test fixtures state the level
+    #: explicitly.
+    access_level: Mapped[str] = mapped_column(
+        String(20), default=ACCESS_LEVEL_FULL, server_default=ACCESS_LEVEL_FULL
+    )
+    #: The master admin who ran the create — the ledger's "who did this".
+    created_by_email: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    deactivated_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    deactivated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+
+Index("uq_admin_accounts_email_lower", func.lower(AdminAccount.email), unique=True)

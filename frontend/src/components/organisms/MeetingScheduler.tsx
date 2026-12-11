@@ -25,15 +25,21 @@ export interface MeetingSchedulerProps {
   }) => Promise<void>
 }
 
-const SLOTS: readonly string[] = [
-  '09:00', '09:30', '10:00', '10:30', '11:00', '11:30',
-  '12:00', '12:30', '13:00', '13:30', '14:00', '14:30',
-  '15:00', '15:30', '16:00', '16:30', '17:00', '17:30',
-]
 const MODES: readonly { value: ManagerMeetingMode; label: string }[] = [
   { value: 'IN_PERSON', label: 'In person' },
   { value: 'ONLINE', label: 'Teams' },
 ]
+
+/** The prefilled agenda and note — the corporate default every scheduling
+    starts from; the manager edits before sending. The note also becomes the
+    invite email's body, so it reads as the manager's own message. */
+const DEFAULT_TITLE = 'Annual Performance Review Discussion'
+const DEFAULT_NOTE =
+  'This is to inform you that your annual performance review discussion has been ' +
+  'scheduled. Please make yourself available at the scheduled date and time, and ' +
+  'come prepared to discuss your work, achievements, and development areas for the ' +
+  'review year. In case you are unable to attend, kindly reach out in advance so ' +
+  'the discussion can be rescheduled.'
 
 const hhmm = (totalMinutes: number): string =>
   `${String(Math.floor(totalMinutes / 60)).padStart(2, '0')}:${String(totalMinutes % 60).padStart(2, '0')}`
@@ -71,10 +77,12 @@ export function MeetingScheduler({
   const [slot, setSlot] = useState('10:00')
   const [minutes, setMinutes] = useState(45)
   const [customOpen, setCustomOpen] = useState(false)
-  const [customMinutes, setCustomMinutes] = useState('45')
+  // Custom opens empty — the point of the chip is typing the length, not
+  // confirming whatever the presets last held.
+  const [customMinutes, setCustomMinutes] = useState('')
   const [mode, setMode] = useState<ManagerMeetingMode>('IN_PERSON')
-  const [title, setTitle] = useState('')
-  const [note, setNote] = useState('')
+  const [title, setTitle] = useState(DEFAULT_TITLE)
+  const [note, setNote] = useState(DEFAULT_NOTE)
 
   /** The custom slot's minutes only count once they parse to a positive
       number; a blank field keeps the form blocked like an empty employee. */
@@ -83,10 +91,18 @@ export function MeetingScheduler({
   const durationValid = duration > 0
 
   const employeeOptions = [{ value: '', label: 'Select an employee' }, ...options]
-  const blocked = employeeId === '' || busy || !durationValid
+  // A manually typed time is only complete once it parses to HH:MM — an
+  // half-typed value keeps the form blocked like an unpicked employee.
+  const slotValid = /^\d{2}:\d{2}$/.test(slot)
+  // The picked slot in the browser's own clock — the same zone the offset
+  // suffix reports — compared against now, so a yesterday's-10:00 or a
+  // this-morning slot reads as past before the server ever sees it.
+  const picked = slotValid ? new Date(`${date}T${slot}:00`) : null
+  const startsInPast = picked !== null && picked.getTime() <= Date.now()
+  const blocked = employeeId === '' || busy || !durationValid || !slotValid || startsInPast
 
   const submit = (): void => {
-    if (employeeId === '' || !durationValid) return
+    if (employeeId === '' || !durationValid || !slotValid) return
     const [hour, minute] = slot.split(':').map((part) => Number(part))
     const offset = offsetSuffix()
     void onCreate({
@@ -100,7 +116,7 @@ export function MeetingScheduler({
   }
 
   return (
-    <Card caption="Schedule a meeting" captionAccent>
+    <Card caption="Schedule a meeting" captionAccent className="meeting-scheduler">
       <div className="form-row form-row--2">
         <FormField id="meeting-employee" label="Employee">
           <Select
@@ -136,11 +152,12 @@ export function MeetingScheduler({
           />
         </FormField>
         <FormField id="meeting-slot" label="Start time">
-          <Select
+          <Input
+            type="time"
             value={slot}
-            options={SLOTS.map((start) => ({ value: start, label: start }))}
-            onChange={setSlot}
-            ariaLabel="Start time"
+            required
+            aria-label="Start time"
+            onChange={(event) => setSlot(event.target.value)}
           />
         </FormField>
       </div>
@@ -165,7 +182,10 @@ export function MeetingScheduler({
             type="button"
             className={`chip${customOpen ? ' chip--on' : ''}`}
             aria-pressed={customOpen}
-            onClick={() => setCustomOpen(true)}
+            onClick={() => {
+              setCustomOpen(true)
+              setCustomMinutes('')
+            }}
           >
             Custom
           </button>
@@ -192,6 +212,11 @@ export function MeetingScheduler({
       <FormField id="meeting-note" label="Note (optional)">
         <Textarea value={note} onChange={(event) => setNote(event.target.value)} />
       </FormField>
+      {startsInPast ? (
+        <p className="form-date-error" role="alert">
+          This time has already passed — pick a future slot.
+        </p>
+      ) : null}
       {error !== null ? (
         <p className="form-date-error" role="alert">
           {error}
@@ -199,7 +224,7 @@ export function MeetingScheduler({
       ) : null}
       <div className="form-actions">
         <Button busy={busy} disabled={blocked} onClick={submit}>
-          Schedule meeting
+          {busy ? 'Scheduling…' : 'Schedule meeting'}
         </Button>
       </div>
     </Card>

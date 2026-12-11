@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ReporteesBoard } from '../src/components/organisms/ReporteesBoard'
@@ -7,11 +7,15 @@ import { MeetingScheduler } from '../src/components/organisms/MeetingScheduler'
 import type {
   Employee,
   ManagerMeetingMode,
+  ManagerReminderResult,
   ReviewStatusWire,
   SelfEvaluationWire,
   SupportingDocument,
 } from '../src/lib/types'
 import { todayIsoDate } from '../src/lib/dates'
+
+const sendReminderStub = (): Promise<ManagerReminderResult> =>
+  Promise.resolve({ ok: true })
 
 function employee(employeeId: string, name: string): Employee {
   return {
@@ -99,6 +103,7 @@ describe('ReporteesBoard', () => {
         onPlanCover={() => undefined}
         onOpen={onOpen}
         onSchedule={() => undefined}
+        onSendReminder={sendReminderStub}
       />,
     )
 
@@ -126,6 +131,7 @@ describe('ReporteesBoard', () => {
         onPlanCover={() => undefined}
         onOpen={() => undefined}
         onSchedule={() => undefined}
+        onSendReminder={sendReminderStub}
       />,
     )
 
@@ -151,6 +157,7 @@ describe('ReporteesBoard', () => {
         onPlanCover={() => undefined}
         onOpen={onOpen}
         onSchedule={() => undefined}
+        onSendReminder={sendReminderStub}
       />,
     )
 
@@ -169,12 +176,62 @@ describe('ReporteesBoard', () => {
         onPlanCover={() => undefined}
         onOpen={() => undefined}
         onSchedule={onSchedule}
+        onSendReminder={sendReminderStub}
       />,
     )
 
     await user.click(screen.getByRole('button', { name: 'Schedule meeting' }))
 
     expect(onSchedule).toHaveBeenCalledWith('EMP-A')
+  })
+
+  it('sends the reminder and reads the outcome', async () => {
+    const user = userEvent.setup()
+    const onSendReminder = vi.fn(
+      (): Promise<ManagerReminderResult> => Promise.resolve({ ok: true }),
+    )
+    render(
+      <ReporteesBoard
+        reportees={[PENDERS]}
+        coverage={null}
+        onPlanCover={() => undefined}
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+        onSendReminder={onSendReminder}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Send reminder' }))
+
+    expect(onSendReminder).toHaveBeenCalledWith('EMP-B')
+    expect(await screen.findByRole('button', { name: 'Reminder sent' })).toBeDisabled()
+  })
+
+  it("shows a refused reminder's reason and stays retryable", async () => {
+    const user = userEvent.setup()
+    const onSendReminder = vi.fn(
+      (): Promise<ManagerReminderResult> =>
+        Promise.resolve({
+          ok: false,
+          detail: 'The self-evaluation was already submitted.',
+          code: 'already_submitted',
+        }),
+    )
+    render(
+      <ReporteesBoard
+        reportees={[PENDERS]}
+        coverage={null}
+        onPlanCover={() => undefined}
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+        onSendReminder={onSendReminder}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Send reminder' }))
+
+    expect(await screen.findByText('The self-evaluation was already submitted.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send reminder' })).toBeEnabled()
   })
 
   it('shows the "no direct reports" empty state', () => {
@@ -185,6 +242,7 @@ describe('ReporteesBoard', () => {
         onPlanCover={() => undefined}
         onOpen={() => undefined}
         onSchedule={() => undefined}
+        onSendReminder={sendReminderStub}
       />,
     )
 
@@ -751,6 +809,13 @@ describe('MeetingScheduler', () => {
       }) => undefined,
     )
     render(<MeetingScheduler {...base} onCreate={onCreate} prefillEmployeeId="EMP-A" />)
+    // today's default slot is only schedulable before 10:00 local — move the
+    // date to tomorrow so the create stays valid at any test-run hour
+    const day = todayIsoDate()
+    const tomorrowDate = new Date(`${day}T00:00:00`)
+    tomorrowDate.setDate(tomorrowDate.getDate() + 1)
+    const tomorrow = `${tomorrowDate.getFullYear()}-${String(tomorrowDate.getMonth() + 1).padStart(2, '0')}-${String(tomorrowDate.getDate()).padStart(2, '0')}`
+    fireEvent.change(screen.getByDisplayValue(day), { target: { value: tomorrow } })
 
     await user.click(screen.getByRole('button', { name: 'Schedule meeting' }))
 
@@ -766,18 +831,32 @@ describe('MeetingScheduler', () => {
       mode: string
     }
     expect(draft.employeeId).toBe('EMP-A')
-    const day = todayIsoDate()
-    expect(new Date(draft.startsAt).getTime()).toBe(new Date(`${day}T10:00:00`).getTime())
+    expect(new Date(draft.startsAt).getTime()).toBe(new Date(`${tomorrow}T10:00:00`).getTime())
     // the 45-minute default: the first duration chip, preselected
-    expect(new Date(draft.endsAt).getTime()).toBe(new Date(`${day}T10:45:00`).getTime())
+    expect(new Date(draft.endsAt).getTime()).toBe(new Date(`${tomorrow}T10:45:00`).getTime())
     // in person is the preselected mode
     expect(draft.mode).toBe('IN_PERSON')
+  })
+
+  it('refuses a slot that has already passed', () => {
+    const onCreate = vi.fn()
+    render(<MeetingScheduler {...base} onCreate={onCreate} prefillEmployeeId="EMP-A" />)
+
+    fireEvent.change(screen.getByDisplayValue(todayIsoDate()), {
+      target: { value: '2020-01-01' },
+    })
+
+    expect(screen.getByRole('alert')).toHaveTextContent('already passed')
+    expect(screen.getByRole('button', { name: 'Schedule meeting' })).toBeDisabled()
+    expect(onCreate).not.toHaveBeenCalled()
   })
 
   it('renders the server conflict verdict inline', () => {
     const baseWithError = { ...base, error: 'This slot overlaps a meeting already scheduled with Asha Menon (2027-02-03 10:00 – 11:00).' }
     render(<MeetingScheduler {...baseWithError} prefillEmployeeId="EMP-A" />)
 
-    expect(screen.getByRole('alert')).toHaveTextContent('overlaps a meeting already scheduled')
+    // the past-slot hint may also be on screen at test-run hour; the server
+    // verdict is matched by its own text
+    expect(screen.getByText(/overlaps a meeting already scheduled/)).toBeInTheDocument()
   })
 })
