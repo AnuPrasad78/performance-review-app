@@ -1,9 +1,10 @@
 """The goal sheet's third column, live: the wire joins the words from
 evaluations.manager_commitment_comments by row position, the employee's
 write path can never plant one (the JSONB keeps exactly two keys), the
-manager saves ride rule 1 — the words unlock only after the goal deadline
-closes the sheet — and the delegation covered-save shares every rule.
-Repositories are stubbed; no database is involved."""
+manager saves ride rule 1 — the words are saveable while the review is
+open and lock once the manager's review completes — and the delegation
+covered-save shares every rule. Repositories are stubbed; no database is
+involved."""
 
 import datetime
 
@@ -179,7 +180,10 @@ def test_manager_save_writes_row_words_after_the_sheet_closes() -> None:
     assert response.json()["forwardCommitments"][0]["managerComment"] == "Reword to be sharper"
 
 
-def test_manager_save_refused_while_the_sheet_is_open() -> None:
+def test_manager_save_writes_words_before_the_goal_deadline() -> None:
+    # Rule 1's new reading: once the employee submitted, the manager's words
+    # ride along even while the goal deadline is still ahead — the sheet is
+    # expected to move under them, that edit-back is the point.
     row = submitted_row()
     client, repo = make_client(cycle=CYCLE, evaluation_row=row)
 
@@ -189,9 +193,59 @@ def test_manager_save_refused_while_the_sheet_is_open() -> None:
         headers=MANAGER_IDENTITY,
     )
 
+    assert response.status_code == 200
+    assert repo.row.manager_commitment_comments == ["Reword to be sharper", ""]
+
+
+def test_manager_save_locked_once_the_review_is_done() -> None:
+    row = submitted_row({"status": "MANAGER_EVALUATION_COMPLETED"})
+    client, repo = make_client(cycle=GOAL_PASSED_CYCLE, evaluation_row=row)
+
+    response = client.patch(
+        f"/api/manager/reportees/{EMPLOYEE.employee_id}/manager-comments",
+        json={"commitmentComments": ["Reword to be sharper", ""]},
+        headers=MANAGER_IDENTITY,
+    )
+
     assert response.status_code == 409
-    assert response.json()["code"] == "commitment_comments_locked"
+    assert response.json()["code"] == "review_done_locked"
     assert repo.row.manager_commitment_comments is None
+
+
+def test_employee_commitments_editable_until_the_review_is_done() -> None:
+    row = submitted_row()
+    client, repo = make_client(cycle=GOAL_PASSED_CYCLE, evaluation_row=row)
+
+    response = client.patch(
+        "/api/evaluations/me",
+        json={
+            "forwardCommitments": [
+                {"commitment": "Own the intake rewrite", "support": "Lead mentoring"}
+            ]
+        },
+        headers=IDENTITY,
+    )
+
+    assert response.status_code == 200
+    assert repo.row.forward_commitments[0]["commitment"] == "Own the intake rewrite"
+
+
+def test_employee_commitments_lock_once_the_review_is_done() -> None:
+    row = submitted_row({"status": "MANAGER_EVALUATION_COMPLETED"})
+    client, repo = make_client(cycle=GOAL_PASSED_CYCLE, evaluation_row=row)
+
+    response = client.patch(
+        "/api/evaluations/me",
+        json={
+            "forwardCommitments": [
+                {"commitment": "Own the intake rewrite", "support": "Lead mentoring"}
+            ]
+        },
+        headers=IDENTITY,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "commitments_locked"
 
 
 def test_manager_save_must_cover_every_row() -> None:

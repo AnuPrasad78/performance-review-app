@@ -13,7 +13,7 @@ import { Skeleton } from '../components/atoms/Skeleton'
 import { Card } from '../components/atoms/Card'
 import { Modal } from '../components/molecules/Modal'
 import { saveSelfEvaluation, submitSelfEvaluation, fetchSelfEvaluation } from '../lib/api'
-import { daysUntilDeadlineUtc, formatInstant, formatIsoDate } from '../lib/dates'
+import { daysUntilDeadlineUtc, formatInstant } from '../lib/dates'
 import { downloadSelfEvaluationPdf } from '../lib/selfEvaluationPdf'
 import { useDeadlineClock } from '../hooks/useDeadlineClock'
 import {
@@ -330,17 +330,13 @@ export function EmployeeDashboardPage() {
 
   const draft = record.draft
   const answersEditable = record.submittedAt === null
-  /** Both submitted views quote the same lock fact; the date stays the
-      server's goal deadline, never a client-computed one, and a cycle with
-      no date keeps the note's sentence whole. */
+  /** Both submitted views quote the same lock fact: the rows stay editable
+      until the manager's review closes — the server's commitmentsEditable
+      flag decides, never a client-computed date. */
   const commitmentsEditableNote = (
     <>
-      Note: <strong>Forward commitments</strong> stay editable until{' '}
-      <strong>
-        {record.goalSubmissionDeadline === null
-          ? 'the goal setting deadline'
-          : formatIsoDate(record.goalSubmissionDeadline)}
-      </strong>
+      Note: <strong>Forward commitments</strong> stay editable until your manager
+      completes their review.
     </>
   )
   const busy = autoSave.saving || submitting

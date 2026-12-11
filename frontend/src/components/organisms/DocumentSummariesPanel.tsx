@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button } from '../atoms/Button'
 import { Card } from '../atoms/Card'
 import { Icon } from '../atoms/Icon'
-import { SUMMARY_STATUS_LABELS, summaryStatusTone } from '../../lib/documentSummaries'
+import { SUMMARY_STATUS_LABELS, summaryBullets, summaryStatusTone } from '../../lib/documentSummaries'
 import type { EvaluationDocumentSummary } from '../../lib/types'
 
 export interface DocumentSummariesPanelProps {
@@ -56,7 +56,7 @@ export function DocumentSummariesPanel({
   }
   return (
     <Card
-      caption="AI document summaries"
+      caption="AI-Generated Document Summaries"
       captionAccent
       className="summaries-panel"
       action={
@@ -97,11 +97,15 @@ export function DocumentSummariesPanel({
                 aria-expanded={consolidatedOpen}
                 onClick={() => setConsolidatedOpen((current) => !current)}
               >
-                <span className="summaries-panel__lead">Consolidated summary</span>
                 <Icon name={consolidatedOpen ? 'chevron-up' : 'chevron-down'} size={14} />
+                <span className="summaries-panel__lead">Consolidated summary</span>
               </button>
               {consolidatedOpen ? (
-                <p className="summaries-panel__text">{consolidated}</p>
+                <ul className="summaries-panel__text summaries-panel__bullets">
+                  {summaryBullets(consolidated).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
               ) : null}
             </div>
           ) : null}
@@ -116,23 +120,27 @@ export function DocumentSummariesPanel({
                     aria-expanded={isOpen}
                     onClick={() => toggleDocument(document.documentId)}
                   >
+                    <Icon name={isOpen ? 'chevron-up' : 'chevron-down'} size={14} />
                     <span className="summaries-panel__name" title={document.fileName}>
                       {document.fileName}
                     </span>
                     <span className={`pill pill--${summaryStatusTone(document.status)}`}>
                       {SUMMARY_STATUS_LABELS[document.status]}
                     </span>
-                    <Icon name={isOpen ? 'chevron-up' : 'chevron-down'} size={14} />
                   </button>
                   {isOpen && document.summary !== null ? (
-                    <p className="summaries-panel__text">{document.summary}</p>
+                    <ul className="summaries-panel__text summaries-panel__bullets">
+                      {summaryBullets(document.summary).map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
                   ) : null}
                 </li>
               )
             })}
           </ul>
           <p className="muted summaries-panel__meta">
-            Auto-extracted. Check the original before relying on it.
+            AI-generated content. Please verify against the original document.
           </p>
         </>
       ) : null}

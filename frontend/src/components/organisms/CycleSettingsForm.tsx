@@ -130,9 +130,8 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
             </FormField>
           </div>
           <p className="muted">
-            After the goal submission deadline employees can no longer add or edit their
-            forward commitments — even after submitting the self-evaluation, goal setting
-            stays editable only up to this day.
+            Forward commitments stay editable after the self-evaluation is submitted —
+            employees can keep refining them until the manager completes their review.
           </p>
           <div className="form-row form-row--2">
             <FormField

@@ -343,6 +343,28 @@ export async function saveManagerComments(
   return selfEvaluationResponse(response)
 }
 
+/** POST /api/manager/reportees/{id}/submit-review — the manager's Submit:
+    closes their evaluation for good; the backend refuses with its own
+    envelopes when the review is done or the required slots are empty. */
+export async function submitReporteeReview(
+  employeeId: string,
+): Promise<SelfEvaluationApiResult> {
+  let response: Response
+  try {
+    response = await fetch(
+      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/submit-review`,
+      {
+        method: 'POST',
+        credentials: CREDENTIALS,
+        headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      },
+    )
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  return selfEvaluationResponse(response)
+}
+
 /** GET /api/manager/meetings — the manager's upcoming schedule, ascending. */
 export async function fetchManagerMeetings(): Promise<ManagerMeetingsResult> {
   let response: Response

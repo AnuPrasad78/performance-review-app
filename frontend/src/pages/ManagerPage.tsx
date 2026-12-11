@@ -28,6 +28,7 @@ import {
   saveDelegatedComments,
   saveManagerComments,
   sendReporteeReminder,
+  submitReporteeReview,
 } from '../lib/managerApi'
 import { summaryErrorCopy } from '../lib/documentSummaries'
 import type {
@@ -50,7 +51,7 @@ export function ManagerPage() {
   const section = pathname.endsWith('/meetings') ? 'meetings' : 'reviews'
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const { reportees, loaded, error } = useManagerReportees()
+  const { reportees, loaded, error, reload: reloadBoard } = useManagerReportees()
 
   return (
     <div className="manager-page">
@@ -66,6 +67,7 @@ export function ManagerPage() {
               <ReviewsSection
                 reportees={reportees}
                 loaded={loaded}
+                reloadBoard={reloadBoard}
                 onSchedule={(employeeId) =>
                   navigate(`/manager/meetings?employeeId=${encodeURIComponent(employeeId)}`)
                 }
@@ -115,11 +117,13 @@ const NO_SUMMARY = {
 function ReviewsSection({
   reportees,
   loaded,
+  reloadBoard,
   onSchedule,
   onSendReminder,
 }: {
   reportees: ReturnType<typeof useManagerReportees>['reportees']
   loaded: boolean
+  reloadBoard: () => void
   onSchedule: (employeeId: string) => void
   onSendReminder: (employeeId: string) => Promise<ManagerReminderResult>
 }): ReactNode {
@@ -414,6 +418,19 @@ function ReviewsSection({
     return { ok: false, detail: result.detail }
   }
 
+  const submitReview = async (): Promise<{ ok: true } | { ok: false; detail: string }> => {
+    if (openId === null) return { ok: false, detail: OPEN_MISSING.detail }
+    setBusy(true)
+    const result = await submitReporteeReview(openId)
+    setBusy(false)
+    if (result.ok) {
+      setDocument(result.data)
+      reloadBoard()
+      return { ok: true }
+    }
+    return { ok: false, detail: result.detail }
+  }
+
   const tabsRow = (
     <div style={{ display: 'flex', gap: 8, alignContent: 'flex-start', justifyContent: 'space-between' }}>
       <div style={{ display: 'flex', gap: 8 }}>
@@ -501,6 +518,7 @@ function ReviewsSection({
         onBack={() => setOpenId(null)}
         onSchedule={onSchedule}
         onSave={save}
+        onSubmit={submitReview}
         documents={documents}
         docsLoading={docsLoading}
         docsBusy={docsBusy}

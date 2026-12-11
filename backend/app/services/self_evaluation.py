@@ -185,29 +185,25 @@ def _commitments_editable(evaluation: Evaluation | None, cycle: ReviewCycle) -> 
     if evaluation is None or evaluation.status in _SELF_EVAL_ACTIVE:
         # The open review's commitments live inside the submission window:
         # once the deadline passes, the PATCH guard refuses them all, so the
-        # flag must say the same thing. The goal deadline cannot close them
-        # earlier — the cycle's date-order constraints pin it on or after
-        # the submission deadline's day.
+        # flag must say the same thing.
         return not deadline_passed(cycle)
-    if cycle.goal_submission_deadline is None:
-        # A legacy cycle dates no lock day: nothing proves the window closed.
-        return True
-    return cycle.goal_submission_deadline >= datetime.date.today()
+    # Once submitted, the sheet answers the manager's words and the employee
+    # answers back: the rows stay editable until the manager's review
+    # closes — the goal submission deadline no longer closes them.
+    return evaluation.status != STATUS_MANAGER_EVALUATION_COMPLETED
 
 
-def enforce_commitment_comments(
-    evaluation: Evaluation, cycle: ReviewCycle, comments: list[str]
-) -> None:
-    """Rule 1 of the goal sheet's words: the manager may speak on a row only
-    after the employee no longer owns the sheet — while _commitments_editable
-    is true the rows can still be added, removed and reworded, and a
-    positional array would silently mis-associate the words with rows. The
-    same error-envelope shape every employee-side guard uses; the covered
-    save and the owner's save inherit the rule through manager_view.save_columns."""
-    if _commitments_editable(evaluation, cycle):
+def enforce_commitment_comments(evaluation: Evaluation, comments: list[str]) -> None:
+    """Rule 1 of the goal sheet's words: the manager may speak on a row once
+    the employee no longer owns the sheet — the caller's _submitted_evaluation
+    gate proves that — and the manager's words stand only while the review
+    is open; once it is submitted (review_done_locked) nothing may move. The
+    organisation accepts the rows moving under positional words while the
+    employee keeps editing them: that edit-back is the point of the flow."""
+    if evaluation.status == STATUS_MANAGER_EVALUATION_COMPLETED:
         raise AppError(
-            "Commitment comments unlock after the goal submission deadline closes the sheet.",
-            code="commitment_comments_locked",
+            "This review was submitted and is locked.",
+            code="review_done_locked",
             status_code=409,
         )
     if len(comments) != len(evaluation.forward_commitments):
@@ -245,6 +241,7 @@ def render_document(
         prior_manager_review=evaluation.prior_manager_review if evaluation is not None else None,
         forward_commitments=_commitments(evaluation),
         commitments_editable=_commitments_editable(evaluation, cycle),
+        status=_board_status(evaluation),
         goal_submission_deadline=cycle.goal_submission_deadline,
         last_saved_at=_last_saved_at(evaluation),
     )
@@ -392,7 +389,7 @@ async def save_self_evaluation(
         evaluation, cycle
     ):
         raise AppError(
-            "Forward commitments closed on the goal submission deadline.",
+            "Forward commitments closed once the manager completed their review.",
             code="commitments_locked",
             status_code=409,
         )

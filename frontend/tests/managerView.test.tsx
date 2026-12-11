@@ -56,6 +56,7 @@ const PENDERS: ReviewStatusWire = {
 function wireDocument(overrides: Partial<SelfEvaluationWire> = {}): SelfEvaluationWire {
   return {
     employee: ASHA.employee,
+    status: 'self_evaluation_completed',
     reviewYear: 2026,
     submissionDeadline: '2027-01-15T10:00:00Z',
     deadlinePassed: false,
@@ -100,7 +101,6 @@ describe('ReporteesBoard', () => {
       <ReporteesBoard
         reportees={[ASHA, PENDERS]}
         coverage={null}
-        onPlanCover={() => undefined}
         onOpen={onOpen}
         onSchedule={() => undefined}
         onSendReminder={sendReminderStub}
@@ -117,7 +117,7 @@ describe('ReporteesBoard', () => {
     expect(screen.getByText("Hasn't submitted yet")).toBeInTheDocument()
   })
 
-  it('filters by the active chip and searches by name', async () => {
+  it('searches the board by name (status filtering lives server-side)', async () => {
     const user = userEvent.setup()
     const DONE: ReviewStatusWire = {
       employee: employee('EMP-C', 'Divya Iyer'),
@@ -128,22 +128,16 @@ describe('ReporteesBoard', () => {
       <ReporteesBoard
         reportees={[ASHA, PENDERS, DONE]}
         coverage={null}
-        onPlanCover={() => undefined}
         onOpen={() => undefined}
         onSchedule={() => undefined}
         onSendReminder={sendReminderStub}
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: /Done/ }))
-
-    expect(screen.getByText('Divya Iyer')).toBeInTheDocument()
-    expect(screen.queryByText('Asha Menon')).toBeNull()
-
-    await user.click(screen.getByRole('button', { name: /Everyone/ }))
     await user.type(screen.getByLabelText('Search team'), 'Asha')
 
     expect(screen.getByText('Asha Menon')).toBeInTheDocument()
+    expect(screen.queryByText('Olevia Fernandes')).toBeNull()
     expect(screen.queryByText('Divya Iyer')).toBeNull()
   })
 
@@ -154,7 +148,6 @@ describe('ReporteesBoard', () => {
       <ReporteesBoard
         reportees={[ASHA]}
         coverage={null}
-        onPlanCover={() => undefined}
         onOpen={onOpen}
         onSchedule={() => undefined}
         onSendReminder={sendReminderStub}
@@ -173,7 +166,6 @@ describe('ReporteesBoard', () => {
       <ReporteesBoard
         reportees={[ASHA]}
         coverage={null}
-        onPlanCover={() => undefined}
         onOpen={() => undefined}
         onSchedule={onSchedule}
         onSendReminder={sendReminderStub}
@@ -194,7 +186,6 @@ describe('ReporteesBoard', () => {
       <ReporteesBoard
         reportees={[PENDERS]}
         coverage={null}
-        onPlanCover={() => undefined}
         onOpen={() => undefined}
         onSchedule={() => undefined}
         onSendReminder={onSendReminder}
@@ -221,7 +212,6 @@ describe('ReporteesBoard', () => {
       <ReporteesBoard
         reportees={[PENDERS]}
         coverage={null}
-        onPlanCover={() => undefined}
         onOpen={() => undefined}
         onSchedule={() => undefined}
         onSendReminder={onSendReminder}
@@ -239,7 +229,6 @@ describe('ReporteesBoard', () => {
       <ReporteesBoard
         reportees={[]}
         coverage={null}
-        onPlanCover={() => undefined}
         onOpen={() => undefined}
         onSchedule={() => undefined}
         onSendReminder={sendReminderStub}
@@ -263,8 +252,8 @@ describe('ManagerSubmissionView', () => {
       />,
     )
 
-    expect(screen.getByLabelText('Q1. Key contributions and achievements — employee response')).toBeDisabled()
-    expect(screen.getByLabelText('Q1. Key contributions and achievements — employee response')).toHaveValue('Led the intake rewrite.')
+    expect(screen.getByLabelText('Key contributions and achievements — employee response')).toBeDisabled()
+    expect(screen.getByLabelText('Key contributions and achievements — employee response')).toHaveValue('Led the intake rewrite.')
     expect(screen.getAllByLabelText('Manager comments')).toHaveLength(4)
   })
 
@@ -353,7 +342,7 @@ describe('ManagerSubmissionView', () => {
 
   it('surfaces the server\'s lock refusal on the words', async () => {
     const user = userEvent.setup()
-    const onSave = vi.fn(async () => ({ ok: false as const, detail: 'Commitment comments unlock after the goal submission deadline closes the sheet.' }))
+    const onSave = vi.fn(async () => ({ ok: false as const, detail: 'This review was submitted and is locked.' }))
     render(
       <ManagerSubmissionView
         data={wireDocument({
@@ -374,8 +363,122 @@ describe('ManagerSubmissionView', () => {
     await user.click(screen.getByRole('button', { name: 'Save comments' }))
 
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('Commitment comments unlock after')
+      expect(screen.getByRole('alert')).toHaveTextContent('This review was submitted and is locked.')
     })
+  })
+
+  it('keeps Submit idle until the rating and overall comment are saved', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        onSubmit={() => Promise.resolve({ ok: true })}
+        {...NO_DOCS}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Submit review' })).toBeDisabled()
+  })
+
+  it('submits only on the confirm click once the required slots are saved', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn(async () => ({ ok: true as const }))
+    render(
+      <ManagerSubmissionView
+        data={wireDocument({ managerRating: 4, managerOverallComments: 'A strong year.' })}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        onSubmit={onSubmit}
+        {...NO_DOCS}
+      />,
+    )
+
+    const submit = screen.getByRole('button', { name: 'Submit review' })
+    expect(submit).toBeEnabled()
+    await user.click(submit)
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Confirm submit' }))
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('disables Submit while an edit is still unsaved', async () => {
+    const user = userEvent.setup()
+    render(
+      <ManagerSubmissionView
+        data={wireDocument({ managerRating: 4, managerOverallComments: 'A strong year.' })}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        onSubmit={() => Promise.resolve({ ok: true })}
+        {...NO_DOCS}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Submit review' })).toBeEnabled()
+    await user.type(screen.getByLabelText(/Overall manager comments/), ' — and more.')
+    expect(screen.getByRole('button', { name: 'Submit review' })).toBeDisabled()
+  })
+
+  it('surfaces a refused submit on the alert line', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn(async () => ({
+      ok: false as const,
+      detail: 'Complete your manager rating and overall comments before submitting.',
+    }))
+    render(
+      <ManagerSubmissionView
+        data={wireDocument({ managerRating: 4, managerOverallComments: 'A strong year.' })}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        onSubmit={onSubmit}
+        {...NO_DOCS}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Submit review' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm submit' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Complete your manager rating and overall comments')
+    })
+  })
+
+  it('renders a done review read-only under the "Review done." line', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument({
+          status: 'manager_evaluation_completed',
+          managerRating: 4,
+          managerOverallComments: 'A strong year.',
+        })}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        onSubmit={() => Promise.resolve({ ok: true })}
+        {...NO_DOCS}
+      />,
+    )
+
+    expect(screen.getByText('Review done.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save comments' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Submit review' })).toBeNull()
+    const questionComments = screen.getAllByLabelText('Manager comments')
+    expect(questionComments).toHaveLength(4)
+    for (const field of questionComments) {
+      expect(field).toBeDisabled()
+    }
   })
 
   it('names the empty commitments state instead of an empty grid', () => {
@@ -575,7 +678,7 @@ describe('ManagerSubmissionView summaries', () => {
       />,
     )
 
-    expect(screen.queryByRole('button', { name: 'View summary' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Generate summary' })).toBeNull()
   })
 
   it('calls through on "View summary" and reads "Hide summary" while open', async () => {
@@ -605,9 +708,9 @@ describe('ManagerSubmissionView summaries', () => {
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: 'View summary' }))
+    await user.click(screen.getByRole('button', { name: 'Generate summary' }))
     expect(onToggleSummary).toHaveBeenCalledTimes(1)
-    expect(screen.queryByText('AI document summaries')).toBeNull()
+    expect(screen.queryByText('AI-Generated Document Summaries')).toBeNull()
 
     rerender(
       <ManagerSubmissionView
@@ -670,7 +773,7 @@ describe('ManagerSubmissionView summaries', () => {
       />,
     )
 
-    expect(screen.getByText('AI document summaries')).toBeInTheDocument()
+    expect(screen.getByText('AI-Generated Document Summaries')).toBeInTheDocument()
     expect(screen.getByText('A dependable delivery record.')).toBeInTheDocument()
     expect(screen.getByText('Exceeded every delivery commitment.')).toBeInTheDocument()
     // One summarized document: nothing to synthesize across, no header action.

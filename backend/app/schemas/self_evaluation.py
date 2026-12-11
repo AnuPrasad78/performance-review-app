@@ -99,10 +99,14 @@ class SelfEvaluationOut(ApiModel):
     prior_manager_review: bool | None = None
     forward_commitments: list[ForwardCommitmentOut]
     #: The server owns the commit window: commitments are employee-editable
-    #: while the review is open, and — after submission — until the cycle's
-    #: goal_submission_deadline. The client renders lock/unlock from this
-    #: flag instead of copying the calendar math.
+    #: while the review is open and, after submission, until the manager's
+    #: review completes. The client renders lock/unlock from this flag
+    #: instead of copying the calendar math.
     commitments_editable: bool
+    #: The stored lifecycle word in wire form — the client reads the review's
+    #: stage from it (the manager view's "Review done") and never re-derives
+    #: one from the stamps.
+    status: BoardStatus
     #: The stored row's updated_at — the "last draft saved" stamp the client
     #: shows as "Draft saved at / Auto saved at". None until a row exists;
     #: the server is the only honest source, the client clock is not.
