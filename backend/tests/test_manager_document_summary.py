@@ -148,7 +148,7 @@ def submitted_row(employee_id: str = ASHA.employee_id) -> dict[str, object]:
     }
 
 
-def test_summary_serves_per_document_and_consolidated_summaries() -> None:
+def test_summary_serves_per_document_summaries_only() -> None:
     documents = [
         row(1, "goals.docx", docx_bytes("Delivered the intake rewrite on time")),
         row(2, "prior-review.pdf", pdf_bytes_with_text("Exceeded quality targets")),
@@ -172,8 +172,8 @@ def test_summary_serves_per_document_and_consolidated_summaries() -> None:
     assert summaries[1] == "fake summary 1"  # single-chunk doc: reduce then done
     assert summaries[2] == "fake summary 2"
     assert summaries[3] is None and summaries[4] is None
-    # Two individual summaries, then one consolidated reduce over both.
-    assert payload["consolidatedSummary"] == "fake summary 3"
+    # Consolidation is a separate opt-in route, not part of this call.
+    assert "consolidatedSummary" not in payload
 
 
 def test_non_reportee_is_object_level_refused() -> None:
@@ -217,7 +217,6 @@ def test_no_documents_answers_an_empty_summary() -> None:
     assert response.status_code == 200
     payload = response.json()
     assert payload["documents"] == []
-    assert payload["consolidatedSummary"] is None
 
 
 def test_all_providers_failing_answers_the_ai_envelope() -> None:
@@ -258,6 +257,86 @@ def test_the_route_requires_authentication() -> None:
     client = make_summary_client(submitted_row(), [], FakeAiClient())
 
     response = client.get(SUMMARY_URL)
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "auth_required"
+
+
+CONSOLIDATED_URL = (
+    f"/api/manager/reportees/{ASHA.employee_id}/documents/consolidated-summary"
+)
+
+
+def test_consolidated_summary_reduces_the_sent_summaries() -> None:
+    ai_client = FakeAiClient()
+    client = make_summary_client(submitted_row(), [], ai_client)
+
+    response = client.post(
+        CONSOLIDATED_URL,
+        headers=MANAGER_HEADERS,
+        json={"summaries": ["first summary", "second summary"]},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"consolidatedSummary": "fake summary 1"}
+    # One reduce call, exactly the summaries the client sent.
+    assert ai_client.calls == 1
+
+
+def test_consolidated_summary_refuses_a_single_summary() -> None:
+    client = make_summary_client(submitted_row(), [], FakeAiClient())
+
+    response = client.post(
+        CONSOLIDATED_URL,
+        headers=MANAGER_HEADERS,
+        json={"summaries": ["only one"]},
+    )
+
+    assert response.status_code == 422
+
+
+def test_consolidated_summary_keeps_the_reportee_gate() -> None:
+    rows = {
+        ASHA.employee_id: evaluation("SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id),
+        VIKRAM.employee_id: evaluation("SELF_EVALUATION_COMPLETED", employee_id=VIKRAM.employee_id),
+    }
+    client = make_summary_client(rows, [], FakeAiClient())
+
+    response = client.post(
+        f"/api/manager/reportees/{VIKRAM.employee_id}/documents/consolidated-summary",
+        headers=MANAGER_HEADERS,
+        json={"summaries": ["first", "second"]},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "not_a_direct_reportee"
+
+
+def test_consolidated_summary_keeps_the_submission_gate() -> None:
+    rows = {
+        ASHA.employee_id: evaluation(
+            "SELF_EVALUATION_IN_PROGRESS", employee_id=ASHA.employee_id
+        )
+    }
+    client = make_summary_client(rows, [], FakeAiClient())
+
+    response = client.post(
+        CONSOLIDATED_URL,
+        headers=MANAGER_HEADERS,
+        json={"summaries": ["first", "second"]},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "review_not_completed"
+
+
+def test_consolidated_summary_requires_authentication() -> None:
+    client = make_summary_client(submitted_row(), [], FakeAiClient())
+
+    response = client.post(
+        CONSOLIDATED_URL,
+        json={"summaries": ["first", "second"]},
+    )
 
     assert response.status_code == 401
     assert response.json()["code"] == "auth_required"

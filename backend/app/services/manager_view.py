@@ -34,11 +34,19 @@ from app.models.review_cycle import ReviewCycle
 from app.repositories.document_repository import DocumentRepository
 from app.repositories.employee_repository import EmployeeRepository
 from app.repositories.review_cycle_repository import ReviewCycleRepository
-from app.schemas.ai_summary import DocumentSummaryOut, EvaluationDocumentSummaryOut
+from app.schemas.ai_summary import (
+    ConsolidatedSummaryIn,
+    ConsolidatedSummaryOut,
+    DocumentSummaryOut,
+    EvaluationDocumentSummaryOut,
+)
 from app.schemas.documents import SupportingDocumentList
 from app.schemas.manager import ManagerCommentsPatch, ManagerReporteeList
 from app.schemas.self_evaluation import ReviewStatusEntry, SelfEvaluationOut
-from app.services.document_summarizer import summarize_evaluation_documents
+from app.services.document_summarizer import (
+    consolidate_document_summaries,
+    summarize_evaluation_documents,
+)
 from app.services.roster_mapping import to_row
 from app.services.self_evaluation import (
     PAST_SUBMISSION_WORDS,
@@ -218,9 +226,31 @@ async def reportee_documents_summary(
                 summary=outcome.summary,
             )
             for outcome in summary.documents
-        ],
-        consolidated_summary=summary.consolidated_summary,
+        ]
     )
+
+
+async def reportee_documents_consolidated_summary(
+    user: AuthUser,
+    employee_id: str,
+    payload: ConsolidatedSummaryIn,
+    *,
+    employee_repository: EmployeeRepository,
+    cycle_repository: ReviewCycleRepository,
+    ai_client: LlmProvider,
+    settings: Settings,
+) -> ConsolidatedSummaryOut:
+    """The opt-in consolidated summary: the same reportee/submission gates as
+    the sibling document reads, then one reduce over the individual summaries
+    the caller already holds. Nothing is persisted: the response carries the
+    summary and it is dropped."""
+    _cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
+    evaluation = _reportee_pair(employee_id, pairs)[1]
+    _submitted_evaluation(evaluation)
+    consolidated = await consolidate_document_summaries(
+        payload.summaries, ai_client, settings
+    )
+    return ConsolidatedSummaryOut(consolidated_summary=consolidated)
 
 
 async def save_manager_comments(

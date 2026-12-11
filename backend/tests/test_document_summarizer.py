@@ -1,6 +1,7 @@
 """The summarizer's map-reduce pipeline against a fake AI client and a stub
-document repository: chunk counts, per-document summaries, the consolidated
-reduce, the single-chunk shortcut, graceful skips, and the context ceiling.
+document repository: chunk counts, per-document summaries, the single-chunk
+shortcut, graceful skips, and the context ceiling; plus the opt-in
+consolidated reduce over individual summaries.
 `chunk_text` gets its own unit tests — no AI calls involved."""
 
 import io
@@ -13,7 +14,12 @@ from app.core.ai.schemas import LlmRequest, LlmResponse
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.models.document import SupportingDocument
-from app.services.document_summarizer import chunk_text, summarize_evaluation_documents
+from app.services.document_summarizer import (
+    _CONSOLIDATED_PROMPT,
+    chunk_text,
+    consolidate_document_summaries,
+    summarize_evaluation_documents,
+)
 
 EVALUATION_ID = 42
 
@@ -99,10 +105,10 @@ async def summarize(
     )
 
 
-async def test_map_reduce_runs_per_chunk_then_consolidates() -> None:
+async def test_map_reduce_runs_per_chunk_and_stops_at_one_document() -> None:
     # Three 60-character paragraphs; a 150-char chunk ceiling packs the first
     # two into one chunk and leaves the third alone — two map calls, one
-    # document reduce, one consolidated reduce.
+    # document reduce. No consolidated call rides along.
     client = FakeAiClient()
     rows = [
         document(1, "notes.docx", docx_bytes(paragraph(1, 60), paragraph(2, 60), paragraph(3, 60)))
@@ -110,7 +116,7 @@ async def test_map_reduce_runs_per_chunk_then_consolidates() -> None:
 
     result = await summarize(rows, client, ai_summary_chunk_chars=150)
 
-    assert len(client.requests) == 4  # 2 chunk maps + document reduce + consolidate
+    assert len(client.requests) == 3  # 2 chunk maps + document reduce
     first_map_user = client.requests[0].messages[-1].content
     assert "paragraph 1" in first_map_user and "paragraph 2" in first_map_user
     second_map_user = client.requests[1].messages[-1].content
@@ -122,7 +128,6 @@ async def test_map_reduce_runs_per_chunk_then_consolidates() -> None:
     assert outcome.status == "summarized"
     assert outcome.document_id == 1
     assert outcome.summary == "summary-3"
-    assert result.consolidated_summary == "summary-4"
 
 
 async def test_single_chunk_document_skips_the_map() -> None:
@@ -131,13 +136,41 @@ async def test_single_chunk_document_skips_the_map() -> None:
 
     result = await summarize(rows, client)
 
-    # One reduce straight over the (single-chunk) text, then the consolidated
-    # reduce — no per-chunk summary call in between.
-    assert len(client.requests) == 2
+    # One reduce straight over the (single-chunk) text — no per-chunk call.
+    assert len(client.requests) == 1
     document_reduce_user = client.requests[0].messages[-1].content
     assert "paragraph 1" in document_reduce_user
     assert result.documents[0].summary == "summary-1"
-    assert result.consolidated_summary == "summary-2"
+
+
+async def test_multiple_documents_stay_unconsolidated_in_the_pipeline() -> None:
+    client = FakeAiClient()
+    rows = [
+        document(1, "goals.docx", docx_bytes(paragraph(1, 50))),
+        document(2, "cert.docx", docx_bytes(paragraph(2, 50))),
+    ]
+
+    result = await summarize(rows, client)
+
+    # Two single-chunk document summaries and nothing else: consolidation is
+    # a separate opt-in step, never a side effect of the pipeline.
+    assert len(client.requests) == 2
+    assert result.documents[0].summary == "summary-1"
+    assert result.documents[1].summary == "summary-2"
+
+
+async def test_consolidated_reduce_uses_the_synthesis_prompt() -> None:
+    client = FakeAiClient()
+
+    consolidated = await consolidate_document_summaries(
+        ["first", "second"], client, settings()
+    )
+
+    assert consolidated == "summary-1"
+    request = client.requests[0]
+    assert request.messages[0].content == _CONSOLIDATED_PROMPT
+    assert "[1]\nfirst" in request.messages[-1].content
+    assert "[2]\nsecond" in request.messages[-1].content
 
 
 async def test_image_document_is_a_graceful_skip() -> None:
@@ -149,7 +182,6 @@ async def test_image_document_is_a_graceful_skip() -> None:
     assert client.requests == []
     assert result.documents[0].status == "document_not_summarizable"
     assert result.documents[0].summary is None
-    assert result.consolidated_summary is None
 
 
 async def test_empty_document_is_a_graceful_skip() -> None:
@@ -160,7 +192,6 @@ async def test_empty_document_is_a_graceful_skip() -> None:
 
     assert client.requests == []
     assert result.documents[0].status == "document_empty"
-    assert result.consolidated_summary is None
 
 
 async def test_mixed_documents_skip_only_the_unreadable() -> None:
@@ -174,7 +205,7 @@ async def test_mixed_documents_skip_only_the_unreadable() -> None:
 
     statuses = [outcome.status for outcome in result.documents]
     assert statuses == ["document_not_summarizable", "summarized"]
-    assert result.consolidated_summary == "summary-2"  # 1 doc reduce + 1 consolidate
+    assert len(client.requests) == 1
 
 
 async def test_no_documents_yields_nothing_and_no_calls() -> None:
@@ -183,7 +214,6 @@ async def test_no_documents_yields_nothing_and_no_calls() -> None:
     result = await summarize([], client)
 
     assert result.documents == []
-    assert result.consolidated_summary is None
     assert client.requests == []
 
 

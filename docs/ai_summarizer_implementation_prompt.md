@@ -132,11 +132,13 @@ No other new dependencies.
 1. **Branch 1:** `app/core/ai/` complete with its tests.
 2. **Branch 2:** `text_extraction.py` + `document_summarizer.py` with their tests.
 3. **Branch 3:** router, schemas, `.env.example`, route tests.
-4. **Branch 4 (after 1–3 ship):** frontend — a "Summarize" action in the manager view's attachment
-   panel. Before any UI work, read `docs/manager_view_design.md` (it is the design law for the
-   manager view, not `docs/ui.md`): teal `#47a2b0`, Inter, mock radii 10–14px, collapsible sidebar.
-   Show per-document summaries, the consolidated summary, loading state, and map every backend
-   error envelope to its UI state.
+4. **Branch 4 (after 1–3 ship):** frontend — the summary entry point lives in the manager's
+   **review flow** (the screen that opens when the manager clicks "start review" for an employee),
+   not in the attachment panel. When the employee has attached documents, show a "View summary"
+   button there that opens the summaries: per-document summaries, the consolidated summary, a
+   loading state, and every backend error envelope mapped to its UI state. Before any UI work,
+   read `docs/manager_view_design.md` (it is the design law for the manager view, not `docs/ui.md`):
+   teal `#47a2b0`, Inter, mock radii 10–14px, collapsible sidebar.
 
 Conventional Commits, small focused commits, no TODO stubs, no dead code, no `any`, no
 `@ts-ignore`, type hints on every Python function. Frontend: atomic design rules per `CLAUDE.md`.

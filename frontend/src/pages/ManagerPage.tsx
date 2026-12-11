@@ -18,6 +18,7 @@ import {
   fetchDelegatedReviews,
   fetchManagerMeetings,
   fetchMyCoverage,
+  fetchConsolidatedSummary,
   fetchReporteeDocumentSummary,
   fetchReporteeDocuments,
   fetchReporteeEvaluation,
@@ -97,6 +98,10 @@ const NO_SUMMARY = {
   summaryError: null as string | null,
   summaryOpen: false,
   onToggleSummary: () => undefined,
+  consolidated: null as string | null,
+  consolidatedLoading: false,
+  consolidatedError: null as string | null,
+  onRequestConsolidated: () => undefined,
 }
 
 function ReviewsSection({
@@ -125,6 +130,11 @@ function ReviewsSection({
   const [summaryLoading, setSummaryLoading] = useState(false)
   const [summaryError, setSummaryError] = useState<string | null>(null)
   const [summaryOpen, setSummaryOpen] = useState(false)
+  // The consolidated summary waits for its button — the manager asks for it,
+  // one click one reduce; a different review resets it like the rest.
+  const [consolidated, setConsolidated] = useState<string | null>(null)
+  const [consolidatedLoading, setConsolidatedLoading] = useState(false)
+  const [consolidatedError, setConsolidatedError] = useState<string | null>(null)
 
   // Coverage: this manager's grants, the peer list, the covering flows.
   const [coverage, setCoverage] = useState<readonly DelegationWire[]>([])
@@ -191,6 +201,8 @@ function ReviewsSection({
     setSummary(null)
     setSummaryError(null)
     setSummaryOpen(false)
+    setConsolidated(null)
+    setConsolidatedError(null)
     void fetchReporteeDocuments(openId).then((result) => {
       if (cancelled) return
       setDocsLoading(false)
@@ -269,6 +281,30 @@ function ReviewsSection({
       setSummaryLoading(false)
     })
   }, [openId, summary, summaryLoading, summaryOpen])
+
+  /** The "Consolidated summary" header action: one reduce over the
+      individual summaries the card already shows, generated only on click
+      (a failure keeps the individual summaries and shows the mapped error;
+      a re-click tries again). Requires the open review's summaries. */
+  const requestConsolidated = useCallback((): void => {
+    if (openId === null || consolidatedLoading) return
+    const summaries =
+      summary?.documents.flatMap((document) =>
+        document.summary !== null ? [document.summary] : [],
+      ) ?? []
+    if (summaries.length < 2) return
+    setConsolidatedLoading(true)
+    setConsolidatedError(null)
+    void fetchConsolidatedSummary(openId, summaries).then((result) => {
+      if (result.ok) {
+        setConsolidated(result.data)
+        setConsolidatedError(null)
+      } else {
+        setConsolidatedError(summaryErrorCopy(result.detail, result.code))
+      }
+      setConsolidatedLoading(false)
+    })
+  }, [openId, consolidatedLoading, summary])
 
   const refreshCoverage = useCallback((): void => {
     void fetchMyCoverage().then((result) => {
@@ -420,6 +456,10 @@ function ReviewsSection({
           summaryError={summaryError}
           summaryOpen={summaryOpen}
           onToggleSummary={toggleSummary}
+          consolidated={consolidated}
+          consolidatedLoading={consolidatedLoading}
+          consolidatedError={consolidatedError}
+          onRequestConsolidated={requestConsolidated}
         />
       </>
     )

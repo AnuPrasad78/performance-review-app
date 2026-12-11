@@ -83,6 +83,10 @@ const NO_DOCS = {
   summaryError: null as string | null,
   summaryOpen: false,
   onToggleSummary: () => undefined,
+  consolidated: null as string | null,
+  consolidatedLoading: false,
+  consolidatedError: null as string | null,
+  onRequestConsolidated: () => undefined,
 }
 
 describe('ReporteesBoard', () => {
@@ -360,6 +364,10 @@ describe('ManagerSubmissionView', () => {
         summaryError={null}
         summaryOpen={false}
         onToggleSummary={() => undefined}
+        consolidated={null}
+        consolidatedLoading={false}
+        consolidatedError={null}
+        onRequestConsolidated={() => undefined}
       />,
     )
 
@@ -389,6 +397,10 @@ describe('ManagerSubmissionView', () => {
         summaryError={null}
         summaryOpen={false}
         onToggleSummary={() => undefined}
+        consolidated={null}
+        consolidatedLoading={false}
+        consolidatedError={null}
+        onRequestConsolidated={() => undefined}
       />,
     )
 
@@ -528,6 +540,10 @@ describe('ManagerSubmissionView summaries', () => {
         summaryError={null}
         summaryOpen={false}
         onToggleSummary={onToggleSummary}
+        consolidated={null}
+        consolidatedLoading={false}
+        consolidatedError={null}
+        onRequestConsolidated={() => undefined}
       />,
     )
 
@@ -552,13 +568,17 @@ describe('ManagerSubmissionView summaries', () => {
         summaryError={null}
         summaryOpen
         onToggleSummary={onToggleSummary}
+        consolidated={null}
+        consolidatedLoading={false}
+        consolidatedError={null}
+        onRequestConsolidated={() => undefined}
       />,
     )
 
     expect(screen.getByRole('button', { name: 'Hide summary' })).toBeInTheDocument()
   })
 
-  it('opens the summaries card with the consolidated and per-document results', () => {
+  it('opens the summaries card with per-document results and the consolidated text when given', () => {
     render(
       <ManagerSubmissionView
         data={wireDocument()}
@@ -580,19 +600,70 @@ describe('ManagerSubmissionView summaries', () => {
               summary: 'Exceeded every delivery commitment.',
             },
           ],
-          consolidatedSummary: 'A dependable delivery record.',
         }}
         summaryLoading={false}
         summaryError={null}
         summaryOpen
         onToggleSummary={() => undefined}
+        consolidated="A dependable delivery record."
+        consolidatedLoading={false}
+        consolidatedError={null}
+        onRequestConsolidated={() => undefined}
       />,
     )
 
     expect(screen.getByText('AI document summaries')).toBeInTheDocument()
-    expect(screen.getByText('Consolidated summary')).toBeInTheDocument()
     expect(screen.getByText('A dependable delivery record.')).toBeInTheDocument()
     expect(screen.getByText('Exceeded every delivery commitment.')).toBeInTheDocument()
+    // One summarized document: nothing to synthesize across, no header action.
+    expect(document.querySelector('.summaries-panel .card__head')).toBeNull()
+  })
+
+  it('offers "Consolidated summary" in the card header once two documents have summaries', async () => {
+    const user = userEvent.setup()
+    const onRequestConsolidated = vi.fn()
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        documents={attachment}
+        docsLoading={false}
+        docsBusy={false}
+        docsError={null}
+        onDownload={() => undefined}
+        summary={{
+          documents: [
+            {
+              documentId: 3,
+              fileName: 'Asha_2025_annual_review.pdf',
+              status: 'summarized',
+              summary: 'Exceeded every delivery commitment.',
+            },
+            {
+              documentId: 4,
+              fileName: 'certificates.pdf',
+              status: 'summarized',
+              summary: 'Renewed the cloud certification.',
+            },
+          ],
+        }}
+        summaryLoading={false}
+        summaryError={null}
+        summaryOpen
+        onToggleSummary={() => undefined}
+        consolidated={null}
+        consolidatedLoading={false}
+        consolidatedError={null}
+        onRequestConsolidated={onRequestConsolidated}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Consolidated summary' }))
+
+    expect(onRequestConsolidated).toHaveBeenCalledTimes(1)
   })
 
   it('reads the summaries failure as an alert, without losing the attachments', () => {
@@ -613,6 +684,10 @@ describe('ManagerSubmissionView summaries', () => {
         summaryError="AI summaries are not configured in this environment yet."
         summaryOpen
         onToggleSummary={() => undefined}
+        consolidated={null}
+        consolidatedLoading={false}
+        consolidatedError={null}
+        onRequestConsolidated={() => undefined}
       />,
     )
 
@@ -638,6 +713,10 @@ describe('ManagerSubmissionView summaries', () => {
         summaryError={null}
         summaryOpen
         onToggleSummary={() => undefined}
+        consolidated={null}
+        consolidatedLoading={false}
+        consolidatedError={null}
+        onRequestConsolidated={() => undefined}
       />,
     )
 

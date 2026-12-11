@@ -22,6 +22,7 @@ import type {
   DelegationAssignResult,
   DelegationWire,
   DelegationsResult,
+  ConsolidatedSummaryResult,
   DocumentSummary,
   DocumentSummaryStatus,
   EvaluationDocumentSummary,
@@ -233,10 +234,6 @@ export async function fetchReporteeDocumentSummary(
   if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
   if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
   if (!Array.isArray(parsed.documents)) return { ok: false, ...MANAGER_UNAVAILABLE }
-  const consolidated = parsed.consolidatedSummary
-  if (!(consolidated === null || typeof consolidated === 'string')) {
-    return { ok: false, ...MANAGER_UNAVAILABLE }
-  }
   return {
     ok: true,
     data: {
@@ -244,9 +241,39 @@ export async function fetchReporteeDocumentSummary(
         const one = documentSummaryFrom(entry)
         return one !== null ? [one] : []
       }),
-      consolidatedSummary: consolidated,
     } satisfies EvaluationDocumentSummary,
   }
+}
+
+/** POST /api/manager/reportees/{id}/documents/consolidated-summary — the
+    opt-in consolidated summary: one reduce over the individual summaries
+    the manager already sees, generated only when asked and never stored.
+    The backend's own envelopes ride the error branch field by field. */
+export async function fetchConsolidatedSummary(
+  employeeId: string,
+  summaries: string[],
+): Promise<ConsolidatedSummaryResult> {
+  let response: Response
+  try {
+    response = await fetch(
+      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/documents/consolidated-summary`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+        credentials: CREDENTIALS,
+        body: JSON.stringify({ summaries }),
+      },
+    )
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (typeof parsed.consolidatedSummary !== 'string') {
+    return { ok: false, ...MANAGER_UNAVAILABLE }
+  }
+  return { ok: true, data: parsed.consolidatedSummary }
 }
 
 export async function saveManagerComments(

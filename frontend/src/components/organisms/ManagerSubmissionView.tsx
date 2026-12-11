@@ -46,6 +46,12 @@ export interface ManagerSubmissionViewProps {
   summaryError: string | null
   summaryOpen: boolean
   onToggleSummary: () => void
+  /** The opt-in consolidated summary over the individual ones; generated
+      only when the manager clicks the card's header button. */
+  consolidated: string | null
+  consolidatedLoading: boolean
+  consolidatedError: string | null
+  onRequestConsolidated: () => void
 }
 
 /** One reportee's submitted review, laid out like the Employee Form the
@@ -75,6 +81,10 @@ export function ManagerSubmissionView({
   summaryError,
   summaryOpen,
   onToggleSummary,
+  consolidated,
+  consolidatedLoading,
+  consolidatedError,
+  onRequestConsolidated,
 }: ManagerSubmissionViewProps) {
   const [comments, setComments] = useState<Record<AssessmentQuestionId, string>>({
     contribution: data.managerComments.contribution,
@@ -282,7 +292,15 @@ export function ManagerSubmissionView({
         />
       ) : null}
       {summaryOpen ? (
-        <DocumentSummariesPanel summary={summary} loading={summaryLoading} error={summaryError} />
+        <DocumentSummariesPanel
+          summary={summary}
+          loading={summaryLoading}
+          error={summaryError}
+          consolidated={consolidated}
+          consolidatedLoading={consolidatedLoading}
+          consolidatedError={consolidatedError}
+          onRequestConsolidated={onRequestConsolidated}
+        />
       ) : null}
       <div className="form-actions">
         {ratingBlocks && !saveError ? (

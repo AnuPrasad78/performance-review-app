@@ -1,12 +1,15 @@
 """Wire contracts for the AI document summaries the manager view renders.
 
-The route's single response model carries the per-document outcomes (the
-skips are values of `status`, never errors) beside the consolidated summary.
+The summary route's response model carries the per-document outcomes (the
+skips are values of `status`, never errors); the consolidated summary is a
+separate opt-in route whose body is the individual summaries to synthesize.
 Summaries are generated on demand and never persisted — these models exist
-only for the response body.
+only for request and response bodies.
 """
 
 from typing import Literal
+
+from pydantic import Field
 
 from app.schemas.base import ApiModel
 
@@ -21,5 +24,13 @@ class DocumentSummaryOut(ApiModel):
 
 class EvaluationDocumentSummaryOut(ApiModel):
     documents: list[DocumentSummaryOut]
-    #: None when nothing was summarizable — there is nothing to consolidate.
-    consolidated_summary: str | None
+
+
+class ConsolidatedSummaryIn(ApiModel):
+    #: The individual summaries to reduce over. Two at minimum: with one
+    #: there is nothing to synthesize across.
+    summaries: list[str] = Field(min_length=2)
+
+
+class ConsolidatedSummaryOut(ApiModel):
+    consolidated_summary: str

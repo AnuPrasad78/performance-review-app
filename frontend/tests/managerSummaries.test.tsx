@@ -1,10 +1,11 @@
 /** The AI document summaries surface: the summaries card's states (results,
-    loading, every error envelope), the status words the manager reads, and
-    the Summarize action riding the attachments panel. Component tests — no
-    fetch, no network. */
+    loading, every error envelope), the opt-in consolidated summary and its
+    own states, the status words the manager reads, and the Summarize action
+    riding the attachments panel. Component tests — no fetch, no network. */
 
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
 import { DocumentSummariesPanel } from '../src/components/organisms/DocumentSummariesPanel'
 import { summaryErrorCopy, summaryStatusTone } from '../src/lib/documentSummaries'
 import type { DocumentSummary, EvaluationDocumentSummary } from '../src/lib/types'
@@ -15,34 +16,185 @@ function summaryFixture(): EvaluationDocumentSummary {
     { documentId: 2, fileName: 'scan.png', status: 'document_not_summarizable', summary: null },
     { documentId: 3, fileName: 'blank.pdf', status: 'document_empty', summary: null },
   ]
-  return { documents, consolidatedSummary: 'A strong year anchored by the intake rewrite.' }
+  return { documents }
+}
+
+function twoSummariesFixture(): EvaluationDocumentSummary {
+  const documents: DocumentSummary[] = [
+    { documentId: 1, fileName: 'goals.docx', status: 'summarized', summary: 'Delivered the intake rewrite on time.' },
+    { documentId: 4, fileName: 'certificates.pdf', status: 'summarized', summary: 'Renewed the cloud certification.' },
+    { documentId: 3, fileName: 'blank.pdf', status: 'document_empty', summary: null },
+  ]
+  return { documents }
+}
+
+const DEFAULT_CONSOLIDATED = {
+  consolidated: null as string | null,
+  consolidatedLoading: false,
+  consolidatedError: null as string | null,
+  onRequestConsolidated: () => undefined,
 }
 
 describe('DocumentSummariesPanel', () => {
-  it('renders the consolidated summary and every per-document status', () => {
-    render(<DocumentSummariesPanel summary={summaryFixture()} loading={false} error={null} />)
+  it('renders every per-document status without a consolidated summary until asked', () => {
+    render(
+      <DocumentSummariesPanel
+        summary={summaryFixture()}
+        loading={false}
+        error={null}
+        {...DEFAULT_CONSOLIDATED}
+      />,
+    )
 
-    expect(screen.getByText('Consolidated summary')).toBeInTheDocument()
-    expect(
-      screen.getByText('A strong year anchored by the intake rewrite.'),
-    ).toBeInTheDocument()
     expect(screen.getByText('goals.docx')).toBeInTheDocument()
     expect(screen.getByText('Delivered the intake rewrite on time.')).toBeInTheDocument()
     expect(screen.getByText('Summarised')).toBeInTheDocument()
     expect(screen.getByText('Not summarizable')).toBeInTheDocument()
     expect(screen.getByText('Empty document')).toBeInTheDocument()
     expect(screen.getByText('Auto-extracted. Check the original before relying on it.')).toBeInTheDocument()
+    expect(screen.queryByText('Consolidated summary')).toBeNull()
+  })
+
+  it('keeps one header button per card: no consolidated action below two summaries', () => {
+    const single: EvaluationDocumentSummary = {
+      documents: [
+        { documentId: 1, fileName: 'goals.docx', status: 'summarized', summary: 'Delivered the intake rewrite on time.' },
+      ],
+    }
+    render(
+      <DocumentSummariesPanel
+        summary={single}
+        loading={false}
+        error={null}
+        {...DEFAULT_CONSOLIDATED}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: 'Consolidated summary' })).toBeNull()
+  })
+
+  it('offers the consolidated action once two documents have summaries and calls through on click', async () => {
+    const user = userEvent.setup()
+    const onRequestConsolidated = vi.fn()
+    render(
+      <DocumentSummariesPanel
+        summary={twoSummariesFixture()}
+        loading={false}
+        error={null}
+        {...DEFAULT_CONSOLIDATED}
+        onRequestConsolidated={onRequestConsolidated}
+      />,
+    )
+
+    const button = screen.getByRole('button', { name: 'Consolidated summary' })
+    await user.click(button)
+
+    expect(onRequestConsolidated).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the consolidated result only after the manager asked for it', () => {
+    render(
+      <DocumentSummariesPanel
+        summary={twoSummariesFixture()}
+        loading={false}
+        error={null}
+        {...DEFAULT_CONSOLIDATED}
+        consolidated="A strong year anchored by the intake rewrite."
+      />,
+    )
+
+    expect(screen.getByText('A strong year anchored by the intake rewrite.')).toBeInTheDocument()
+  })
+
+  it('reads the consolidation states without disturbing the individual summaries', () => {
+    render(
+      <DocumentSummariesPanel
+        summary={summaryFixture()}
+        loading={false}
+        error={null}
+        {...DEFAULT_CONSOLIDATED}
+        consolidatedLoading
+        consolidatedError="The summary service is unavailable right now. Try again shortly."
+      />,
+    )
+
+    expect(screen.getByRole('status')).toHaveTextContent('Consolidating the individual summaries')
+    expect(screen.getByRole('alert')).toHaveTextContent('summary service is unavailable')
+    expect(screen.getByText('Delivered the intake rewrite on time.')).toBeInTheDocument()
+  })
+
+  it('folds each document summary under its chevron, keeping the status pill', async () => {
+    const user = userEvent.setup()
+    render(
+      <DocumentSummariesPanel
+        summary={twoSummariesFixture()}
+        loading={false}
+        error={null}
+        {...DEFAULT_CONSOLIDATED}
+      />,
+    )
+
+    const row = screen.getByText('goals.docx').closest('button')
+    if (row === null) throw new Error('row toggle not found')
+    await user.click(row)
+
+    expect(screen.queryByText('Delivered the intake rewrite on time.')).toBeNull()
+    expect(row).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('Renewed the cloud certification.')).toBeInTheDocument()
+
+    await user.click(row)
+    expect(screen.getByText('Delivered the intake rewrite on time.')).toBeInTheDocument()
+  })
+
+  it('folds the consolidated summary the same way once it is shown', async () => {
+    const user = userEvent.setup()
+    const { container } = render(
+      <DocumentSummariesPanel
+        summary={twoSummariesFixture()}
+        loading={false}
+        error={null}
+        {...DEFAULT_CONSOLIDATED}
+        consolidated="A strong year anchored by the intake rewrite."
+      />,
+    )
+
+    const lead = container.querySelector<HTMLElement>('.summaries-panel__toggle--lead')
+    if (lead === null) throw new Error('consolidated toggle not found')
+    if (lead === null) throw new Error('consolidated toggle not found')
+    expect(lead).toHaveAttribute('aria-expanded', 'true')
+
+    await user.click(lead)
+
+    expect(lead).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('A strong year anchored by the intake rewrite.')).toBeNull()
+
+    await user.click(lead)
+    expect(screen.getByText('A strong year anchored by the intake rewrite.')).toBeInTheDocument()
   })
 
   it('reads the skips as statuses, never as error alerts', () => {
-    render(<DocumentSummariesPanel summary={summaryFixture()} loading={false} error={null} />)
+    render(
+      <DocumentSummariesPanel
+        summary={summaryFixture()}
+        loading={false}
+        error={null}
+        {...DEFAULT_CONSOLIDATED}
+      />,
+    )
 
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getAllByText(/Not summarizable|Empty document/)).toHaveLength(2)
   })
 
   it('shows the loading state while the summaries run', () => {
-    render(<DocumentSummariesPanel summary={null} loading error={null} />)
+    render(
+      <DocumentSummariesPanel
+        summary={null}
+        loading
+        error={null}
+        {...DEFAULT_CONSOLIDATED}
+      />,
+    )
 
     expect(screen.getByRole('status')).toHaveTextContent('Summarizing the attached documents')
     expect(screen.queryByText('Consolidated summary')).toBeNull()
@@ -54,6 +206,7 @@ describe('DocumentSummariesPanel', () => {
         summary={null}
         loading={false}
         error="The summary service is unavailable right now. Try again shortly."
+        {...DEFAULT_CONSOLIDATED}
       />,
     )
 

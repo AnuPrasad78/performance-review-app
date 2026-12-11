@@ -396,11 +396,16 @@ export interface DocumentSummary {
 
 export interface EvaluationDocumentSummary {
   documents: DocumentSummary[]
-  consolidatedSummary: string | null
 }
 
 export type ReporteeDocumentSummaryResult =
   | { ok: true; data: EvaluationDocumentSummary }
+  | { ok: false; detail: string; code: string }
+
+/** The opt-in consolidated summary (POST …/documents/consolidated-summary):
+    generated only when the manager asks for it, never stored. */
+export type ConsolidatedSummaryResult =
+  | { ok: true; data: string }
   | { ok: false; detail: string; code: string }
 
 /** Presence-shaped partial update: provided members move, omitted ones stand.
