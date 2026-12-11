@@ -42,6 +42,7 @@ function wire(name: string, employeeId: string): SelfEvaluationWire {
       status: 'Active',
       joiningDate: '',
     },
+    status: 'self_evaluation_completed',
     reviewYear: 2026,
     submissionDeadline: '2027-01-15T10:00:00+00:00',
     goalSubmissionDeadline: '2027-02-15',

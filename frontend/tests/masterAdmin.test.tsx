@@ -148,6 +148,7 @@ const OPEN_EVALUATION: SelfEvaluationWire = {
     status: 'Active',
     joiningDate: '',
   },
+  status: 'self_evaluation_in_progress',
   reviewYear: 2026,
   submissionDeadline: '2027-01-15T10:00:00+00:00',
   goalSubmissionDeadline: '2027-02-15',

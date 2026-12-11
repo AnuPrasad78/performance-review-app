@@ -186,6 +186,8 @@ export function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
   const responses = topicResponsesFrom(value.responses)
   const managerComments = topicResponsesFrom(value.managerComments)
   if (responses === null || managerComments === null) return null
+  const status = value.status as ReviewStatus
+  if (!BOARD_STATUSES.includes(status)) return null
   if (!(value.managerRating === null || typeof value.managerRating === 'number')) return null
   if (typeof value.managerOverallComments !== 'string') return null
   if (typeof value.commitmentsEditable !== 'boolean') return null
@@ -214,6 +216,7 @@ export function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
   if (!(value.lastSavedAt === null || typeof value.lastSavedAt === 'string')) return null
   return {
     employee,
+    status,
     reviewYear: value.reviewYear,
     submissionDeadline: value.submissionDeadline,
     goalSubmissionDeadline: value.goalSubmissionDeadline,

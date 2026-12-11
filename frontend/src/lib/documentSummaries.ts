@@ -32,3 +32,13 @@ const ERROR_COPY: Record<string, string> = {
 export function summaryErrorCopy(detail: string, code: string): string {
   return ERROR_COPY[code] ?? detail
 }
+
+/** The AI summaries arrive as '- ' bullet lines; split them into display
+    items, tolerating a stray paragraph that came back without any. */
+export function summaryBullets(summary: string): readonly string[] {
+  const lines = summary
+    .split('\n')
+    .map((line) => line.replace(/^[-•*]\s*/, '').trim())
+    .filter((line) => line !== '')
+  return lines.length > 0 ? lines : [summary.trim()]
+}

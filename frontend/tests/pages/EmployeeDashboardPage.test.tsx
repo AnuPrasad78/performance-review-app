@@ -107,6 +107,7 @@ function profileWire(overrides: Record<string, unknown> = {}): Record<string, un
 function openWire(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     employee: profileWire(),
+    status: 'self_evaluation_in_progress',
     reviewYear: 2026,
     submissionDeadline: '2027-01-15T10:00:00+00:00',
     goalSubmissionDeadline: '2027-02-15',
@@ -741,11 +742,13 @@ describe('EmployeeDashboardPage — forward commitments', () => {
     )
 
     render(page())
-    // The submitted banner carries the announcement, the note's lock date,
+    // The submitted banner carries the announcement, the note's lock fact,
     // and the download action; the goals sheet is the only content below it,
     // and Update commitments swaps it for the read-only preview.
     expect(await screen.findByText('Self-evaluation submitted successfully.')).toBeInTheDocument()
-    expect(screen.getByText((_, element) => element?.className === 'submitted-banner__note')).toHaveTextContent('Feb. 15, 2027')
+    expect(
+      screen.getByText((_, element) => element?.className === 'submitted-banner__note'),
+    ).toHaveTextContent('stay editable until your manager completes their review')
     expect(screen.getByRole('button', { name: 'Download self-evaluation' })).toBeInTheDocument()
     expect(document.querySelector('.steps-nav')).not.toBeInTheDocument()
     expect(screen.getByDisplayValue('Own the intake rewrite')).toBeInTheDocument()
@@ -777,7 +780,7 @@ describe('EmployeeDashboardPage — forward commitments', () => {
     expect(reArmed).toBeEnabled()
   })
 
-  it('names the goal setting deadline when the cycle dates none', async () => {
+  it('keeps the note sentence whole when the cycle dates no goal deadline', async () => {
     vi.stubGlobal(
       'fetch',
       apiReturning(
@@ -787,7 +790,7 @@ describe('EmployeeDashboardPage — forward commitments', () => {
 
     render(page())
     const note = await screen.findByText((_, element) => element?.className === 'submitted-banner__note')
-    expect(note).toHaveTextContent('stay editable until the goal setting deadline')
+    expect(note).toHaveTextContent('stay editable until your manager completes their review')
   })
 })
 

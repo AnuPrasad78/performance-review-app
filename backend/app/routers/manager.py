@@ -7,7 +7,7 @@ services this router delegates to.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 
 from app.core.ai import get_ai_client
 from app.core.ai.base import LlmProvider
@@ -58,7 +58,7 @@ from app.schemas.manager import (
     MeetingOut,
     ReporteeReminderOut,
 )
-from app.schemas.self_evaluation import SelfEvaluationOut
+from app.schemas.self_evaluation import BoardStatus, SelfEvaluationOut
 from app.services import delegation_service, manager_view, meeting_service
 from app.services.manager_access import is_manager
 
@@ -88,11 +88,13 @@ async def list_reportees(
     cycle_repository: Annotated[
         ReviewCycleRepository, Depends(get_review_cycle_repository)
     ],
+    status: Annotated[list[BoardStatus] | None, Query()] = None,
 ) -> ManagerReporteeList:
     return await manager_view.reportees(
         user,
         employee_repository=employee_repository,
         cycle_repository=cycle_repository,
+        status=status,
     )
 
 
@@ -429,6 +431,31 @@ async def save_reportee_manager_comments(
         user,
         employee_id,
         patch,
+        employee_repository=employee_repository,
+        cycle_repository=cycle_repository,
+    )
+
+
+@router.post(
+    "/manager/reportees/{employee_id}/submit-review",
+    response_model=SelfEvaluationOut,
+)
+async def submit_reportee_review(
+    employee_id: str,
+    user: Annotated[AuthUser, Depends(get_manager_user)],
+    employee_repository: Annotated[
+        EmployeeRepository, Depends(get_employee_repository)
+    ],
+    cycle_repository: Annotated[
+        ReviewCycleRepository, Depends(get_review_cycle_repository)
+    ],
+) -> SelfEvaluationOut:
+    """The manager's Submit: closes their evaluation of the reportee — the
+    lifecycle word becomes manager_evaluation_completed and the goal sheet
+    locks on both sides."""
+    return await manager_view.submit_reportee_review(
+        user,
+        employee_id,
         employee_repository=employee_repository,
         cycle_repository=cycle_repository,
     )

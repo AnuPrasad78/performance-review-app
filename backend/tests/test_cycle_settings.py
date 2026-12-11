@@ -1,7 +1,7 @@
-"""GET/PUT /api/cycle-settings contract: admin-only access, friendly date
-order errors, and the upsert-by-review-year behavior (new year becomes the
-cycle employees answer into). Repositories are stubbed, so no database is
-involved."""
+"""GET/PUT /api/cycle-settings contract: the open read and the admin-only
+save, friendly date order errors, and the upsert-by-review-year behavior
+(new year becomes the cycle employees answer into). Repositories are
+stubbed, so no database is involved."""
 
 import datetime
 
@@ -237,7 +237,7 @@ def test_put_requires_a_deadline_with_an_offset() -> None:
     assert response.status_code == 422
 
 
-def test_settings_routes_reject_a_non_admin_identity() -> None:
+def test_read_is_open_but_the_save_stays_admin_only() -> None:
     client, _ = make_client([stored_cycle(2026, datetime.datetime(2027, 1, 15, 10, 0, tzinfo=UTC))])
 
     get_response = client.get("/api/cycle-settings", headers=EMPLOYEE)
@@ -245,7 +245,7 @@ def test_settings_routes_reject_a_non_admin_identity() -> None:
         "/api/cycle-settings", json=VALID_SETTINGS, headers=EMPLOYEE
     )
 
-    assert get_response.status_code == 403
+    assert get_response.status_code == 200
+    assert get_response.json()["managerReviewEnd"] == "2027-02-14"
     assert put_response.status_code == 403
-    assert get_response.json()["code"] == "admin_required"
     assert put_response.json()["code"] == "admin_required"

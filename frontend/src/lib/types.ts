@@ -326,6 +326,9 @@ export interface TopicResponses {
     clock math for open/closed decisions. */
 export interface SelfEvaluationWire {
   employee: Employee
+  /** The stored lifecycle word in wire form — the review's stage as the
+      server stores it (the manager view's "Review done" reads it). */
+  status: ReviewStatus
   reviewYear: number
   submissionDeadline: string
   /** The day the submitted review's forward commitments lock — the date the

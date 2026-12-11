@@ -1,7 +1,10 @@
-"""Admin endpoints for review-cycle settings.
+"""Review-cycle settings endpoints.
 
-Both routes authenticate through get_admin_user (role gate in core/auth.py
-stacked on the stub identity). Routers stay thin by rule: the use cases —
+The read is every signed-in user's: the published cycle calendar is not
+confidential — employees, managers and the console personas all render
+their own deadlines and phase dates from it (the manager board's "Due"
+line, the admin's settings page) — so it answers through get_current_user.
+The upsert stays admin-gated; routers stay thin by rule: the use cases —
 read and upsert — live in the service. The save also writes the master
 admin's activity ledger with the year it touched; the read writes nothing.
 """
@@ -10,7 +13,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from app.core.auth import AuthUser, get_admin_user
+from app.core.auth import AuthUser, get_admin_user, get_current_user
 from app.models.admin_activity import ACTION_CYCLE_SETTINGS_UPDATED
 from app.repositories.admin_activity_repository import (
     AdminActivityRepository,
@@ -29,7 +32,7 @@ router = APIRouter(tags=["cycle-settings"])
 
 @router.get("/cycle-settings", response_model=CycleSettingsOut)
 async def read_cycle_settings(
-    _admin: Annotated[AuthUser, Depends(get_admin_user)],
+    _user: Annotated[AuthUser, Depends(get_current_user)],
     cycle_repository: Annotated[
         ReviewCycleRepository, Depends(get_review_cycle_repository)
     ],

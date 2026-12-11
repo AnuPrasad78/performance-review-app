@@ -191,6 +191,7 @@
   padding: 2px 10px;
   border-radius: 99px;
   align-items: center;
+  text-transform: none;
 }
 .theme-manager .pill--approved { color: #1b7f5c; background: #e3f5ee; border-color: #b8dfd0; }
 .theme-manager .pill--pending { color: #b45f06; background: #fff3e0; border-color: #f0d3b4; }
@@ -293,8 +294,6 @@
   flex-wrap: wrap;
   align-items: center;
 }
-.theme-manager .reportees-board__filters--second { margin-top: 10px; }
-.theme-manager .chip b { opacity: 0.75; font-weight: 600; margin-left: 4px; }
 .theme-manager .reportees-board__search {
   flex: 1;
   min-width: 180px;
@@ -412,6 +411,19 @@
 .theme-manager .card .question-panel + .question-panel { margin-top: 14.4px; }
 .theme-manager .question-panel__columns > .textarea:first-child { margin-top: 23.6px; }
 .theme-manager .question-panel__columns .textarea { font-size: 12px; }
+/* the rating sheet's and the commitments' boxes read at the same 12px as
+   the question panels, so the whole submission page's text matches */
+.theme-manager .rating-panel .textarea,
+.theme-manager .commitments .textarea { font-size: 12px; }
+.theme-manager .rating-panel__value { font-size: 16px; }
+/* the card is a column flex: the reader's action (View summary) reads as a
+   content-width button on the left, not a stretched full-width bar */
+.theme-manager .documents-panel > .btn--ghost { align-self: flex-start; }
+/* the summaries row's chevron leads the file name and reads bold */
+.theme-manager .summaries-panel__toggle .icon { stroke-width: 2.6; }
+/* the open review's action row splits: the way back on the left, the
+   schedule action on the right */
+.theme-manager .form-actions.wizard-actions { justify-content: space-between; }
 
 /* 14. Meeting scheduler — the card's stacked fields breathe: the default
    block flow butts every row against the one above it (0px gap), so the
@@ -427,3 +439,126 @@
    the question and its buttons sit close together. */
 .theme-manager .modal__body { padding: 18px 20px 6px; }
 .theme-manager .modal__actions { padding: 10px 16px 16px; }
+
+/* 16. Review cycle status panel — the two-phase stat board above the
+   reviews tabs: phase tiles carry their own washes from the status mock
+   (grey / amber / teal for self-eval, teal fill / green for the manager
+   phase), the arrow between them is a muted grey, and the progress bar
+   below splits the team across the three self-eval stages. */
+.theme-manager .cycle-status {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.theme-manager .cycle-status__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.theme-manager .cycle-status__title {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+}
+.theme-manager .cycle-status__count {
+  font-size: 14px;
+  font-weight: 400;
+  color: #9fb3ba;
+}
+.theme-manager .cycle-status__due {
+  font-size: 14px;
+  color: #9fb3ba;
+}
+.theme-manager .cycle-status__card {
+  background: var(--surface);
+  border: 1px solid var(--line-grey);
+  border-radius: 14px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.theme-manager .cycle-status__phases {
+  display: flex;
+  gap: 16px;
+  align-items: stretch;
+}
+.theme-manager .cycle-status__phase {
+  flex: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.theme-manager .cycle-status__phase:last-child { flex: 2; }
+.theme-manager .cycle-status__label {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #4a5c63;
+}
+.theme-manager .cycle-status__tiles {
+  display: flex;
+  gap: 10px;
+  flex: 1;
+}
+.theme-manager .cycle-status__tile {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 12px;
+  min-width: 0;
+}
+.theme-manager .cycle-status__tile--grey { background: #eef1f2; color: #14252b; }
+.theme-manager .cycle-status__tile--amber { background: #fbf0df; color: #5e3a05; }
+.theme-manager .cycle-status__tile--teal { background: #ddf0f2; color: #0f4d55; }
+.theme-manager .cycle-status__tile--fill { background: #2f8f9c; color: #ffffff; }
+.theme-manager .cycle-status__tile--green { background: #e4f1e8; color: #1e4d2e; }
+/* tiles are the board's filters: hover lifts with a shadow (no ring), and
+   the active tile keeps its ring so the narrowed board stays accountable */
+.theme-manager .cycle-status__tile {
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+}
+.theme-manager .cycle-status__tile:hover {
+  box-shadow: 0 3px 10px rgba(8, 24, 32, 0.18);
+}
+.theme-manager .cycle-status__tile--active {
+  outline: 2px solid var(--teal-deep);
+  outline-offset: 2px;
+}
+.theme-manager .cycle-status__num {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.theme-manager .cycle-status__name { font-size: 14px; }
+.theme-manager .cycle-status__sub { font-size: 13px; opacity: 0.85; }
+.theme-manager .cycle-status__arrow {
+  width: 22px;
+  height: 22px;
+  align-self: center;
+  color: #6b7a80;
+  flex: none;
+}
+
+/* narrow rows: the phases stack, the arrow turns 90° and the tiles wrap */
+@media (max-width: 900px) {
+  .theme-manager .cycle-status__phases {
+    flex-direction: column;
+    gap: 14px;
+  }
+  .theme-manager .cycle-status__arrow { transform: rotate(90deg); }
+}
+@media (max-width: 640px) {
+  .theme-manager .cycle-status__tiles {
+    flex-direction: column;
+  }
+}

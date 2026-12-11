@@ -51,7 +51,7 @@ describe('DocumentSummariesPanel', () => {
     expect(screen.getByText('Summarised')).toBeInTheDocument()
     expect(screen.getByText('Not summarizable')).toBeInTheDocument()
     expect(screen.getByText('Empty document')).toBeInTheDocument()
-    expect(screen.getByText('Auto-extracted. Check the original before relying on it.')).toBeInTheDocument()
+    expect(screen.getByText('AI-generated content. Please verify against the original document.')).toBeInTheDocument()
     expect(screen.queryByText('Consolidated summary')).toBeNull()
   })
 

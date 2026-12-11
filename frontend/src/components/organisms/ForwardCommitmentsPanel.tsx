@@ -29,6 +29,9 @@ export interface ForwardCommitmentsPanelProps {
       keeps the disabled placeholder column. */
   managerEditable?: boolean
   onManagerChange?: (id: number, value: string) => void
+  /** The inner bold heading, for renders that sit under no card caption;
+      the manager view's card already captions the block, so it hides it. */
+  heading?: boolean
 }
 
 export function ForwardCommitmentsPanel({
@@ -39,6 +42,7 @@ export function ForwardCommitmentsPanel({
   onRemove,
   managerEditable,
   onManagerChange,
+  heading = true,
 }: ForwardCommitmentsPanelProps) {
   /* The words column's one lock: manager editability. The employee's wizard
      and submitted view both leave it disabled (managerEditable absent);
@@ -47,7 +51,7 @@ export function ForwardCommitmentsPanel({
   const wordsDisabled = !managerEditable
   return (
     <div className="commitments">
-      <h3 className="question-panel__title">Forward commitments for 2027</h3>
+      {heading ? <h3 className="question-panel__title">Forward commitments for 2027</h3> : null}
       <p className="commitments__note">
         Note: This will be documented as part of your goal-setting process
       </p>

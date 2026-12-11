@@ -23,13 +23,21 @@ lifecycle — status moves are their own feature, not this one.
 """
 
 import datetime
+from collections.abc import Sequence
 
 from app.core.ai.base import LlmProvider
 from app.core.auth import AuthUser
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.models.employee import Employee
-from app.models.evaluation import RESPONSE_TOPICS, Evaluation
+from app.models.evaluation import (
+    RESPONSE_TOPICS,
+    STATUS_IN_MANAGER_REVIEW,
+    STATUS_MANAGER_EVALUATION_COMPLETED,
+    STATUS_MANAGER_EVALUATION_IN_PROGRESS,
+    STATUS_SELF_EVALUATION_COMPLETED,
+    Evaluation,
+)
 from app.models.review_cycle import ReviewCycle
 from app.repositories.document_repository import DocumentRepository
 from app.repositories.employee_repository import EmployeeRepository
@@ -47,7 +55,7 @@ from app.schemas.manager import (
     ManagerReporteeList,
     ReporteeReminderOut,
 )
-from app.schemas.self_evaluation import ReviewStatusEntry, SelfEvaluationOut
+from app.schemas.self_evaluation import BoardStatus, ReviewStatusEntry, SelfEvaluationOut
 from app.services.document_summarizer import (
     consolidate_document_summaries,
     summarize_evaluation_documents,
@@ -134,18 +142,25 @@ async def reportees(
     user: AuthUser,
     employee_repository: EmployeeRepository,
     cycle_repository: ReviewCycleRepository,
+    status: Sequence[BoardStatus] | None = None,
 ) -> ManagerReporteeList:
+    """The direct-report board. `status` (the wire words, repeated query
+    params) narrows the board server-side; the stored lifecycle word decides
+    membership, so a row is exactly one tile's concern and the union params
+    carry the merged-tile cases."""
     _cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
-    return ManagerReporteeList(
-        reportees=[
-            ReviewStatusEntry(
-                employee=to_row(employee),
-                status=_board_status(evaluation),
-                submitted_at=_signed_at(evaluation),
-            )
-            for employee, evaluation in pairs
-        ]
-    )
+    entries = [
+        ReviewStatusEntry(
+            employee=to_row(employee),
+            status=_board_status(evaluation),
+            submitted_at=_signed_at(evaluation),
+        )
+        for employee, evaluation in pairs
+    ]
+    if status is not None:
+        wanted = set(status)
+        entries = [entry for entry in entries if entry.status in wanted]
+    return ManagerReporteeList(reportees=entries)
 
 
 async def reportee_evaluation(
@@ -285,6 +300,12 @@ def save_columns(
     """The manager columns' rule set the two authorized paths share — the
     owner's save here and the covered save through the delegations
     service — so the stamps and validations exist once, in save order."""
+    if evaluation.status == STATUS_MANAGER_EVALUATION_COMPLETED:
+        raise AppError(
+            "This review was submitted and is locked.",
+            code="review_done_locked",
+            status_code=409,
+        )
     if (
         patch.manager_comments is None
         and patch.manager_rating is None
@@ -300,6 +321,10 @@ def save_columns(
         )
     if evaluation.manager_started_at is None:
         evaluation.manager_started_at = datetime.datetime.now(datetime.UTC)
+    if evaluation.status in (STATUS_SELF_EVALUATION_COMPLETED, STATUS_IN_MANAGER_REVIEW):
+        # The first save opens the manager's own stage of the lifecycle, so
+        # the board reads "You're reviewing" from the moment work begins.
+        evaluation.status = STATUS_MANAGER_EVALUATION_IN_PROGRESS
     if patch.manager_comments is not None:
         by_id = patch.manager_comments.model_dump()
         for _topic, _employee_column, manager_column in RESPONSE_TOPICS:
@@ -309,9 +334,42 @@ def save_columns(
     if patch.manager_overall_comments is not None:
         evaluation.manager_overall_comments = patch.manager_overall_comments
     if patch.commitment_comments is not None:
-        enforce_commitment_comments(evaluation, cycle, patch.commitment_comments)
+        enforce_commitment_comments(evaluation, patch.commitment_comments)
         evaluation.manager_commitment_comments = list(patch.commitment_comments)
 
+    return render_document(reportee, cycle, evaluation)
+
+
+async def submit_reportee_review(
+    user: AuthUser,
+    employee_id: str,
+    *,
+    employee_repository: EmployeeRepository,
+    cycle_repository: ReviewCycleRepository,
+) -> SelfEvaluationOut:
+    """The manager's Submit: closes their evaluation of one reportee for
+    good — the row's lifecycle word becomes MANAGER_EVALUATION_COMPLETED and
+    both sides' goal-sheet editing locks behind it (no reopen; a correction
+    goes through a new save request's denial, not this route). The rating
+    and overall comment are the submit's two required slots."""
+    cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
+    reportee, evaluation = _reportee_pair(employee_id, pairs)
+    evaluation = _submitted_evaluation(evaluation)
+    if evaluation.status == STATUS_MANAGER_EVALUATION_COMPLETED:
+        raise AppError(
+            "This review was already submitted.",
+            code="review_done_locked",
+            status_code=409,
+        )
+    if evaluation.manager_rating is None or (
+        evaluation.manager_overall_comments or ""
+    ).strip() == "":
+        raise AppError(
+            "Complete your manager rating and overall comments before submitting.",
+            code="review_incomplete",
+            status_code=409,
+        )
+    evaluation.status = STATUS_MANAGER_EVALUATION_COMPLETED
     return render_document(reportee, cycle, evaluation)
 
 
