@@ -35,6 +35,7 @@ from app.core.config import Settings, get_settings
 from app.models.admin_activity import (
     ACTION_ROSTER_CSV_ANALYZED,
     ACTION_ROSTER_IMPORT_APPLIED,
+    ACTION_USER_EDITED,
 )
 from app.repositories.admin_activity_repository import (
     AdminActivityRepository,
@@ -169,13 +170,27 @@ async def export_employees(
 async def patch_employee_record(
     employee_id: str,
     patch: EmployeePatch,
-    _editor: Annotated[AuthUser, Depends(get_edit_users_access)],
+    editor: Annotated[AuthUser, Depends(get_edit_users_access)],
     repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
+    activity_repository: Annotated[
+        AdminActivityRepository, Depends(get_admin_activity_repository)
+    ],
 ) -> RosterEmployeeOut:
     """One employee's roster write — the Users table's Active/Inactive flip
     and the profile card's field form send subsets of the same patch; the
-    service validates, and the stored row's roster render comes back."""
+    service validates, and the stored row's roster render comes back. The
+    edit rides the master admin's ledger too: who edited whom, and which
+    members the patch carried (the presence-shaped set, wire-cased)."""
     employee = await patch_employee(employee_id, patch, repository)
+    await record(
+        activity_repository,
+        editor,
+        ACTION_USER_EDITED,
+        detail={
+            "employeeId": employee_id,
+            "changes": patch.model_dump(mode="json", by_alias=True, exclude_unset=True),
+        },
+    )
     return to_row(employee)
 
 
