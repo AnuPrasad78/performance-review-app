@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '../atoms/Button'
 import { Card } from '../atoms/Card'
@@ -30,6 +30,10 @@ export interface SupportingDocumentsPanelProps {
   /** Explainer line under the title; null hides it — reader-facing renders
       don't upload-talk. */
   prompt?: string | null
+  /** A reader-placed action rendered inside the card under the prompt (the
+      manager review's View summary), so the panel itself stays attachment
+      vocabulary only. */
+  actionSlot?: ReactNode
 }
 
 const ACCEPTED_FILES =
@@ -66,6 +70,7 @@ export function SupportingDocumentsPanel({
   onDownload,
   caption,
   prompt,
+  actionSlot,
 }: SupportingDocumentsPanelProps) {
   const resolvedCaption =
     caption ?? (purpose === 'prior-manager' ? DEFAULT_CAPTION : EVIDENCE_CAPTION)
@@ -193,6 +198,7 @@ export function SupportingDocumentsPanel({
       {resolvedPrompt !== null ? (
         <p className="muted documents-panel__prompt">{resolvedPrompt}</p>
       ) : null}
+      {actionSlot !== undefined ? actionSlot : null}
       {!readOnly ? (
         <>
           <Button variant="ghost" busy={busy} onClick={() => inputRef.current?.click()}>

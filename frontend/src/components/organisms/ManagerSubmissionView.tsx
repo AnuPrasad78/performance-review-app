@@ -38,9 +38,9 @@ export interface ManagerSubmissionViewProps {
   docsBusy: boolean
   docsError: string | null
   onDownload: (document: SupportingDocument) => void
-  /** The on-demand AI summaries, opened from the review flow's "View
-      summary" action (the entry point the review screen owns, not the
-      attachment panel); the first open fetches, nothing is persisted. */
+  /** The on-demand AI summaries, opened from the "View summary" action that
+      rides the attachments card; the first open fetches, nothing is
+      persisted. */
   summary: EvaluationDocumentSummary | null
   summaryLoading: boolean
   summaryError: string | null
@@ -165,9 +165,9 @@ export function ManagerSubmissionView({
     (commitment, index) => ({ id: index + 1, ...commitment }),
   )
 
-  /** The review flow's summary entry point: offered exactly when the
-      employee attached documents, opening the summaries card (the first
-      open fetches them). */
+  /** The summary action rides the attachments card (the reader's entry
+      point for what the summaries summarize), offered exactly when the
+      employee attached documents; the first open fetches them. */
   const hasDocuments = !docsLoading && documents.length > 0
 
   return (
@@ -176,11 +176,6 @@ export function ManagerSubmissionView({
         <Button variant="ghost" onClick={onBack}>
           Back to team
         </Button>
-        {hasDocuments ? (
-          <Button variant="ghost" onClick={onToggleSummary}>
-            {summaryOpen ? 'Hide summary' : 'View summary'}
-          </Button>
-        ) : null}
         <Button variant="ghost" onClick={() => onSchedule(data.employee.employeeId)}>
           Schedule meeting
         </Button>
@@ -277,6 +272,13 @@ export function ManagerSubmissionView({
           onUpload={() => undefined}
           onDelete={() => undefined}
           onDownload={onDownload}
+          actionSlot={
+            hasDocuments ? (
+              <Button variant="ghost" onClick={onToggleSummary}>
+                {summaryOpen ? 'Hide summary' : 'View summary'}
+              </Button>
+            ) : undefined
+          }
         />
       ) : null}
       {summaryOpen ? (
