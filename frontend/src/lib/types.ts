@@ -379,6 +379,30 @@ export type SupportingDocumentDownloadResult =
   | { ok: true; blob: Blob }
   | { ok: false; detail: string; code: string }
 
+/** One document's outcome from the on-demand AI summary (GET
+    …/documents/summary): the skips are statuses the manager reads, never
+    errors, and nothing is stored server-side. */
+export type DocumentSummaryStatus =
+  | 'summarized'
+  | 'document_not_summarizable'
+  | 'document_empty'
+
+export interface DocumentSummary {
+  documentId: number
+  fileName: string
+  status: DocumentSummaryStatus
+  summary: string | null
+}
+
+export interface EvaluationDocumentSummary {
+  documents: DocumentSummary[]
+  consolidatedSummary: string | null
+}
+
+export type ReporteeDocumentSummaryResult =
+  | { ok: true; data: EvaluationDocumentSummary }
+  | { ok: false; detail: string; code: string }
+
 /** Presence-shaped partial update: provided members move, omitted ones stand.
     Mirrors backend SelfEvaluationPatch, employee-owned fields only. Note the
     patch's wire key is `selfRating` (backend SelfEvaluationPatch.self_rating)

@@ -18,15 +18,18 @@ import {
   fetchDelegatedReviews,
   fetchManagerMeetings,
   fetchMyCoverage,
+  fetchReporteeDocumentSummary,
   fetchReporteeDocuments,
   fetchReporteeEvaluation,
   saveDelegatedComments,
   saveManagerComments,
 } from '../lib/managerApi'
+import { summaryErrorCopy } from '../lib/documentSummaries'
 import type {
   DelegationWire,
   DelegatedReviewWire,
   Employee,
+  EvaluationDocumentSummary,
   ManagerCommentsPartial,
   ManagerMeeting,
   ManagerMeetingMode,
@@ -88,6 +91,14 @@ const NO_DOCS = {
   onDownload: () => undefined,
 }
 
+const NO_SUMMARY = {
+  summary: null as EvaluationDocumentSummary | null,
+  summaryLoading: false,
+  summaryError: null as string | null,
+  summaryOpen: false,
+  onToggleSummary: () => undefined,
+}
+
 function ReviewsSection({
   reportees,
   loaded,
@@ -108,6 +119,12 @@ function ReviewsSection({
   const [docsLoading, setDocsLoading] = useState(false)
   const [docsBusy, setDocsBusy] = useState(false)
   const [docsError, setDocsError] = useState<string | null>(null)
+  // The open review's on-demand AI summaries — fetched only when the
+  // manager opens them, never persisted; a different review resets them.
+  const [summary, setSummary] = useState<EvaluationDocumentSummary | null>(null)
+  const [summaryLoading, setSummaryLoading] = useState(false)
+  const [summaryError, setSummaryError] = useState<string | null>(null)
+  const [summaryOpen, setSummaryOpen] = useState(false)
 
   // Coverage: this manager's grants, the peer list, the covering flows.
   const [coverage, setCoverage] = useState<readonly DelegationWire[]>([])
@@ -170,6 +187,10 @@ function ReviewsSection({
     let cancelled = false
     setDocsLoading(true)
     setDocsError(null)
+    // The previous review's summaries never carry over — the new read starts clean.
+    setSummary(null)
+    setSummaryError(null)
+    setSummaryOpen(false)
     void fetchReporteeDocuments(openId).then((result) => {
       if (cancelled) return
       setDocsLoading(false)
@@ -223,6 +244,31 @@ function ReviewsSection({
     },
     [openId],
   )
+
+  /** The "View summary" toggle: opening fetches once (a failure keeps the
+      card open showing its mapped error; reopening reuses the verdict
+      until a different review resets it), closing just hides the card. */
+  const toggleSummary = useCallback((): void => {
+    if (openId === null) return
+    if (summaryOpen) {
+      setSummaryOpen(false)
+      return
+    }
+    setSummaryOpen(true)
+    if (summary !== null || summaryLoading) return
+    setSummaryLoading(true)
+    setSummaryError(null)
+    void fetchReporteeDocumentSummary(openId).then((result) => {
+      if (result.ok) {
+        setSummary(result.data)
+        setSummaryError(null)
+      } else {
+        setSummary(null)
+        setSummaryError(summaryErrorCopy(result.detail, result.code))
+      }
+      setSummaryLoading(false)
+    })
+  }, [openId, summary, summaryLoading, summaryOpen])
 
   const refreshCoverage = useCallback((): void => {
     void fetchMyCoverage().then((result) => {
@@ -323,6 +369,7 @@ function ReviewsSection({
             onSchedule={onSchedule}
             onSave={saveCovered}
             {...NO_DOCS}
+            {...NO_SUMMARY}
           />
         </>
       )
@@ -368,6 +415,11 @@ function ReviewsSection({
           docsBusy={docsBusy}
           docsError={docsError}
           onDownload={downloadDocument}
+          summary={summary}
+          summaryLoading={summaryLoading}
+          summaryError={summaryError}
+          summaryOpen={summaryOpen}
+          onToggleSummary={toggleSummary}
         />
       </>
     )

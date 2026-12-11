@@ -10,9 +10,11 @@ import { Textarea } from '../atoms/Textarea'
 import { OverallRatingPanel } from './OverallRatingPanel'
 import { ForwardCommitmentsPanel } from './ForwardCommitmentsPanel'
 import { SupportingDocumentsPanel } from './SupportingDocumentsPanel'
+import { DocumentSummariesPanel } from './DocumentSummariesPanel'
 import { QUESTION_LABELS, REVIEW_QUESTIONS } from '../../lib/selfEvaluationContent'
 import type {
   AssessmentQuestionId,
+  EvaluationDocumentSummary,
   ForwardCommitment,
   ManagerCommentsPartial,
   RatingValue,
@@ -36,6 +38,14 @@ export interface ManagerSubmissionViewProps {
   docsBusy: boolean
   docsError: string | null
   onDownload: (document: SupportingDocument) => void
+  /** The on-demand AI summaries, opened from the review flow's "View
+      summary" action (the entry point the review screen owns, not the
+      attachment panel); the first open fetches, nothing is persisted. */
+  summary: EvaluationDocumentSummary | null
+  summaryLoading: boolean
+  summaryError: string | null
+  summaryOpen: boolean
+  onToggleSummary: () => void
 }
 
 /** One reportee's submitted review, laid out like the Employee Form the
@@ -60,6 +70,11 @@ export function ManagerSubmissionView({
   docsBusy,
   docsError,
   onDownload,
+  summary,
+  summaryLoading,
+  summaryError,
+  summaryOpen,
+  onToggleSummary,
 }: ManagerSubmissionViewProps) {
   const [comments, setComments] = useState<Record<AssessmentQuestionId, string>>({
     contribution: data.managerComments.contribution,
@@ -150,12 +165,22 @@ export function ManagerSubmissionView({
     (commitment, index) => ({ id: index + 1, ...commitment }),
   )
 
+  /** The review flow's summary entry point: offered exactly when the
+      employee attached documents, opening the summaries card (the first
+      open fetches them). */
+  const hasDocuments = !docsLoading && documents.length > 0
+
   return (
     <>
       <div className="form-actions wizard-actions">
         <Button variant="ghost" onClick={onBack}>
           Back to team
         </Button>
+        {hasDocuments ? (
+          <Button variant="ghost" onClick={onToggleSummary}>
+            {summaryOpen ? 'Hide summary' : 'View summary'}
+          </Button>
+        ) : null}
         <Button variant="ghost" onClick={() => onSchedule(data.employee.employeeId)}>
           Schedule meeting
         </Button>
@@ -253,6 +278,9 @@ export function ManagerSubmissionView({
           onDelete={() => undefined}
           onDownload={onDownload}
         />
+      ) : null}
+      {summaryOpen ? (
+        <DocumentSummariesPanel summary={summary} loading={summaryLoading} error={summaryError} />
       ) : null}
       <div className="form-actions">
         {ratingBlocks && !saveError ? (

@@ -1622,3 +1622,42 @@ a { color: var(--teal-deep); }
 .documents-panel__meta { flex: 0 0 auto; font-size: 12px; }
 .documents-panel__row .btn { font-size: 10px; }
 .documents-panel__actions { flex: 0 0 auto; display: inline-flex; gap: 4.8px; }
+
+/* AI document summaries — the manager view's on-demand summaries card, the
+   Summarize action's reader. Same voice as the attachment sheet it pairs
+   with: Inter, teal accent, wash blocks; skips read as grey pills, not
+   errors, and the integrity line repeats the manager-view spec's copy. */
+.summaries-panel { display: flex; flex-direction: column; gap: 12.8px; }
+.summaries-panel .card__caption { font-size: 12.5px; text-transform: none; font-family: 'Inter', var(--font); letter-spacing: 0; }
+.summaries-panel, .summaries-panel .btn { font-family: 'Inter', var(--font); }
+.summaries-panel__consolidated {
+  background: var(--teal-wash);
+  border-left: 3px solid var(--teal);
+  border-radius: 6.4px;
+  padding: 12px 14px;
+}
+.summaries-panel__lead {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--teal-deep);
+}
+.summaries-panel__text { margin: 0; font-size: 13.5px; line-height: 1.5; white-space: pre-line; }
+.summaries-panel__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.summaries-panel__row { padding: 9.6px 0; border-top: 0.8px solid var(--hairline-2); }
+.summaries-panel__row:first-child { border-top: none; }
+.summaries-panel__head { display: flex; align-items: center; gap: 9.6px; min-width: 0; }
+.summaries-panel__row > .summaries-panel__text { margin-top: 4.8px; }
+.summaries-panel__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--black);
+}
+.summaries-panel__meta { font-size: 12px; margin: 0; }
