@@ -19,7 +19,15 @@ import app.services.sso as sso_service
 from app.core import sessions as sessions_module
 from app.core.config import Settings, get_settings
 from app.main import create_app
+from app.models.admin_account import (
+    ACCESS_LEVEL_FULL,
+    STATUS_ACTIVE,
+    AdminAccount,
+)
 from app.models.employee import Employee
+from app.repositories.admin_account_repository import (
+    get_admin_account_repository,
+)
 from app.repositories.employee_repository import get_employee_repository
 from app.repositories.evaluation_repository import get_evaluation_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
@@ -361,3 +369,73 @@ def test_deactivation_revokes_an_existing_session_cookie(
     refused = client.get("/api/auth/session")
     assert refused.status_code == 403
     assert refused.json()["code"] == "employee_inactive"
+
+
+class _StubAdminAccounts:
+    def __init__(self, rows: list[AdminAccount]) -> None:
+        self._lower = {row.email.lower(): row for row in rows}
+
+    async def is_active_admin(self, email: str) -> bool:
+        row = self._lower.get(email.strip().lower())
+        return row is not None and row.status == STATUS_ACTIVE
+
+    async def get_by_email(self, email: str) -> AdminAccount | None:
+        # console_access_for reads the row on the session route.
+        return self._lower.get(email.strip().lower())
+
+
+def make_admin_directory_client(
+    stored: list[Employee], settings: Settings, accounts: list[AdminAccount]
+) -> TestClient:
+    client = make_client(stored, settings)
+    client.app.dependency_overrides[get_admin_account_repository] = lambda: _StubAdminAccounts(
+        accounts
+    )
+    return client
+
+
+def test_sso_off_roster_master_gets_the_master_admin_view(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A master whose email the env list carries and whom the roster CSV does
+    # not: SSO verifies the address, resolve_role answers master_admin, and
+    # the off-roster console persona lands the admin view. The greeting name
+    # is the address-derived shaping — console personas render from the
+    # verified address, not the token's name claim.
+    settings = _settings(stub_admin_emails=["master@emids.com"])
+    client = make_admin_directory_client([], settings, [])
+    assert _sign_in(client, monkeypatch, stub_identity("MASTER@emids.com", "Master Person")) == 303
+
+    adopted = client.get("/api/auth/session")
+    assert adopted.status_code == 200
+    assert adopted.json() == {
+        "employeeId": "",
+        "name": "Master",
+        "email": "master@emids.com",
+        "role": "master_admin",
+        "accessLevel": "full",
+    }
+
+
+def test_sso_off_roster_created_admin_gets_the_admin_view(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The admin a master created by email, absent from the roster CSV: SSO
+    # verifies the address, the admin_accounts row answers, and the console
+    # view arrives with the row's own access level.
+    settings = _settings()
+    accounts = [
+        AdminAccount(
+            email="team.admin@emids.com",
+            status=STATUS_ACTIVE,
+            access_level=ACCESS_LEVEL_FULL,
+            created_by_email="boss@emids.com",
+        )
+    ]
+    client = make_admin_directory_client([], settings, accounts)
+    assert _sign_in(client, monkeypatch, stub_identity("Team.Admin@Emids.com", "Team Admin")) == 303
+
+    adopted = client.get("/api/auth/session")
+    assert adopted.status_code == 200
+    assert adopted.json()["role"] == "admin"
+    assert adopted.json()["accessLevel"] == "full"

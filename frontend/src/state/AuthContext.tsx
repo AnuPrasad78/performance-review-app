@@ -58,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           email: result.session.email,
           name: result.session.name,
           role: result.session.role,
+          accessLevel: result.session.accessLevel ?? undefined,
         }
         saveSession(adopted)
         setSession(adopted)
@@ -67,9 +68,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // must never wedge the boot splash: no answer reads as signed out.
         if (active) setBooting(false)
       })
-    return () => {
-      active = false
-    }
   }, [session])
 
   const value = useMemo<AuthState>(
@@ -83,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             email: result.account.email,
             name: result.account.name,
             role: result.account.role,
+            accessLevel: result.account.accessLevel,
           }
           saveSession(next)
           setSession(next)

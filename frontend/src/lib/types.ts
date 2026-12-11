@@ -298,7 +298,11 @@ export interface SessionWire {
   employeeId: string
   name: string
   email: string
-  role: 'admin' | 'employee'
+  role: 'master_admin' | 'admin' | 'employee'
+  /** The Users-surface capability word (module D); console personas only —
+      the backend omits it for employees, and a session remembered before
+      it landed reads as full. */
+  accessLevel?: AdminAccessLevel | null
 }
 
 export type SessionApiResult =
@@ -654,4 +658,62 @@ export interface DelegatedReviewWire {
 
 export type DelegatedReviewsResult =
   | { ok: true; reviews: DelegatedReviewWire[] }
+  | { ok: false; detail: string; code: string }
+
+
+/** ---------- Master admin: admin accounts + the activity ledger ----------
+    (backend routers/admin_users.py and routers/admin_activity.py). */
+
+/** One row of the merged admin-users view: `source: "config"` rows are the
+    env master admins (read-only, no id, untouchable from the app);
+    "database" rows are the admin_accounts rows the master manages. */
+/** The Users-surface capability ladder the master assigns (module D). */
+export type AdminAccessLevel = 'view_only' | 'edit' | 'full'
+
+export interface AdminUserRecord {
+  email: string
+  displayName: string | null
+  source: 'database' | 'config'
+  status: 'ACTIVE' | 'INACTIVE'
+  accessLevel: AdminAccessLevel
+  createdBy: string | null
+  createdAt: string | null
+  deactivatedAt: string | null
+  deactivatedBy: string | null
+  adminAccountId: number | null
+}
+
+export type AdminUsersResult =
+  | { ok: true; admins: AdminUserRecord[] }
+  | { ok: false; detail: string; code: string }
+
+export type AdminUserActionResult =
+  | { ok: true; admin: AdminUserRecord }
+  | { ok: false; detail: string; code: string }
+
+/** One activity ledger row: what an admin did, when, and (for uploads) the
+    name of the stored file whose exact bytes the download answers. */
+export interface AdminActivityEntry {
+  logId: number
+  actorEmail: string
+  actorRole: string
+  action: string
+  detail: Record<string, unknown> | null
+  csvFilename: string | null
+  csvAvailable: boolean
+  createdAt: string | null
+}
+
+export type AdminActivityResult =
+  | {
+      ok: true
+      entries: AdminActivityEntry[]
+      total: number
+      limit: number
+      offset: number
+    }
+  | { ok: false; detail: string; code: string }
+
+export type AdminActivityCsvResult =
+  | { ok: true; blob: Blob }
   | { ok: false; detail: string; code: string }

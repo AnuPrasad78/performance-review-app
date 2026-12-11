@@ -15,6 +15,7 @@ import hmac
 from app.core.auth import AuthUser, authenticate_email
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.repositories.admin_account_repository import AdminAccountRepository
 from app.repositories.employee_repository import EmployeeRepository
 
 
@@ -22,6 +23,7 @@ async def sign_in_with_form(
     email: str,
     password: str,
     repository: EmployeeRepository,
+    admin_accounts: AdminAccountRepository,
     settings: Settings,
 ) -> AuthUser:
     if settings.password_sign_in_enabled:
@@ -31,9 +33,9 @@ async def sign_in_with_form(
                 code="auth_invalid_credentials",
                 status_code=401,
             )
-        return await authenticate_email(email, repository, settings)
+        return await authenticate_email(email, repository, admin_accounts, settings)
     if settings.email_only_sign_in:
-        return await authenticate_email(email, repository, settings)
+        return await authenticate_email(email, repository, admin_accounts, settings)
     raise AppError(
         "Sign in with Emids SSO.",
         code="auth_sso_required",

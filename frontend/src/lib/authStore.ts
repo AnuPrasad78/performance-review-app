@@ -1,19 +1,41 @@
 import type { AuthRole } from './authUsers'
 
+/** The Users-surface capability word the session carries for console
+    personas (module D); undefined on sessions remembered before it landed —
+    treated as full, the migration's own default. */
+export type SessionAccessLevel = 'view_only' | 'edit' | 'full'
+
 export interface AuthSession {
   email: string
   name: string
   role: AuthRole
+  accessLevel?: SessionAccessLevel
 }
 
 const STORAGE_KEY = 'performance-review.session.v1'
+
+function sessionAccessLevel(value: unknown): SessionAccessLevel | undefined {
+  if (value === 'view_only' || value === 'edit' || value === 'full') return value
+  return undefined
+}
 
 function sessionShape(value: unknown): AuthSession | null {
   if (typeof value !== 'object' || value === null) return null
   const candidate = value as Record<string, unknown>
   if (typeof candidate.email !== 'string' || typeof candidate.name !== 'string') return null
-  if (candidate.role !== 'admin' && candidate.role !== 'employee') return null
-  return { email: candidate.email, name: candidate.name, role: candidate.role }
+  if (
+    candidate.role !== 'master_admin' &&
+    candidate.role !== 'admin' &&
+    candidate.role !== 'employee'
+  ) {
+    return null
+  }
+  return {
+    email: candidate.email,
+    name: candidate.name,
+    role: candidate.role,
+    accessLevel: sessionAccessLevel(candidate.accessLevel),
+  }
 }
 
 export function loadSession(): AuthSession | null {

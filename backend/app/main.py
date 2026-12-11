@@ -22,6 +22,8 @@ from app.core.config import Settings, get_settings
 from app.core.db import configure_engine, dispose_engine
 from app.core.errors import install_error_handlers
 from app.core.scheduler import dispatch_loop
+from app.routers.admin_activity import router as admin_activity_router
+from app.routers.admin_users import router as admin_users_router
 from app.routers.auth import router as auth_router
 from app.routers.cycle_settings import router as cycle_settings_router
 from app.routers.documents import router as documents_router
@@ -76,4 +78,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(documents_router, prefix="/api")
     app.include_router(manager_router, prefix="/api")
     app.include_router(notifications_router, prefix="/api")
+    app.include_router(admin_activity_router, prefix="/api")
+    app.include_router(admin_users_router, prefix="/api")
     return app

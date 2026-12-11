@@ -373,7 +373,7 @@ async def test_reminder_transport_failure_reads_false(monkeypatch) -> None:
     assert sent is False
 
 
-def _meeting(mode: str = "ONLINE", note: str = "") -> "Meeting":
+def _meeting(mode: str = "ONLINE", note: str = ""):
     from app.models.meeting import Meeting
 
     return Meeting(

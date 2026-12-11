@@ -2,17 +2,19 @@
 
 Pins the wire behavior that matters to the frontend: camelCase identity,
 consistent 401 envelopes for unknown/missing identity, case-insensitive
-address matching, and the admin allow-list living in settings rather than
-the roster.
+address matching, and the role sources — the env master list (once the
+allow-list, pr_0020 renamed its meaning) and the admin_accounts table —
+resolved through core/auth.resolve_role.
 """
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.auth import role_for_email
+from app.core.auth import resolve_role
 from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.models.employee import Employee
+from app.repositories.admin_account_repository import get_admin_account_repository
 from app.repositories.employee_repository import get_employee_repository
 from app.repositories.evaluation_repository import get_evaluation_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
@@ -24,6 +26,13 @@ def _settings(stub_admin_emails: list[str] | None = None) -> Settings:
         database_url="postgresql+asyncpg://ignored:ignored@localhost:5432/ignored",
         stub_admin_emails=stub_admin_emails or [],
     )
+
+
+class _NoAdminAccounts:
+    """The empty admin directory: nothing the table could grant."""
+
+    async def is_active_admin(self, email: str) -> bool:
+        return False
 
 
 def stored_employee(employee_id: str, email: str, name: str) -> Employee:
@@ -52,6 +61,7 @@ def make_client(stored: list[Employee], stub_admin_emails: list[str] | None = No
 
     employee_stub = _StubEmployeeRepository(stored)
     app.dependency_overrides[get_employee_repository] = lambda: employee_stub
+    app.dependency_overrides[get_admin_account_repository] = lambda: _NoAdminAccounts()
     app.dependency_overrides[get_evaluation_repository] = lambda: None
     app.dependency_overrides[get_review_cycle_repository] = lambda: None
     return TestClient(app)
@@ -91,18 +101,20 @@ def test_unknown_email_is_a_401_envelope() -> None:
     }
 
 
-def test_allowlisted_email_carries_the_admin_role(asha: Employee) -> None:
+def test_master_listed_email_carries_the_master_admin_role(asha: Employee) -> None:
+    # PR_STUB_ADMIN_EMAILS now names the master admins (pr_0020): the env
+    # list is the console role an app edit can never touch.
     asha.email = "boss@emids.com"
     client = make_client([asha], stub_admin_emails=["boss@emids.com"])
     response = client.post("/api/auth/session", json={"email": "BOSS@emids.com"})
     assert response.status_code == 200
-    assert response.json()["role"] == "admin"
+    assert response.json()["role"] == "master_admin"
 
 
-def test_role_rule_is_case_insensitive_and_configuration_only() -> None:
+async def test_master_list_rule_is_case_insensitive() -> None:
     settings = _settings(stub_admin_emails=["boss@emids.com"])
-    assert role_for_email(" BOSS@EMIDS.COM ", settings) == "admin"
-    assert role_for_email("asha_menon@emids.com", settings) == "employee"
+    assert await resolve_role(" BOSS@EMIDS.COM ", _NoAdminAccounts(), settings) == "master_admin"
+    assert await resolve_role("asha_menon@emids.com", _NoAdminAccounts(), settings) == "employee"
 
 
 def test_missing_identity_header_is_a_401_envelope(asha: Employee) -> None:
@@ -112,8 +124,8 @@ def test_missing_identity_header_is_a_401_envelope(asha: Employee) -> None:
     assert response.json()["code"] == "auth_required"
 
 
-def test_off_roster_admin_still_signs_in() -> None:
-    # Admins review the roster, so roster membership cannot gate their access.
+def test_off_roster_master_admin_still_signs_in() -> None:
+    # Masters review the roster, so roster membership cannot gate their access.
     client = make_client([], stub_admin_emails=["console.admin@emids.com"])
     response = client.post("/api/auth/session", json={"email": " Console.Admin@Emids.com "})
     assert response.status_code == 200
@@ -121,13 +133,16 @@ def test_off_roster_admin_still_signs_in() -> None:
         "employeeId": "",
         "name": "Console Admin",
         "email": "console.admin@emids.com",
-        "role": "admin",
+        "role": "master_admin",
+        "accessLevel": "full",
     }
 
 
-def test_employee_endpoints_reject_the_off_roster_admin_identity() -> None:
-    # An admin without a roster row has no evaluation to act on; the 403 makes
-    # that explicit instead of the service's 500 "vanished row" failure.
+def test_employee_endpoints_reject_the_off_roster_console_identity() -> None:
+    # A console persona without a roster row has no evaluation to act on; the
+    # 403 makes that explicit instead of the service's 500 "vanished row"
+    # failure. (A rostered employee passes this dependency — the service
+    # answers the not-in-cycle welcome for them.)
     client = make_client([], stub_admin_emails=["console.admin@emids.com"])
     response = client.get(
         "/api/evaluations/me", headers={"X-Stub-User": "console.admin@emids.com"}
@@ -183,8 +198,10 @@ def test_active_or_blank_status_still_signs_in(asha: Employee, status: str | Non
     assert response.json()["employeeId"] == "EMP-V001"
 
 
-def test_allowlisted_admin_with_an_inactive_roster_row_keeps_console_access(asha: Employee) -> None:
+def test_master_listed_admin_with_an_inactive_roster_row_keeps_console_access(
+    asha: Employee,
+) -> None:
     client = make_client([_inactive(asha)], stub_admin_emails=["asha_menon@emids.com"])
     response = client.post("/api/auth/session", json={"email": "asha_menon@emids.com"})
     assert response.status_code == 200
-    assert response.json()["role"] == "admin"
+    assert response.json()["role"] == "master_admin"

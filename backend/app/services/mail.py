@@ -890,7 +890,6 @@ def meeting_event_payload(
         if meeting.ends_at.tzinfo is not None
         else meeting.ends_at.replace(tzinfo=datetime.UTC)
     ).astimezone(datetime.UTC)
-    window = _meeting_window(meeting.starts_at, meeting.ends_at)
     event: dict[str, object] = {
         "subject": (
             f"{review_year} Annual Performance Review — "
