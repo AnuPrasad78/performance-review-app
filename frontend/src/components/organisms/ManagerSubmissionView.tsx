@@ -10,9 +10,11 @@ import { Textarea } from '../atoms/Textarea'
 import { OverallRatingPanel } from './OverallRatingPanel'
 import { ForwardCommitmentsPanel } from './ForwardCommitmentsPanel'
 import { SupportingDocumentsPanel } from './SupportingDocumentsPanel'
+import { DocumentSummariesPanel } from './DocumentSummariesPanel'
 import { QUESTION_LABELS, REVIEW_QUESTIONS } from '../../lib/selfEvaluationContent'
 import type {
   AssessmentQuestionId,
+  EvaluationDocumentSummary,
   ForwardCommitment,
   ManagerCommentsPartial,
   RatingValue,
@@ -36,6 +38,20 @@ export interface ManagerSubmissionViewProps {
   docsBusy: boolean
   docsError: string | null
   onDownload: (document: SupportingDocument) => void
+  /** The on-demand AI summaries, opened from the "View summary" action that
+      rides the attachments card; the first open fetches, nothing is
+      persisted. */
+  summary: EvaluationDocumentSummary | null
+  summaryLoading: boolean
+  summaryError: string | null
+  summaryOpen: boolean
+  onToggleSummary: () => void
+  /** The opt-in consolidated summary over the individual ones; generated
+      only when the manager clicks the card's header button. */
+  consolidated: string | null
+  consolidatedLoading: boolean
+  consolidatedError: string | null
+  onRequestConsolidated: () => void
 }
 
 /** One reportee's submitted review, laid out like the Employee Form the
@@ -60,6 +76,15 @@ export function ManagerSubmissionView({
   docsBusy,
   docsError,
   onDownload,
+  summary,
+  summaryLoading,
+  summaryError,
+  summaryOpen,
+  onToggleSummary,
+  consolidated,
+  consolidatedLoading,
+  consolidatedError,
+  onRequestConsolidated,
 }: ManagerSubmissionViewProps) {
   const [comments, setComments] = useState<Record<AssessmentQuestionId, string>>({
     contribution: data.managerComments.contribution,
@@ -149,6 +174,11 @@ export function ManagerSubmissionView({
   const commitments: readonly ForwardCommitment[] = data.forwardCommitments.map(
     (commitment, index) => ({ id: index + 1, ...commitment }),
   )
+
+  /** The summary action rides the attachments card (the reader's entry
+      point for what the summaries summarize), offered exactly when the
+      employee attached documents; the first open fetches them. */
+  const hasDocuments = !docsLoading && documents.length > 0
 
   return (
     <>
@@ -252,6 +282,24 @@ export function ManagerSubmissionView({
           onUpload={() => undefined}
           onDelete={() => undefined}
           onDownload={onDownload}
+          actionSlot={
+            hasDocuments ? (
+              <Button variant="ghost" onClick={onToggleSummary}>
+                {summaryOpen ? 'Hide summary' : 'View summary'}
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : null}
+      {summaryOpen ? (
+        <DocumentSummariesPanel
+          summary={summary}
+          loading={summaryLoading}
+          error={summaryError}
+          consolidated={consolidated}
+          consolidatedLoading={consolidatedLoading}
+          consolidatedError={consolidatedError}
+          onRequestConsolidated={onRequestConsolidated}
         />
       ) : null}
       <div className="form-actions">

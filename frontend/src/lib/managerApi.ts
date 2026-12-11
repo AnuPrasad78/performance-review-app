@@ -22,6 +22,10 @@ import type {
   DelegationAssignResult,
   DelegationWire,
   DelegationsResult,
+  ConsolidatedSummaryResult,
+  DocumentSummary,
+  DocumentSummaryStatus,
+  EvaluationDocumentSummary,
   ManagerCommentsPartial,
   ManagerMeeting,
   ManagerMeetingCreateResult,
@@ -31,6 +35,7 @@ import type {
   ManagerReminderResult,
   ManagerReporteesResult,
   ManagerStatusResult,
+  ReporteeDocumentSummaryResult,
   ReviewStatus,
   ReviewStatusWire,
   SelfEvaluationApiResult,
@@ -222,6 +227,91 @@ export async function downloadReporteeDocument(
     return { ok: false, ...envelopeFields(parsed) }
   }
   return { ok: true, blob: await response.blob() }
+}
+
+function documentSummaryFrom(value: unknown): DocumentSummary | null {
+  if (!isRecord(value)) return null
+  const status = value.status
+  if (
+    typeof value.documentId !== 'number' ||
+    typeof value.fileName !== 'string' ||
+    (status !== 'summarized' &&
+      status !== 'document_not_summarizable' &&
+      status !== 'document_empty')
+  ) {
+    return null
+  }
+  const summary = value.summary
+  if (!(summary === null || typeof summary === 'string')) return null
+  return {
+    documentId: value.documentId,
+    fileName: value.fileName,
+    status: status as DocumentSummaryStatus,
+    summary,
+  }
+}
+
+/** GET /api/manager/reportees/{id}/documents/summary — the on-demand AI
+    summaries, generated fresh per call and never stored. A skip (an image,
+    an empty file) is a status inside the payload, never an error; the
+    backend's own envelopes (not configured, unavailable, context ceiling,
+    the reportee gates) ride the error branch field by field. */
+export async function fetchReporteeDocumentSummary(
+  employeeId: string,
+): Promise<ReporteeDocumentSummaryResult> {
+  let response: Response
+  try {
+    response = await fetch(
+      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/documents/summary`,
+      { headers: identityHeaders(), credentials: CREDENTIALS },
+    )
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (!Array.isArray(parsed.documents)) return { ok: false, ...MANAGER_UNAVAILABLE }
+  return {
+    ok: true,
+    data: {
+      documents: parsed.documents.flatMap((entry: unknown) => {
+        const one = documentSummaryFrom(entry)
+        return one !== null ? [one] : []
+      }),
+    } satisfies EvaluationDocumentSummary,
+  }
+}
+
+/** POST /api/manager/reportees/{id}/documents/consolidated-summary — the
+    opt-in consolidated summary: one reduce over the individual summaries
+    the manager already sees, generated only when asked and never stored.
+    The backend's own envelopes ride the error branch field by field. */
+export async function fetchConsolidatedSummary(
+  employeeId: string,
+  summaries: string[],
+): Promise<ConsolidatedSummaryResult> {
+  let response: Response
+  try {
+    response = await fetch(
+      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/documents/consolidated-summary`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+        credentials: CREDENTIALS,
+        body: JSON.stringify({ summaries }),
+      },
+    )
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (typeof parsed.consolidatedSummary !== 'string') {
+    return { ok: false, ...MANAGER_UNAVAILABLE }
+  }
+  return { ok: true, data: parsed.consolidatedSummary }
 }
 
 export async function saveManagerComments(

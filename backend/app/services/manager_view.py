@@ -24,6 +24,7 @@ lifecycle — status moves are their own feature, not this one.
 
 import datetime
 
+from app.core.ai.base import LlmProvider
 from app.core.auth import AuthUser
 from app.core.config import Settings
 from app.core.errors import AppError
@@ -34,6 +35,12 @@ from app.repositories.document_repository import DocumentRepository
 from app.repositories.employee_repository import EmployeeRepository
 from app.repositories.evaluation_repository import EvaluationRepository
 from app.repositories.review_cycle_repository import ReviewCycleRepository
+from app.schemas.ai_summary import (
+    ConsolidatedSummaryIn,
+    ConsolidatedSummaryOut,
+    DocumentSummaryOut,
+    EvaluationDocumentSummaryOut,
+)
 from app.schemas.documents import SupportingDocumentList
 from app.schemas.manager import (
     ManagerCommentsPatch,
@@ -41,6 +48,10 @@ from app.schemas.manager import (
     ReporteeReminderOut,
 )
 from app.schemas.self_evaluation import ReviewStatusEntry, SelfEvaluationOut
+from app.services.document_summarizer import (
+    consolidate_document_summaries,
+    summarize_evaluation_documents,
+)
 from app.services.notify import send_self_eval_reminders
 from app.services.roster_mapping import to_row
 from app.services.self_evaluation import (
@@ -190,6 +201,62 @@ async def reportee_document_content(
         raise _document_missing()
     data = await document_repository.load_data(document)
     return download_headers(document, data)
+
+
+async def reportee_documents_summary(
+    user: AuthUser,
+    employee_id: str,
+    *,
+    employee_repository: EmployeeRepository,
+    cycle_repository: ReviewCycleRepository,
+    document_repository: DocumentRepository,
+    ai_client: LlmProvider,
+    settings: Settings,
+) -> EvaluationDocumentSummaryOut:
+    """The on-demand AI summaries of a submitted reportee's attachments —
+    the same reportee/submission gates as the sibling document reads, with
+    the pipeline delegated to the document summarizer. Nothing is persisted:
+    the response carries the summaries and they are dropped."""
+    _cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
+    evaluation = _reportee_pair(employee_id, pairs)[1]
+    evaluation = _submitted_evaluation(evaluation)
+    summary = await summarize_evaluation_documents(
+        evaluation.evaluation_id, document_repository, ai_client, settings
+    )
+    return EvaluationDocumentSummaryOut(
+        documents=[
+            DocumentSummaryOut(
+                document_id=outcome.document_id,
+                file_name=outcome.file_name,
+                status=outcome.status,
+                summary=outcome.summary,
+            )
+            for outcome in summary.documents
+        ]
+    )
+
+
+async def reportee_documents_consolidated_summary(
+    user: AuthUser,
+    employee_id: str,
+    payload: ConsolidatedSummaryIn,
+    *,
+    employee_repository: EmployeeRepository,
+    cycle_repository: ReviewCycleRepository,
+    ai_client: LlmProvider,
+    settings: Settings,
+) -> ConsolidatedSummaryOut:
+    """The opt-in consolidated summary: the same reportee/submission gates as
+    the sibling document reads, then one reduce over the individual summaries
+    the caller already holds. Nothing is persisted: the response carries the
+    summary and it is dropped."""
+    _cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
+    evaluation = _reportee_pair(employee_id, pairs)[1]
+    _submitted_evaluation(evaluation)
+    consolidated = await consolidate_document_summaries(
+        payload.summaries, ai_client, settings
+    )
+    return ConsolidatedSummaryOut(consolidated_summary=consolidated)
 
 
 async def save_manager_comments(

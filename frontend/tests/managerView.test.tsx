@@ -82,6 +82,15 @@ const NO_DOCS = {
   docsBusy: false,
   docsError: null as string | null,
   onDownload: () => undefined,
+  summary: null,
+  summaryLoading: false,
+  summaryError: null as string | null,
+  summaryOpen: false,
+  onToggleSummary: () => undefined,
+  consolidated: null as string | null,
+  consolidatedLoading: false,
+  consolidatedError: null as string | null,
+  onRequestConsolidated: () => undefined,
 }
 
 describe('ReporteesBoard', () => {
@@ -408,6 +417,15 @@ describe('ManagerSubmissionView', () => {
         docsBusy={false}
         docsError={null}
         onDownload={onDownload}
+        summary={null}
+        summaryLoading={false}
+        summaryError={null}
+        summaryOpen={false}
+        onToggleSummary={() => undefined}
+        consolidated={null}
+        consolidatedLoading={false}
+        consolidatedError={null}
+        onRequestConsolidated={() => undefined}
       />,
     )
 
@@ -432,6 +450,15 @@ describe('ManagerSubmissionView', () => {
         docsBusy={false}
         docsError="The review API could not list the attachments."
         onDownload={() => undefined}
+        summary={null}
+        summaryLoading={false}
+        summaryError={null}
+        summaryOpen={false}
+        onToggleSummary={() => undefined}
+        consolidated={null}
+        consolidatedLoading={false}
+        consolidatedError={null}
+        onRequestConsolidated={() => undefined}
       />,
     )
 
@@ -522,6 +549,236 @@ describe('ManagerSubmissionView', () => {
       })
       expect(screen.getByText('Comments saved.')).toBeInTheDocument()
     })
+  })
+})
+
+describe('ManagerSubmissionView summaries', () => {
+  const attachment: readonly SupportingDocument[] = [
+    {
+      documentId: 3,
+      fileName: 'Asha_2025_annual_review.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: 4096,
+      uploadedAt: null,
+    },
+  ]
+
+  it('offers "View summary" in the review flow only when documents are attached', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        {...NO_DOCS}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: 'View summary' })).toBeNull()
+  })
+
+  it('calls through on "View summary" and reads "Hide summary" while open', async () => {
+    const user = userEvent.setup()
+    const onToggleSummary = vi.fn()
+    const { rerender } = render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        documents={attachment}
+        docsLoading={false}
+        docsBusy={false}
+        docsError={null}
+        onDownload={() => undefined}
+        summary={null}
+        summaryLoading={false}
+        summaryError={null}
+        summaryOpen={false}
+        onToggleSummary={onToggleSummary}
+        consolidated={null}
+        consolidatedLoading={false}
+        consolidatedError={null}
+        onRequestConsolidated={() => undefined}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'View summary' }))
+    expect(onToggleSummary).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('AI document summaries')).toBeNull()
+
+    rerender(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        documents={attachment}
+        docsLoading={false}
+        docsBusy={false}
+        docsError={null}
+        onDownload={() => undefined}
+        summary={null}
+        summaryLoading={false}
+        summaryError={null}
+        summaryOpen
+        onToggleSummary={onToggleSummary}
+        consolidated={null}
+        consolidatedLoading={false}
+        consolidatedError={null}
+        onRequestConsolidated={() => undefined}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Hide summary' })).toBeInTheDocument()
+  })
+
+  it('opens the summaries card with per-document results and the consolidated text when given', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        documents={attachment}
+        docsLoading={false}
+        docsBusy={false}
+        docsError={null}
+        onDownload={() => undefined}
+        summary={{
+          documents: [
+            {
+              documentId: 3,
+              fileName: 'Asha_2025_annual_review.pdf',
+              status: 'summarized',
+              summary: 'Exceeded every delivery commitment.',
+            },
+          ],
+        }}
+        summaryLoading={false}
+        summaryError={null}
+        summaryOpen
+        onToggleSummary={() => undefined}
+        consolidated="A dependable delivery record."
+        consolidatedLoading={false}
+        consolidatedError={null}
+        onRequestConsolidated={() => undefined}
+      />,
+    )
+
+    expect(screen.getByText('AI document summaries')).toBeInTheDocument()
+    expect(screen.getByText('A dependable delivery record.')).toBeInTheDocument()
+    expect(screen.getByText('Exceeded every delivery commitment.')).toBeInTheDocument()
+    // One summarized document: nothing to synthesize across, no header action.
+    expect(document.querySelector('.summaries-panel .card__head')).toBeNull()
+  })
+
+  it('offers "Consolidated summary" in the card header once two documents have summaries', async () => {
+    const user = userEvent.setup()
+    const onRequestConsolidated = vi.fn()
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        documents={attachment}
+        docsLoading={false}
+        docsBusy={false}
+        docsError={null}
+        onDownload={() => undefined}
+        summary={{
+          documents: [
+            {
+              documentId: 3,
+              fileName: 'Asha_2025_annual_review.pdf',
+              status: 'summarized',
+              summary: 'Exceeded every delivery commitment.',
+            },
+            {
+              documentId: 4,
+              fileName: 'certificates.pdf',
+              status: 'summarized',
+              summary: 'Renewed the cloud certification.',
+            },
+          ],
+        }}
+        summaryLoading={false}
+        summaryError={null}
+        summaryOpen
+        onToggleSummary={() => undefined}
+        consolidated={null}
+        consolidatedLoading={false}
+        consolidatedError={null}
+        onRequestConsolidated={onRequestConsolidated}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Consolidated summary' }))
+
+    expect(onRequestConsolidated).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the summaries failure as an alert, without losing the attachments', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        documents={attachment}
+        docsLoading={false}
+        docsBusy={false}
+        docsError={null}
+        onDownload={() => undefined}
+        summary={null}
+        summaryLoading={false}
+        summaryError="AI summaries are not configured in this environment yet."
+        summaryOpen
+        onToggleSummary={() => undefined}
+        consolidated={null}
+        consolidatedLoading={false}
+        consolidatedError={null}
+        onRequestConsolidated={() => undefined}
+      />,
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent('not configured')
+    expect(screen.getByRole('button', { name: 'Download Asha_2025_annual_review.pdf' })).toBeInTheDocument()
+  })
+
+  it('shows the running state while the summaries generate', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        documents={attachment}
+        docsLoading={false}
+        docsBusy={false}
+        docsError={null}
+        onDownload={() => undefined}
+        summary={null}
+        summaryLoading
+        summaryError={null}
+        summaryOpen
+        onToggleSummary={() => undefined}
+        consolidated={null}
+        consolidatedLoading={false}
+        consolidatedError={null}
+        onRequestConsolidated={() => undefined}
+      />,
+    )
+
+    expect(screen.getByText('Summarizing the attached documents…')).toBeInTheDocument()
   })
 })
 

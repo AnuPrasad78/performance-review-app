@@ -9,6 +9,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
 
+from app.core.ai import get_ai_client
+from app.core.ai.base import LlmProvider
 from app.core.auth import AuthUser, get_manager_user, get_roster_user
 from app.core.config import Settings, get_settings
 from app.repositories.document_repository import (
@@ -34,6 +36,11 @@ from app.repositories.meeting_repository import (
 from app.repositories.review_cycle_repository import (
     ReviewCycleRepository,
     get_review_cycle_repository,
+)
+from app.schemas.ai_summary import (
+    ConsolidatedSummaryIn,
+    ConsolidatedSummaryOut,
+    EvaluationDocumentSummaryOut,
 )
 from app.schemas.delegations import (
     DelegatedReviewList,
@@ -196,6 +203,68 @@ async def read_reportee_document_content(
         content=data,
         media_type=media_type,
         headers={"Content-Disposition": disposition},
+    )
+
+
+@router.get(
+    "/manager/reportees/{employee_id}/documents/summary",
+    response_model=EvaluationDocumentSummaryOut,
+)
+async def summarize_reportee_documents(
+    employee_id: str,
+    user: Annotated[AuthUser, Depends(get_manager_user)],
+    ai_client: Annotated[LlmProvider, Depends(get_ai_client)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    employee_repository: Annotated[
+        EmployeeRepository, Depends(get_employee_repository)
+    ],
+    cycle_repository: Annotated[
+        ReviewCycleRepository, Depends(get_review_cycle_repository)
+    ],
+    document_repository: Annotated[
+        DocumentRepository, Depends(get_document_repository)
+    ],
+) -> EvaluationDocumentSummaryOut:
+    """On-demand AI summaries of a submitted reportee's attachments; the
+    summaries are returned and never stored."""
+    return await manager_view.reportee_documents_summary(
+        user,
+        employee_id,
+        employee_repository=employee_repository,
+        cycle_repository=cycle_repository,
+        document_repository=document_repository,
+        ai_client=ai_client,
+        settings=settings,
+    )
+
+
+@router.post(
+    "/manager/reportees/{employee_id}/documents/consolidated-summary",
+    response_model=ConsolidatedSummaryOut,
+)
+async def consolidate_reportee_document_summaries(
+    employee_id: str,
+    payload: ConsolidatedSummaryIn,
+    user: Annotated[AuthUser, Depends(get_manager_user)],
+    ai_client: Annotated[LlmProvider, Depends(get_ai_client)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    employee_repository: Annotated[
+        EmployeeRepository, Depends(get_employee_repository)
+    ],
+    cycle_repository: Annotated[
+        ReviewCycleRepository, Depends(get_review_cycle_repository)
+    ],
+) -> ConsolidatedSummaryOut:
+    """The opt-in consolidated summary over the individual summaries the
+    client already holds; the summary is returned and never stored."""
+    return await manager_view.reportee_documents_consolidated_summary(
+        user,
+        employee_id,
+        payload,
+        employee_repository=employee_repository,
+        cycle_repository=cycle_repository,
+        ai_client=ai_client,
+        settings=settings,
     )
 
 
