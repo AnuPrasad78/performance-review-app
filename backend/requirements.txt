@@ -22,3 +22,9 @@ alembic==1.17.2
 # IANA tz database for zoneinfo on Windows — the receipt's submitted-at stamp
 # converts UTC into the submitter's browser timezone (Linux ships tzdata).
 tzdata==2026.6
+
+# AI providers — HTTP client for the OpenAI-style gateways (no SDKs), and the
+# two text extractors behind the document summarizer. Resolved 2026-12-11.
+httpx==0.28.1
+pypdf==7.3.1
+python-docx==1.2.0

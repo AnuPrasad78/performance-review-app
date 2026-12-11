@@ -18,6 +18,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.core.ai.client import create_shared_http_client
 from app.core.config import Settings, get_settings
 from app.core.db import configure_engine, dispose_engine
 from app.core.errors import install_error_handlers
@@ -41,11 +42,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # logged in or not, the promise fires); blank, drivers stay off.
     if resolved.dispatch_token.strip() != "":
         dispatch_task = asyncio.create_task(dispatch_loop(resolved))
-    yield
-    if dispatch_task is not None:
-        dispatch_task.cancel()
-        await asyncio.gather(dispatch_task, return_exceptions=True)
-    await dispose_engine()
+    # One shared HTTP client for AI provider talk, created at startup and
+    # closed here — no service or route ever instantiates its own.
+    http_client = create_shared_http_client()
+    app.state.http_client = http_client
+    try:
+        yield
+    finally:
+        await http_client.aclose()
+        if dispatch_task is not None:
+            dispatch_task.cancel()
+            await asyncio.gather(dispatch_task, return_exceptions=True)
+        await dispose_engine()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

@@ -140,6 +140,25 @@ class Settings(DatabaseSettings):
     # Vite's default dev-server origin; extend per environment via PR_CORS_ORIGINS.
     cors_origins: list[str] = ["http://localhost:5173"]
 
+    # AI providers, in fallback order: the internal company LLM gateway first
+    # (an OpenAI-style endpoint: base URL, API key, model name), then the
+    # public OpenAI API as the fallback. Empty keys mean "provider not
+    # configured" — the summarizer answers ai_not_configured at request time
+    # instead of failing the boot, so a laptop without credentials still
+    # starts the app. Provider talk is httpx-only; no SDK anywhere.
+    ai_gateway_base_url: str = ""
+    ai_gateway_api_key: str = ""
+    ai_gateway_model: str = ""
+    ai_openai_api_key: str = ""
+    ai_openai_model: str = ""
+
+    # Per-request timeout against one provider (seconds), and how many times
+    # a fallback-able provider failure (timeout, connection error, 5xx,
+    # unparseable body) is retried on that same provider before the client
+    # moves to the next one. 4xx answers are never retried or fallback.
+    ai_timeout_seconds: int = Field(default=30, ge=1)
+    ai_max_retries: int = Field(default=2, ge=0)
+
     @property
     def stub_admin_emails_normalized(self) -> frozenset[str]:
         return frozenset(
