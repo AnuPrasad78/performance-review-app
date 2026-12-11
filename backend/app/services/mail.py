@@ -20,6 +20,7 @@ cluster around the deadline.
 import asyncio
 import base64
 import datetime
+import html
 import json
 import logging
 import re
@@ -32,6 +33,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.core.config import Settings
 from app.models.employee import Employee
+from app.models.meeting import Meeting
 from app.models.review_cycle import ReviewCycle
 
 logger = logging.getLogger(__name__)
@@ -113,9 +115,13 @@ class MailDeliveryError(Exception):
     """Internal: mail could not be sent. Never escapes the service."""
 
 
-def _graph_sendmail_url(settings: Settings) -> str:
-    mailbox = urllib.parse.quote(settings.mail_sender_address.strip())
-    return f"{GRAPH_ROOT}/v1.0/users/{mailbox}/sendMail"
+def _graph_sendmail_url(settings: Settings, mailbox: str = "") -> str:
+    """The sendMail endpoint of one mailbox — the no-reply sender by default,
+    or an explicit mailbox (a manager nudging their own reportee sends under
+    the manager's own address). The app registration's Mail.Send application
+    permission already speaks for every mailbox in the tenant."""
+    address = mailbox.strip() or settings.mail_sender_address.strip()
+    return f"{GRAPH_ROOT}/v1.0/users/{urllib.parse.quote(address)}/sendMail"
 
 
 def _graph_sendmail_headers(token: str) -> dict[str, str]:
@@ -731,11 +737,14 @@ async def send_self_eval_reminder(
     progress: int,
     days_left: int,
     settings: Settings,
+    sender_address: str = "",
 ) -> bool:
     """Email one reminder about an unfinished self-evaluation and say whether
     Graph accepted it (True), so the batch can report honest counts. A blank
     sender mailbox disables mail entirely; any transport failure logs and
-    reads False — a reminder is never worth breaking the batch over."""
+    reads False — a reminder is never worth breaking the batch over. A
+    non-empty sender_address posts to that mailbox's sendMail instead of the
+    no-reply one, so the mail leaves under that identity."""
     if settings.mail_sender_address.strip() == "":
         logger.warning(
             "Reminder mail disabled: no sender address configured (skipping %s).",
@@ -753,7 +762,7 @@ async def send_self_eval_reminder(
         )
         await asyncio.to_thread(
             _send_sync,
-            _graph_sendmail_url(settings),
+            _graph_sendmail_url(settings, sender_address),
             _graph_sendmail_headers(token),
             payload,
         )
@@ -766,3 +775,406 @@ async def send_self_eval_reminder(
     except MailDeliveryError:
         logger.warning("Self-evaluation reminder did not reach %s.", employee.email)
         return False
+#: The meeting card's mode vocabulary, spelled out the way an invite reads.
+_MEETING_MODE_LABELS: Final[dict[str, str]] = {
+    "IN_PERSON": "In person",
+    "ONLINE": "Microsoft Teams (online)",
+}
+
+
+def _clock(moment: datetime.datetime) -> str:
+    hour_12 = moment.hour % 12 or 12
+    suffix = "am" if moment.hour < 12 else "pm"
+    return f"{hour_12}:{moment.minute:02d} {suffix}"
+
+
+def _meeting_window(starts_at: datetime.datetime, ends_at: datetime.datetime) -> str:
+    """The invite's "when" stamp, read in the window's own timezone offset —
+    the wall clock the manager picked, never the server's UTC."""
+    starts = starts_at if starts_at.tzinfo is not None else starts_at.replace(tzinfo=datetime.UTC)
+    ends = ends_at if ends_at.tzinfo is not None else ends_at.replace(tzinfo=datetime.UTC)
+    return f"{_format_display_date(starts.date())}, {_clock(starts)} – {_clock(ends)}"
+
+
+def _meeting_note_html(note: str) -> str:
+    """The manager's note as one block — escaped (it is manager-typed text
+    traveling as HTML) with its newlines kept."""
+    return html.escape(note.strip()).replace("\n", "<br>")
+
+
+def meeting_invite_html(
+    manager: Employee,
+    employee: Employee,
+    meeting: Meeting,
+    *,
+    review_year: int,
+    portal_url: str = "",
+) -> str:
+    """The event body's HTML — the receipt mail's palette and structure, but
+    self-contained: a calendar event's body travels inside Outlook's own
+    invitation chrome and cannot carry cid image references, so the design
+    here is color and type only (the app's tokens, no assets)."""
+    window = _meeting_window(meeting.starts_at, meeting.ends_at)
+    agenda = (meeting.title or "").strip()
+    note = (meeting.note or "").strip()
+    if portal_url.strip() == "":
+        invite = (
+            '<p style="margin:0;">You can view your meeting schedule any time in '
+            f"{_portal_phrase(portal_url, html=True)}.</p>"
+        )
+    else:
+        invite = (
+            '<p style="margin:0 0 16px;">You can view your meeting schedule any '
+            f'time in the Performance Review Portal:&nbsp;<a href="{portal_url.strip()}" '
+            f'style="color:{_ACCENT_DARK};">Open Performance Review Portal</a></p>'
+        )
+    return (
+        '<div style="font-family:' + _FONT_STACK + ";font-size:14px;color:#25313f;"
+        'line-height:1.6;">'
+        '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">'
+        f'<tr><td style="background-color:{_BAND_BG};padding:16px 20px;'
+        f'border-left:4px solid {_ACCENT};">'
+        f'<span style="font-size:17px;font-weight:700;color:{_ACCENT_DARK};">'
+        "Performance Review Meeting Scheduled</span><br>"
+        f'<span style="font-size:13px;color:{_ACCENT_DARK};">Scheduled for:&nbsp;'
+        f"<strong style=\"color:{_INK};\">{window}</strong></span>"
+        "</td></tr></table>"
+        '<div style="padding-top:20px;">'
+        f"<p style=\"margin:0 0 16px;\">Hello {html.escape(employee.employee_name)},</p>"
+        "<p style=\"margin:0 0 16px;\">This is to inform you that your "
+        f"{review_year} Annual Performance Review discussion has been scheduled "
+        f"by your reporting manager, <strong>{html.escape(manager.employee_name)}"
+        "</strong>. Please make yourself available at the scheduled date and "
+        "time.</p>"
+        '<p style="margin:0 0 8px;"><strong>Meeting details</strong></p>'
+        '<ul style="margin:0 0 16px;padding-left:22px;">'
+        f"<li>When: <strong>{window}</strong></li>"
+        f"<li>Mode: {_MEETING_MODE_LABELS.get(meeting.mode, html.escape(meeting.mode))}</li>"
+        + (f"<li>Agenda: {html.escape(agenda)}</li>" if agenda else "")
+        + "</ul>"
+        + (
+            '<p style="margin:0 0 8px;"><strong>A note from your manager</strong></p>'
+            f"<p style=\"margin:0 0 16px;\">{_meeting_note_html(note)}</p>"
+            if note
+            else ""
+        )
+        + invite
+        + f"<p style=\"margin:24px 0 0;\">Warm regards,<br>{html.escape(manager.employee_name)}</p>"
+        + "</div></div>"
+    )
+
+
+def meeting_event_payload(
+    manager: Employee,
+    employee: Employee,
+    meeting: Meeting,
+    *,
+    review_year: int,
+    portal_url: str = "",
+) -> dict:
+    """The exact Graph createEvent payload the scheduling flow posts — pure,
+    so the composition is testable without any network. The event carries no
+    attendees on purpose: an attendee-bearing event makes Outlook email its
+    own invitation, and the employee's one mail is the branded announcement
+    instead. The hold blocks the manager's calendar, and every meeting
+    auto-provisions a Teams join link for the announcement to quote.
+    Start/end travel as UTC wall times — absolute instants, which Outlook
+    renders in each viewer's own zone."""
+    starts_utc = (
+        meeting.starts_at
+        if meeting.starts_at.tzinfo is not None
+        else meeting.starts_at.replace(tzinfo=datetime.UTC)
+    ).astimezone(datetime.UTC)
+    ends_utc = (
+        meeting.ends_at
+        if meeting.ends_at.tzinfo is not None
+        else meeting.ends_at.replace(tzinfo=datetime.UTC)
+    ).astimezone(datetime.UTC)
+    window = _meeting_window(meeting.starts_at, meeting.ends_at)
+    event: dict[str, object] = {
+        "subject": (
+            f"{review_year} Annual Performance Review — "
+            f"{manager.employee_name} × {employee.employee_name}"
+        ),
+        "body": {
+            "contentType": "HTML",
+            "content": meeting_invite_html(
+                manager, employee, meeting, review_year=review_year, portal_url=portal_url
+            ),
+        },
+        "start": {
+            "dateTime": starts_utc.strftime("%Y-%m-%dT%H:%M:%S"),
+            "timeZone": "UTC",
+        },
+        "end": {
+            "dateTime": ends_utc.strftime("%Y-%m-%dT%H:%M:%S"),
+            "timeZone": "UTC",
+        },
+        "showAs": "Busy",
+    }
+    # Every meeting gets a Teams room — the employee's joining link in the
+    # announcement depends on it, and a fallback online room hurts nothing
+    # for an in-person sit-down.
+    event["isOnlineMeeting"] = True
+    event["onlineMeetingProvider"] = "teamsForBusiness"
+    return event
+
+
+def _graph_events_url(settings: Settings, mailbox: str) -> str:
+    return f"{GRAPH_ROOT}/v1.0/users/{urllib.parse.quote(mailbox.strip())}/events"
+
+
+def _graph_event_url(settings: Settings, mailbox: str, event_id: str) -> str:
+    return (
+        f"{GRAPH_ROOT}/v1.0/users/{urllib.parse.quote(mailbox.strip())}"
+        f"/events/{urllib.parse.quote(event_id.strip())}"
+    )
+
+
+def _create_event_sync(url: str, headers: dict[str, str], payload: dict) -> dict:
+    """POST the event; Graph answers with the stored event (its joinUrl when
+    a Teams meeting was provisioned). Same failure policy as sendMail."""
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        diagnostic = exc.read().decode("utf-8", "replace")
+        logger.error("Graph rejected the createEvent call: %s", diagnostic)
+        raise MailDeliveryError("Graph rejected the createEvent call") from None
+    except Exception as exc:
+        logger.exception("The Graph createEvent call could not be delivered.")
+        raise MailDeliveryError("the createEvent call failed") from exc
+
+
+def _get_event_sync(url: str, headers: dict[str, str]) -> dict | None:
+    """GET one calendar event; a 404 (deleted in Outlook) answers None."""
+    request = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        diagnostic = exc.read().decode("utf-8", "replace")
+        if exc.code == 404:
+            return None
+        logger.error("Graph rejected the event read: %s", diagnostic)
+        raise MailDeliveryError("Graph rejected the event read") from None
+    except Exception as exc:
+        logger.exception("The Graph event read could not be delivered.")
+        raise MailDeliveryError("the event read failed") from exc
+
+
+def _delete_event_sync(url: str, headers: dict[str, str]) -> None:
+    """DELETE one calendar event; a 404 is the already-gone end state."""
+    request = urllib.request.Request(url, headers=headers, method="DELETE")
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            response.read()
+    except urllib.error.HTTPError as exc:
+        diagnostic = exc.read().decode("utf-8", "replace")
+        if exc.code == 404:
+            return
+        logger.error("Graph rejected the event delete: %s", diagnostic)
+        raise MailDeliveryError("Graph rejected the event delete") from None
+    except Exception as exc:
+        logger.exception("The Graph event delete could not be delivered.")
+        raise MailDeliveryError("the event delete failed") from exc
+def meeting_invite_message(
+    manager: Employee,
+    employee: Employee,
+    meeting: Meeting,
+    *,
+    review_year: int,
+    portal_url: str = "",
+    asset_dir: str = "",
+    join_url: str = "",
+) -> dict:
+    """The branded sendMail payload — the same chrome, assets and band the
+    receipt mail uses, announcing the scheduled meeting. An ONLINE meeting
+    that already provisioned its Teams link carries it as the mail's one
+    action: a plain "Joining link" line in the body's own size and voice."""
+    window = _meeting_window(meeting.starts_at, meeting.ends_at)
+    assets = _load_assets(asset_dir)
+    agenda = (meeting.title or "").strip()
+    note = (meeting.note or "").strip()
+    # The one action the mail carries: joining the Teams meeting — a text
+    # line in the body's own size, not a button; the link rides the mail's
+    # accent tone like every other reference in it.
+    join_block = (
+        '<p style="margin:0 0 16px;">Joining link:&nbsp;'
+        f'<a href="{html.escape(join_url, quote=True)}" '
+        f'style="color:{_ACCENT_DARK};text-decoration:underline;">'
+        "Join the meeting</a></p>"
+        if join_url.strip() != ""
+        else ""
+    )
+    body_html = (
+        f"<p style=\"margin:0 0 16px;\">Hello {employee.employee_name},</p>"
+        "<p style=\"margin:0 0 16px;\">This is to inform you that your "
+        f"{review_year} Annual Performance Review discussion has been scheduled "
+        f"by your reporting manager, <strong>{manager.employee_name}</strong>. "
+        "Please make yourself available at the scheduled date and time.</p>"
+        "<p style=\"margin:0 0 8px;\"><strong>Meeting details</strong></p>"
+        "<ul style=\"margin:0 0 16px;padding-left:22px;\">"
+        f"<li>When: <strong>{window}</strong></li>"
+        f"<li>Mode: {_MEETING_MODE_LABELS.get(meeting.mode, meeting.mode)}</li>"
+        + (f"<li>Agenda: {html.escape(agenda)}</li>" if agenda else "")
+        + "</ul>"
+        + (
+            "<p style=\"margin:0 0 8px;\"><strong>A note from your manager</strong></p>"
+            f"<p style=\"margin:0 0 16px;\">{_meeting_note_html(note)}</p>"
+            if note
+            else ""
+        )
+        + join_block
+        + f"<p style=\"margin:32px 0 0;\">Warm regards,<br>{html.escape(manager.employee_name)}</p>"
+    )
+    band = _status_band(
+        "Performance Review Meeting Scheduled", "Scheduled for", window, "icon-timer", assets
+    )
+    content = _email_template(
+        band,
+        body_html,
+        hero_name="hero-photo-meeting",
+        assets=assets,
+    )
+    return {
+        "message": {
+            "subject": (
+                f"Performance review meeting scheduled with "
+                f"{manager.employee_name} — {window}"
+            ),
+            "body": {
+                "contentType": "HTML",
+                "content": content,
+            },
+            "attachments": _attachments_for(content, assets),
+            "toRecipients": [
+                {"emailAddress": {"address": employee.email.strip()}}
+            ],
+        },
+        "saveToSentItems": True,
+    }
+
+
+async def send_meeting_invite(
+    manager: Employee,
+    employee: Employee,
+    meeting: Meeting,
+    settings: Settings,
+    *,
+    review_year: int,
+) -> tuple[str | None, str | None]:
+    """Announce the scheduled meeting to the employee — the one mail the
+    scheduling flow sends: the branded announcement, under the manager's own
+    mailbox. Beside it the calendar event blocks the manager's own calendar
+    (no attendees, so Outlook sends no second invitation) and every meeting
+    auto-provisions the Teams join link the announcement quotes. Disabled
+    (no sender mailbox) or failed (any transport error) = a silent no-op;
+    the schedule create never breaks over mail. Returns the stored pair
+    (Outlook event id, Teams join URL) — the id is the bridge the cancel
+    and reconcile flows walk."""
+    if settings.mail_sender_address.strip() == "":
+        logger.info(
+            "Meeting invite disabled: no sender address configured (skipping %s).",
+            employee.email,
+        )
+        return None, None
+    event_id: str | None = None
+    join_url: str | None = None
+    try:
+        token = await _acquire_token(settings)
+        headers = _graph_sendmail_headers(token)
+        created = await asyncio.to_thread(
+            _create_event_sync,
+            _graph_events_url(settings, manager.email),
+            headers,
+            meeting_event_payload(
+                manager,
+                employee,
+                meeting,
+                review_year=review_year,
+                portal_url=settings.portal_url,
+            ),
+        )
+        candidate = created.get("id") if isinstance(created, dict) else None
+        event_id = candidate if isinstance(candidate, str) else None
+        online_meeting = created.get("onlineMeeting") if isinstance(created, dict) else None
+        candidate = online_meeting.get("joinUrl") if isinstance(online_meeting, dict) else None
+        join_url = candidate if isinstance(candidate, str) else None
+    except MailDeliveryError:
+        logger.warning("Meeting invitation did not reach %s.", employee.email)
+    try:
+        token = await _acquire_token(settings)
+        payload = meeting_invite_message(
+            manager,
+            employee,
+            meeting,
+            review_year=review_year,
+            portal_url=settings.portal_url,
+            join_url=join_url or "",
+        )
+        await asyncio.to_thread(
+            _send_sync,
+            _graph_sendmail_url(settings, manager.email),
+            _graph_sendmail_headers(token),
+            payload,
+        )
+        logger.info(
+            "Meeting announcement mailed to %s for meeting %s.",
+            employee.email,
+            meeting.meeting_id,
+        )
+    except MailDeliveryError:
+        logger.warning("Meeting announcement did not reach %s.", employee.email)
+    return event_id, join_url
+
+
+async def calendar_event_exists(
+    manager_email: str, event_id: str, settings: Settings
+) -> bool:
+    """True while the Outlook event still stands — the schedule read's
+    reconciliation probe. Deleted or cancelled in Outlook answers False; any
+    transport failure answers True (the portal keeps showing the meeting
+    rather than hiding it over a network hiccup)."""
+    try:
+        token = await _acquire_token(settings)
+        event = await asyncio.to_thread(
+            _get_event_sync,
+            _graph_event_url(settings, manager_email, event_id),
+            _graph_sendmail_headers(token),
+        )
+    except MailDeliveryError:
+        return True
+    if not isinstance(event, dict):
+        return False
+    return not bool(event.get("isCancelled"))
+
+
+async def delete_meeting_event(
+    manager_email: str, event_id: str, settings: Settings
+) -> None:
+    """Delete the Outlook event when the portal cancels the meeting — the
+    calendar stop mirroring the schedule's status move. Failures log and
+    swallow: the cancellation itself is already recorded."""
+    try:
+        token = await _acquire_token(settings)
+        await asyncio.to_thread(
+            _delete_event_sync,
+            _graph_event_url(settings, manager_email, event_id),
+            _graph_sendmail_headers(token),
+        )
+        logger.info(
+            "Calendar event %s deleted from %s's calendar.", event_id, manager_email
+        )
+    except MailDeliveryError:
+        logger.warning(
+            "Calendar event %s could not be deleted from %s's calendar.",
+            event_id,
+            manager_email,
+        )

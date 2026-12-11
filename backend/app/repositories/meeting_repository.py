@@ -32,20 +32,24 @@ class MeetingRepository:
             Meeting.ends_at > starts_at,
         )
 
-    async def for_pair(
+    async def for_manager(
         self,
         manager_id: str,
-        employee_id: str,
         starts_at: datetime.datetime,
         ends_at: datetime.datetime,
     ) -> Sequence[Meeting]:
-        """SCHEDULED meetings of this exact manager–employee pair that overlap
-        the proposed window — the create-use-case's conflict check read."""
-        statement = select(Meeting).where(
-            Meeting.manager_id == manager_id,
-            Meeting.employee_id == employee_id,
-            Meeting.status == "SCHEDULED",
-            *self._overlap(starts_at, ends_at),
+        """SCHEDULED meetings of this manager — with any reportee — that
+        overlap the proposed window: the create-use-case's conflict check
+        read. The manager's calendar is one calendar, so a pair-specific
+        probe is its subset, never a separate rule."""
+        statement = (
+            select(Meeting)
+            .where(
+                Meeting.manager_id == manager_id,
+                Meeting.status == "SCHEDULED",
+                *self._overlap(starts_at, ends_at),
+            )
+            .order_by(asc(Meeting.starts_at))
         )
         return list((await self._session.scalars(statement)).all())
 

@@ -371,3 +371,99 @@ async def test_reminder_transport_failure_reads_false(monkeypatch) -> None:
     )
 
     assert sent is False
+
+
+def _meeting(mode: str = "ONLINE", note: str = "") -> "Meeting":
+    from app.models.meeting import Meeting
+
+    return Meeting(
+        meeting_id=1,
+        manager_id="EMP-M001",
+        employee_id="EMP-E1",
+        manager_name="Priya Raghavan",
+        employee_name="Asha Menon",
+        starts_at=datetime.datetime(2027, 2, 3, 10, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30))),
+        ends_at=datetime.datetime(2027, 2, 3, 10, 45, tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30))),
+        mode=mode,
+        title="Annual Performance Review Discussion",
+        note=note,
+        status="SCHEDULED",
+    )
+
+
+def _invite_world() -> tuple:
+    manager = roster_employee("EMP-M001", "Priya Raghavan")
+    employee = roster_employee("EMP-E1", "Asha Menon")
+    return manager, employee
+
+
+def test_meeting_event_blocks_the_manager_s_calendar_without_emailing_anyone() -> None:
+    manager, employee = _invite_world()
+
+    payload = mail.meeting_event_payload(manager, employee, _meeting(), review_year=2026)
+
+    # no attendees: an attendee-bearing event would make Outlook email its
+    # own invitation, and the employee's one mail is the branded announcement
+    assert "attendees" not in payload
+    assert payload["showAs"] == "Busy"
+    # the window's wall clock travels as UTC wall times in the event
+    assert payload["start"] == {"dateTime": "2027-02-03T04:30:00", "timeZone": "UTC"}
+    assert payload["end"] == {"dateTime": "2027-02-03T05:15:00", "timeZone": "UTC"}
+    # body content is self-contained HTML (no cid references — they do not
+    # ride calendar event bodies)
+    assert "cid:" not in payload["body"]["content"]
+    assert "Priya Raghavan" in payload["body"]["content"]
+
+
+def test_meeting_event_provisions_a_teams_room_for_every_mode() -> None:
+    manager, employee = _invite_world()
+    online = mail.meeting_event_payload(
+        manager, employee, _meeting(mode="ONLINE"), review_year=2026
+    )
+    in_person = mail.meeting_event_payload(
+        manager, employee, _meeting(mode="IN_PERSON"), review_year=2026
+    )
+
+    assert online["isOnlineMeeting"] is True
+    assert online["onlineMeetingProvider"] == "teamsForBusiness"
+    assert in_person["isOnlineMeeting"] is True
+    assert in_person["onlineMeetingProvider"] == "teamsForBusiness"
+
+
+def test_meeting_invite_mail_uses_the_receipt_design_and_quotes_the_note() -> None:
+    manager, employee = _invite_world()
+    meeting = _meeting(note="Please be prepared to discuss your year.")
+
+    payload = mail.meeting_invite_message(
+        manager, employee, meeting, review_year=2026, portal_url=""
+    )
+
+    content = payload["message"]["body"]["content"]
+    recipient = payload["message"]["toRecipients"][0]["emailAddress"]["address"]
+    assert recipient == "asha_menon@emids.com"
+    assert "Priya Raghavan" in payload["message"]["subject"]
+    # the branded chrome rides its cid references, like the receipt mail
+    for stem in ("logo", "hero-photo-meeting", "icon-timer", "footer-band"):
+        assert f"cid:{stem}" in content
+    assert "Feb. 3, 2027, 10:00 am – 10:45 am" in content
+    assert "A note from your manager" in content
+    assert "Please be prepared to discuss your year." in content
+
+
+def test_meeting_invite_mail_quotes_the_teams_link_when_provisioned() -> None:
+    manager, employee = _invite_world()
+
+    payload = mail.meeting_invite_message(
+        manager,
+        employee,
+        _meeting(mode="ONLINE"),
+        review_year=2026,
+        portal_url="https://portal.example.com",
+        join_url="https://teams.microsoft.com/l/meetup-join/abc",
+    )
+
+    content = payload["message"]["body"]["content"]
+    assert "https://teams.microsoft.com/l/meetup-join/abc" in content
+    assert "Joining link" in content
+    # the mail's one action is the join button — no portal door on it
+    assert "Open Performance Review Portal" not in content

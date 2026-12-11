@@ -133,6 +133,7 @@ async def send_self_eval_reminders(
     reminder_receipt_repository: ReminderReceiptRepository | None = None,
     notification_kind: str = KIND_IMMEDIATE,
     scheduled_reminder_id: int | None = None,
+    sender_address: str = "",
 ) -> SelfEvalReminderSummary:
     ids = _normalized_selection(employee_ids)
     cycle = await current_cycle(cycle_repository)
@@ -150,7 +151,9 @@ async def send_self_eval_reminders(
     for wave in _waves(candidates):
         results = await asyncio.gather(
             *[
-                send_self_eval_reminder(employee, cycle, progress, days_left, settings)
+                send_self_eval_reminder(
+                    employee, cycle, progress, days_left, settings, sender_address
+                )
                 for employee, progress in wave
             ]
         )

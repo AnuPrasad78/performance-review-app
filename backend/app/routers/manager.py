@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response
 
 from app.core.auth import AuthUser, get_manager_user, get_roster_user
+from app.core.config import Settings, get_settings
 from app.repositories.document_repository import (
     DocumentRepository,
     get_document_repository,
@@ -17,6 +18,10 @@ from app.repositories.document_repository import (
 from app.repositories.employee_repository import (
     EmployeeRepository,
     get_employee_repository,
+)
+from app.repositories.evaluation_repository import (
+    EvaluationRepository,
+    get_evaluation_repository,
 )
 from app.repositories.manager_delegation_repository import (
     ManagerDelegationRepository,
@@ -44,6 +49,7 @@ from app.schemas.manager import (
     MeetingCreate,
     MeetingList,
     MeetingOut,
+    ReporteeReminderOut,
 )
 from app.schemas.self_evaluation import SelfEvaluationOut
 from app.services import delegation_service, manager_view, meeting_service
@@ -80,6 +86,36 @@ async def list_reportees(
         user,
         employee_repository=employee_repository,
         cycle_repository=cycle_repository,
+    )
+
+
+@router.post(
+    "/manager/reportees/{employee_id}/reminder",
+    response_model=ReporteeReminderOut,
+)
+async def send_reportee_reminder(
+    employee_id: str,
+    user: Annotated[AuthUser, Depends(get_manager_user)],
+    employee_repository: Annotated[
+        EmployeeRepository, Depends(get_employee_repository)
+    ],
+    cycle_repository: Annotated[
+        ReviewCycleRepository, Depends(get_review_cycle_repository)
+    ],
+    evaluation_repository: Annotated[
+        EvaluationRepository, Depends(get_evaluation_repository)
+    ],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ReporteeReminderOut:
+    """The board's Send reminder: the admin reminder's one email path under
+    the manager's own mailbox."""
+    return await manager_view.send_reportee_reminder(
+        user,
+        employee_id,
+        employee_repository=employee_repository,
+        cycle_repository=cycle_repository,
+        evaluation_repository=evaluation_repository,
+        settings=settings,
     )
 
 
@@ -338,11 +374,13 @@ async def list_meetings(
     meeting_repository: Annotated[
         MeetingRepository, Depends(get_meeting_repository)
     ],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> MeetingList:
     return await meeting_service.meetings(
         user,
         employee_repository=employee_repository,
         meeting_repository=meeting_repository,
+        settings=settings,
     )
 
 
@@ -359,6 +397,7 @@ async def create_meeting(
     cycle_repository: Annotated[
         ReviewCycleRepository, Depends(get_review_cycle_repository)
     ],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> MeetingOut:
     return await meeting_service.create_meeting(
         user,
@@ -366,6 +405,7 @@ async def create_meeting(
         employee_repository=employee_repository,
         meeting_repository=meeting_repository,
         cycle_repository=cycle_repository,
+        settings=settings,
     )
 
 
@@ -382,10 +422,12 @@ async def cancel_meeting(
     meeting_repository: Annotated[
         MeetingRepository, Depends(get_meeting_repository)
     ],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> MeetingOut:
     return await meeting_service.cancel_meeting(
         user,
         meeting_id,
         employee_repository=employee_repository,
         meeting_repository=meeting_repository,
+        settings=settings,
     )

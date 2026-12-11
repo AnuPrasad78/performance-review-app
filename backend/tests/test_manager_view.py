@@ -1,13 +1,15 @@
 """Manager View contracts: the roster-decided manager gate, the reportee
 board, submitted-only document reads and manager-comment saves, the
-reportee's forward commitments and attached documents, and the meeting
-schedule's conflict rule. Repositories are stubbed, so no database is
-involved."""
+reportee's forward commitments and attached documents, the reminder that
+leaves under the manager's own mailbox, and the meeting schedule's conflict
+rule. Repositories are stubbed, so no database is involved."""
 
 import datetime
+import urllib.parse
 
 from fastapi.testclient import TestClient
 
+import app.services.mail as mail
 from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.models.document import SupportingDocument
@@ -15,8 +17,10 @@ from app.models.employee import Employee
 from app.models.meeting import Meeting
 from app.repositories.document_repository import get_document_repository
 from app.repositories.employee_repository import get_employee_repository
+from app.repositories.evaluation_repository import get_evaluation_repository
 from app.repositories.meeting_repository import get_meeting_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
+from app.services import meeting_service
 from tests.evaluation_fixtures import CYCLE, evaluation, roster_employee
 
 MANAGER = roster_employee("EMP-M001", "Priya Raghavan")
@@ -102,12 +106,11 @@ class StubMeetingRepository:
     def __init__(self, rows: list[Meeting] | None = None) -> None:
         self.rows = list(rows or [])
 
-    async def for_pair(self, manager_id, employee_id, starts_at, ends_at):
+    async def for_manager(self, manager_id, starts_at, ends_at):
         return [
             row
             for row in self.rows
             if row.manager_id == manager_id
-            and row.employee_id == employee_id
             and row.status == "SCHEDULED"
             and row.starts_at < ends_at
             and row.ends_at > starts_at
@@ -162,14 +165,27 @@ def document(
     )
 
 
+class StubEvaluationRepository:
+    def __init__(self, rows: dict[str, object]) -> None:
+        self._rows = rows
+
+    async def get_many_for_year(
+        self, employee_ids: list[str], review_year: int
+    ) -> dict[str, object]:
+        return {one_id: self._rows[one_id] for one_id in employee_ids if one_id in self._rows}
+
+
 def make_manager_client(
     employees: list[Employee],
     rows: dict[str, object] | None = None,
     meetings: list[Meeting] | None = None,
     documents: list[SupportingDocument] | None = None,
+    evaluations: dict[str, object] | None = None,
+    mail_sender_address: str = "",
 ) -> tuple[TestClient, StubMeetingRepository]:
     settings = Settings(
-        database_url="postgresql+asyncpg://ignored:ignored@localhost:5432/ignored"
+        database_url="postgresql+asyncpg://ignored:ignored@localhost:5432/ignored",
+        mail_sender_address=mail_sender_address,
     )
     app = create_app(settings)
     app.dependency_overrides[get_settings] = lambda: settings
@@ -177,6 +193,9 @@ def make_manager_client(
         employees, rows or {}
     )
     app.dependency_overrides[get_review_cycle_repository] = lambda: CycleRepository()
+    app.dependency_overrides[get_evaluation_repository] = lambda: StubEvaluationRepository(
+        evaluations or {}
+    )
     meetings_repo = StubMeetingRepository(meetings if meetings is not None else [meeting()])
     app.dependency_overrides[get_meeting_repository] = lambda: meetings_repo
     app.dependency_overrides[get_document_repository] = lambda: StubDocumentRepository(
@@ -470,7 +489,9 @@ def test_overlapping_same_pair_meeting_is_refused_with_conflict_detail() -> None
     assert "Asha Menon" in body["detail"]
 
 
-def test_parallel_meetings_with_other_reportees_are_allowed() -> None:
+def test_overlapping_meetings_with_other_reportees_are_refused() -> None:
+    # One manager, one calendar: a slot booked with Olevia blocks Priya from
+    # scheduling anyone else into the same window.
     client, _ = make_manager_client(
         ROSTER,
         meetings=[meeting(employee_id=OLEVIA.employee_id, employee_name=OLEVIA.employee_name)],
@@ -480,8 +501,33 @@ def test_parallel_meetings_with_other_reportees_are_allowed() -> None:
         "/api/manager/meetings",
         json={
             "employeeId": ASHA.employee_id,
-            "startsAt": "2027-02-04T14:30:00+05:30",
-            "endsAt": "2027-02-04T15:30:00+05:30",
+            "startsAt": "2027-02-03T15:45:00+05:30",
+            "endsAt": "2027-02-03T16:15:00+05:30",
+            "mode": "ONLINE",
+        },
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 409
+    body = response.json()
+    assert body["code"] == "meeting_conflict"
+    assert "Olevia Fernandes" in body["detail"]
+
+
+def test_cancelled_meetings_do_not_block_other_reportees() -> None:
+    client, _ = make_manager_client(
+        ROSTER,
+        meetings=[
+            meeting(employee_id=OLEVIA.employee_id, employee_name=OLEVIA.employee_name, status="CANCELLED")
+        ],
+    )
+
+    response = client.post(
+        "/api/manager/meetings",
+        json={
+            "employeeId": ASHA.employee_id,
+            "startsAt": "2027-02-03T15:45:00+05:30",
+            "endsAt": "2027-02-03T16:15:00+05:30",
             "mode": "ONLINE",
         },
         headers=MANAGER_HEADERS,
@@ -540,6 +586,214 @@ def test_cancel_refuses_another_manager_s_meeting() -> None:
 
     assert response.status_code == 403
     assert response.json()["code"] == "not_meeting_owner"
+
+
+def _record_mail_sends(monkeypatch: object, fail: bool = False) -> dict[str, list[str]]:
+    """Stub the mail module's network seams (token, sendMail, createEvent);
+    the URLs each seam was asked to hit answer the sender-mailbox question."""
+    urls: dict[str, list[str]] = {"sendmail": [], "events": []}
+
+    async def token(settings: object) -> str:
+        return "test-token"
+
+    def send(url: str, headers: dict, payload: dict) -> None:
+        if fail:
+            raise mail.MailDeliveryError("graph down")
+        urls["sendmail"].append(url)
+
+    def create_event(url: str, headers: dict, payload: dict) -> dict:
+        if fail:
+            raise mail.MailDeliveryError("graph down")
+        urls["events"].append(url)
+        return {
+            "id": "evt-123",
+            "onlineMeeting": {"joinUrl": "https://teams.microsoft.com/l/meetup-join/abc"},
+        }
+
+    monkeypatch.setattr(mail, "_acquire_token", token)
+    monkeypatch.setattr(mail, "_send_sync", send)
+    monkeypatch.setattr(mail, "_create_event_sync", create_event)
+    return urls
+
+
+def test_reminder_leaves_under_the_manager_s_own_mailbox(monkeypatch) -> None:
+    urls = _record_mail_sends(monkeypatch)
+    client, _ = make_manager_client(
+        ROSTER,
+        evaluations={
+            ASHA.employee_id: evaluation(
+                "SELF_EVALUATION_IN_PROGRESS", employee_id=ASHA.employee_id
+            )
+        },
+        mail_sender_address="noreply.myperformancehub@emids.com",
+    )
+
+    response = client.post(
+        f"/api/manager/reportees/{ASHA.employee_id}/reminder",
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["sent"] is True
+    assert body["skipped"] is None
+    assert len(urls["sendmail"]) == 1
+    assert urllib.parse.unquote(urls["sendmail"][0]).endswith(
+        f"/users/{MANAGER_EMAIL}/sendMail"
+    )
+
+
+def test_reminder_skips_an_already_submitted_reportee(monkeypatch) -> None:
+    _record_mail_sends(monkeypatch)
+    client, _ = make_manager_client(
+        ROSTER,
+        evaluations={
+            ASHA.employee_id: evaluation(
+                "SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id
+            )
+        },
+        mail_sender_address="noreply.myperformancehub@emids.com",
+    )
+
+    response = client.post(
+        f"/api/manager/reportees/{ASHA.employee_id}/reminder",
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["sent"] is False
+    assert body["skipped"] == "already_submitted"
+
+
+def test_reminder_refuses_a_non_reportee(monkeypatch) -> None:
+    _record_mail_sends(monkeypatch)
+    client, _ = make_manager_client(ROSTER, mail_sender_address="noreply@emids.com")
+
+    response = client.post(
+        f"/api/manager/reportees/{VIKRAM.employee_id}/reminder",
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "not_a_direct_reportee"
+
+
+def test_reminder_transport_failure_reads_sent_false(monkeypatch) -> None:
+    _record_mail_sends(monkeypatch, fail=True)
+    client, _ = make_manager_client(
+        ROSTER,
+        evaluations={
+            ASHA.employee_id: evaluation(
+                "SELF_EVALUATION_IN_PROGRESS", employee_id=ASHA.employee_id
+            )
+        },
+        mail_sender_address="noreply@emids.com",
+    )
+
+    response = client.post(
+        f"/api/manager/reportees/{ASHA.employee_id}/reminder",
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["sent"] is False
+    assert body["skipped"] is None
+
+
+def test_meeting_create_sends_the_invite_from_the_manager_s_mailbox(monkeypatch) -> None:
+    urls = _record_mail_sends(monkeypatch)
+    client, meetings_repo = make_manager_client(
+        ROSTER, mail_sender_address="noreply@emids.com"
+    )
+
+    response = client.post(
+        "/api/manager/meetings",
+        json={
+            "employeeId": ASHA.employee_id,
+            "startsAt": "2027-02-05T10:00:00+05:30",
+            "endsAt": "2027-02-05T10:45:00+05:30",
+            "mode": "ONLINE",
+            "title": "Annual Performance Review Discussion",
+        },
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 201
+    # the calendar event posts to the manager's calendar (the hold) — no
+    # attendee, so Outlook sends no second invitation
+    assert len(urls["events"]) == 1
+    assert urllib.parse.unquote(urls["events"][0]).endswith(
+        f"/users/{MANAGER_EMAIL}/events"
+    )
+    # and the branded announcement mail rides the manager's sendMail
+    assert len(urls["sendmail"]) == 1
+    assert urllib.parse.unquote(urls["sendmail"][0]).endswith(
+        f"/users/{MANAGER_EMAIL}/sendMail"
+    )
+    # the stored event id is the bridge the cancel/reconcile flows walk
+    created = meetings_repo.rows[-1]
+    assert created.calendar_event_id == "evt-123"
+
+
+def test_meeting_cancel_deletes_the_outlook_event(monkeypatch) -> None:
+    deleted: list[tuple[str, str]] = []
+
+    async def record_delete(manager_email: str, event_id: str, settings: object) -> None:
+        deleted.append((manager_email, event_id))
+
+    monkeypatch.setattr(meeting_service, "delete_meeting_event", record_delete)
+    client, _ = make_manager_client(
+        ROSTER,
+        meetings=[meeting(calendar_event_id="evt-123")],
+    )
+
+    response = client.post("/api/manager/meetings/1/cancel", headers=MANAGER_HEADERS)
+
+    assert response.status_code == 200
+    assert deleted == [(MANAGER_EMAIL, "evt-123")]
+
+
+def test_meetings_read_reconciles_with_the_outlook_calendar(monkeypatch) -> None:
+    calls: list[str] = []
+
+    async def exists(manager_email: str, event_id: str, settings: object) -> bool:
+        calls.append(event_id)
+        return False
+
+    monkeypatch.setattr(meeting_service, "calendar_event_exists", exists)
+    client, meetings_repo = make_manager_client(
+        ROSTER,
+        meetings=[meeting(calendar_event_id="evt-123")],
+    )
+
+    response = client.get("/api/manager/meetings", headers=MANAGER_HEADERS)
+
+    assert response.status_code == 200
+    assert calls == ["evt-123"]
+    # the Outlook deletion became the schedule's own status move
+    assert all(row.status == "CANCELLED" for row in meetings_repo.rows)
+    assert response.json()["meetings"] == []
+
+
+def test_meeting_create_rejects_a_slot_in_the_past() -> None:
+    client, _ = make_manager_client(ROSTER)
+
+    response = client.post(
+        "/api/manager/meetings",
+        json={
+            "employeeId": ASHA.employee_id,
+            "startsAt": "2020-01-05T10:00:00+05:30",
+            "endsAt": "2020-01-05T10:45:00+05:30",
+            "mode": "ONLINE",
+        },
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "meeting_in_past"
 
 
 def test_meeting_create_rejects_a_window_that_runs_backwards() -> None:

@@ -66,3 +66,12 @@ class MeetingOut(ApiModel):
 
 class MeetingList(ApiModel):
     meetings: list[MeetingOut]
+
+
+class ReporteeReminderOut(ApiModel):
+    """One manager-sent nudge's outcome: sent, or the single-recipient skip
+    reason (the same vocabulary the admin reminder's skips answer). A
+    transport failure answers sent=False with no skip reason."""
+
+    sent: bool
+    skipped: str | None = None
