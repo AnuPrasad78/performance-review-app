@@ -159,6 +159,14 @@ class Settings(DatabaseSettings):
     ai_timeout_seconds: int = Field(default=30, ge=1)
     ai_max_retries: int = Field(default=2, ge=0)
 
+    # The document summarizer's map-reduce shape: extracted text is split on
+    # paragraph boundaries into chunks of this many characters, and every
+    # outgoing request's text (a chunk or a consolidation input) must stay
+    # under the context ceiling — a larger document answers the structured
+    # ai_context_exceeded envelope, never a raw provider failure.
+    ai_summary_chunk_chars: int = Field(default=6000, ge=1)
+    ai_summary_max_context_chars: int = Field(default=40000, ge=1)
+
     @property
     def stub_admin_emails_normalized(self) -> frozenset[str]:
         return frozenset(
