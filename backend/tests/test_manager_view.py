@@ -1026,3 +1026,114 @@ def test_gate_refused_without_a_configured_cycle() -> None:
 
     assert response.status_code == 404
     assert response.json()["code"] == "cycle_missing"
+
+
+# Exports ----------------------------------------------------------------------
+
+#: One submitted review (with its signature stamp) beside one still in the
+#: employee's hands — the whole submitted-vs-pending split the two exports
+#: speak in.
+EXPORT_ROWS = {
+    ASHA.employee_id: evaluation(
+        "SELF_EVALUATION_COMPLETED",
+        employee_id=ASHA.employee_id,
+        employee_signed_at=datetime.datetime(2026, 12, 7, 9, 30, tzinfo=UTC),
+    ),
+    OLEVIA.employee_id: evaluation("NOT_STARTED", employee_id=OLEVIA.employee_id),
+}
+
+
+def test_reportee_forms_export_serves_submitted_only() -> None:
+    client, _ = make_manager_client(ROSTER, rows=EXPORT_ROWS)
+
+    response = client.get("/api/manager/reportees/export/forms", headers=MANAGER_HEADERS)
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 1
+    assert [one["employee"]["employeeId"] for one in payload["evaluations"]] == [
+        ASHA.employee_id
+    ]
+
+
+def test_reportee_forms_export_narrows_by_the_board_words() -> None:
+    client, _ = make_manager_client(ROSTER, rows=EXPORT_ROWS)
+
+    picked = client.get(
+        "/api/manager/reportees/export/forms",
+        params={"employeeId": ASHA.employee_id},
+        headers=MANAGER_HEADERS,
+    )
+    assert picked.status_code == 200
+    assert picked.json()["total"] == 1
+
+    pending_pick = client.get(
+        "/api/manager/reportees/export/forms",
+        params={"employeeId": OLEVIA.employee_id},
+        headers=MANAGER_HEADERS,
+    )
+    assert pending_pick.status_code == 200
+    assert pending_pick.json()["total"] == 0
+
+    by_search = client.get(
+        "/api/manager/reportees/export/forms",
+        params={"search": "Asha"},
+        headers=MANAGER_HEADERS,
+    )
+    assert by_search.json()["total"] == 1
+
+    no_match = client.get(
+        "/api/manager/reportees/export/forms",
+        params={"search": "Vikram"},
+        headers=MANAGER_HEADERS,
+    )
+    assert no_match.json()["total"] == 0
+
+    by_status = client.get(
+        "/api/manager/reportees/export/forms",
+        params={"status": "not_started"},
+        headers=MANAGER_HEADERS,
+    )
+    assert by_status.json()["total"] == 0
+
+
+def test_reportee_status_export_speaks_the_board_words() -> None:
+    client, _ = make_manager_client(ROSTER, rows=EXPORT_ROWS)
+
+    response = client.get("/api/manager/reportees/export/status", headers=MANAGER_HEADERS)
+
+    assert response.status_code == 200
+    assert (response.headers.get("content-type") or "").startswith("application/csv")
+    assert response.headers["content-disposition"].endswith('team-review-status.csv"')
+    assert "Form Status,Submitted Date" in response.text
+    assert "Ready for your review" in response.text
+    assert "2026-12-07" in response.text
+    assert "Self-evaluation not started" in response.text
+    # Only the manager's direct reports ride the export.
+    assert VIKRAM.employee_id not in response.text
+
+
+def test_reportee_status_export_narrows_by_the_board_words() -> None:
+    client, _ = make_manager_client(ROSTER, rows=EXPORT_ROWS)
+
+    picked = client.get(
+        "/api/manager/reportees/export/status",
+        params={"employeeId": ASHA.employee_id},
+        headers=MANAGER_HEADERS,
+    )
+    assert picked.status_code == 200
+    assert ASHA.employee_id in picked.text
+    assert OLEVIA.employee_id not in picked.text
+
+
+def test_reportee_exports_refuse_non_managers() -> None:
+    client, _ = make_manager_client(ROSTER, rows=EXPORT_ROWS)
+
+    assert (
+        client.get("/api/manager/reportees/export/forms", headers=VIKRAM_HEADERS).status_code
+        == 403
+    )
+    assert (
+        client.get("/api/manager/reportees/export/status", headers=VIKRAM_HEADERS).status_code
+        == 403
+    )

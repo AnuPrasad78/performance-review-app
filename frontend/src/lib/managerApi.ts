@@ -13,6 +13,7 @@ import {
   identityHeaders,
   isRecord,
   reviewStatusFrom,
+  selfEvaluationFrom,
   selfEvaluationResponse,
   supportingDocumentFrom,
 } from './api'
@@ -36,9 +37,12 @@ import type {
   ManagerReporteesResult,
   ManagerStatusResult,
   ReporteeDocumentSummaryResult,
+  ReviewDocumentsResult,
   ReviewStatus,
   ReviewStatusWire,
+  RosterCsvExportResult,
   SelfEvaluationApiResult,
+  SelfEvaluationWire,
   SupportingDocument,
   SupportingDocumentDownloadResult,
   SupportingDocumentListResult,
@@ -130,6 +134,86 @@ export async function fetchManagerReportees(
   }) as ReviewStatusWire[]
   const total = typeof parsed.total === 'number' ? parsed.total : reportees.length
   return { ok: true, reportees, total }
+}
+
+/** The two team-board exports' query: the board's narrowing (the tile
+    statuses, the search word, the three roster facets) plus, when the
+    selection mode has explicit picks, those employee ids — repeated query
+    params both, so the server answers exactly the list on screen. */
+export interface ManagerExportQuery {
+  statuses?: readonly ReviewStatus[]
+  search?: string
+  account?: string
+  project?: string
+  businessUnit?: string
+  employeeIds?: readonly string[]
+}
+
+function managerExportParams(query: ManagerExportQuery): string {
+  const params = new URLSearchParams()
+  for (const status of query.statuses ?? []) params.append('status', status)
+  if ((query.search ?? '').trim() !== '') params.set('search', query.search!.trim())
+  if ((query.account ?? '') !== '') params.set('account', query.account!)
+  if ((query.project ?? '') !== '') params.set('project', query.project!)
+  if ((query.businessUnit ?? '') !== '') params.set('businessUnit', query.businessUnit!)
+  for (const employeeId of query.employeeIds ?? []) params.append('employeeId', employeeId)
+  return params.size > 0 ? `?${params.toString()}` : ''
+}
+
+/** GET /api/manager/reportees/export/forms — the bulk ZIP's payload: every
+    submitted review document the composed narrowing matches (no paging), in
+    the /evaluations/me wire shape — one parser covers the document family.
+    Forms still in the employee's hands never ride the answer, so an empty
+    selection of pending rows simply returns zero documents. */
+export async function fetchReporteeExportForms(
+  query: ManagerExportQuery = {},
+): Promise<ReviewDocumentsResult> {
+  let response: Response
+  try {
+    response = await fetch(
+      `${API_BASE}/api/manager/reportees/export/forms${managerExportParams(query)}`,
+      { headers: identityHeaders(), credentials: CREDENTIALS },
+    )
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (!Array.isArray(parsed.evaluations)) return { ok: false, ...MANAGER_UNAVAILABLE }
+  const reviews = parsed.evaluations.flatMap((entry: unknown) => {
+    const document = selfEvaluationFrom(entry)
+    return document !== null ? [document] : []
+  }) as SelfEvaluationWire[]
+  return { ok: true, reviews }
+}
+
+/** GET /api/manager/reportees/export/status — the team status CSV: every
+    employee row the composed narrowing matches (no paging), the roster
+    columns the admin exports use plus the board's tag word and the
+    submitted date. Served as a blob through the browser's download seam,
+    with the content-type check the other CSV reads run. */
+export async function fetchReporteeStatusCsv(
+  query: ManagerExportQuery = {},
+): Promise<RosterCsvExportResult> {
+  let response: Response
+  try {
+    response = await fetch(
+      `${API_BASE}/api/manager/reportees/export/status${managerExportParams(query)}`,
+      { headers: identityHeaders(), credentials: CREDENTIALS },
+    )
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  if (!response.ok) {
+    const parsed = await envelopeOf(response)
+    if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+    return { ok: false, ...envelopeFields(parsed) }
+  }
+  if (!(response.headers.get('content-type') ?? '').startsWith('application/csv')) {
+    return { ok: false, ...MANAGER_UNAVAILABLE }
+  }
+  return { ok: true, blob: await response.blob() }
 }
 
 /** POST /api/manager/reportees/{id}/reminder — the board's Send reminder:

@@ -24,6 +24,7 @@ export type IconName =
   | 'alert'
   | 'info'
   | 'volume'
+  | 'download'
 
 const GLYPHS: Record<IconName, ReactNode> = {
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
@@ -133,6 +134,13 @@ const GLYPHS: Record<IconName, ReactNode> = {
       <path d="M11 5 6 9H2v6h4l5 4V5Z" />
       <path d="M15.5 8.5a5 5 0 0 1 0 7" />
       <path d="M18.5 6a8.7 8.7 0 0 1 0 12" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M12 3v12" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M4 21h16" />
     </>
   ),
 }

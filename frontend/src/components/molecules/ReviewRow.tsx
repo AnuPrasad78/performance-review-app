@@ -7,6 +7,9 @@ export interface ReviewRowProps {
   meta: string
   /** The actions cell: the status tag and this row's own buttons. */
   actions: ReactNode
+  /** An optional cell before the avatar (the selection mode's checkbox);
+      the row grid gains its column only when one is present. */
+  leading?: ReactNode
   /** A full-width note under the row grid (the reminder outcome). */
   trailing?: ReactNode
 }
@@ -14,9 +17,16 @@ export interface ReviewRowProps {
 /** The manager board's employee row shell — avatar initials, the name over
     its meta line, and the actions cell — shared by the direct-report and
     covered-review cards so the two boards stay one visual row. */
-export function ReviewRow({ name, meta, actions, trailing }: ReviewRowProps) {
+export function ReviewRow({ name, meta, actions, leading, trailing }: ReviewRowProps) {
   return (
-    <article className="reportees-board__row">
+    <article
+      className={
+        leading === undefined
+          ? 'reportees-board__row'
+          : 'reportees-board__row reportees-board__row--selectable'
+      }
+    >
+      {leading}
       <div className="reportees-board__av" aria-hidden="true">{initialsOf(name)}</div>
       <div className="reportees-board__body">
         <div className="reportees-board__name">

@@ -59,7 +59,7 @@ from app.schemas.manager import (
     MeetingOut,
     ReporteeReminderOut,
 )
-from app.schemas.self_evaluation import BoardStatus, SelfEvaluationOut
+from app.schemas.self_evaluation import BoardStatus, ReviewDocumentList, SelfEvaluationOut
 from app.services import delegation_service, manager_view, meeting_service
 from app.services.manager_access import ensure_manager_window, is_manager
 from app.services.self_evaluation import current_cycle
@@ -125,6 +125,77 @@ async def list_reportees(
         account=account,
         project=project,
         business_unit=business_unit,
+    )
+
+
+@router.get("/manager/reportees/export/forms", response_model=ReviewDocumentList)
+async def export_reportee_forms(
+    user: Annotated[AuthUser, Depends(get_manager_user)],
+    employee_repository: Annotated[
+        EmployeeRepository, Depends(get_employee_repository)
+    ],
+    cycle_repository: Annotated[
+        ReviewCycleRepository, Depends(get_review_cycle_repository)
+    ],
+    status: Annotated[list[BoardStatus] | None, Query()] = None,
+    search: Annotated[str | None, Query()] = None,
+    account: Annotated[str | None, Query()] = None,
+    project: Annotated[str | None, Query()] = None,
+    business_unit: Annotated[str | None, Query(alias="businessUnit")] = None,
+    employee_id: Annotated[list[str] | None, Query(alias="employeeId")] = None,
+) -> ReviewDocumentList:
+    """The team board's bulk forms export: every submitted review document
+    the composed board narrowing (and, when the client sends them, the
+    selection's explicit picks) matches — no paging — in the same wire shape
+    the /evaluations/me read serves, so the ZIP builder needs no second
+    parser."""
+    return await manager_view.reportee_completed_documents(
+        user,
+        employee_repository=employee_repository,
+        cycle_repository=cycle_repository,
+        status=status,
+        search=search,
+        account=account,
+        project=project,
+        business_unit=business_unit,
+        employee_ids=employee_id,
+    )
+
+
+@router.get("/manager/reportees/export/status")
+async def export_reportee_status_csv(
+    user: Annotated[AuthUser, Depends(get_manager_user)],
+    employee_repository: Annotated[
+        EmployeeRepository, Depends(get_employee_repository)
+    ],
+    cycle_repository: Annotated[
+        ReviewCycleRepository, Depends(get_review_cycle_repository)
+    ],
+    status: Annotated[list[BoardStatus] | None, Query()] = None,
+    search: Annotated[str | None, Query()] = None,
+    account: Annotated[str | None, Query()] = None,
+    project: Annotated[str | None, Query()] = None,
+    business_unit: Annotated[str | None, Query(alias="businessUnit")] = None,
+    employee_id: Annotated[list[str] | None, Query(alias="employeeId")] = None,
+) -> Response:
+    """The team board's status export: every employee row the composed
+    board narrowing matches (no paging) — the roster CSV columns the admin
+    exports use, plus the board's own tag word and the submitted date."""
+    content = await manager_view.reportee_status_csv(
+        user,
+        employee_repository=employee_repository,
+        cycle_repository=cycle_repository,
+        status=status,
+        search=search,
+        account=account,
+        project=project,
+        business_unit=business_unit,
+        employee_ids=employee_id,
+    )
+    return Response(
+        content=content,
+        media_type="application/csv;charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="team-review-status.csv"'},
     )
 
 

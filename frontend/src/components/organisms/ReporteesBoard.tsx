@@ -1,10 +1,30 @@
 import { useState } from 'react'
+import { Button } from '../atoms/Button'
+import { Icon } from '../atoms/Icon'
 import { Card } from '../atoms/Card'
 import { BoardFooter } from '../molecules/BoardFooter'
 import { EmployeeReviewCard } from '../molecules/EmployeeReviewCard'
+import { ExportMenuButton } from '../molecules/ExportMenuButton'
 import { EmployeeDetailCard } from './EmployeeDetailCard'
 import { isPastSubmission } from '../../lib/reviewStatusStore'
+import type { ExportFormat } from '../../lib/tableExport'
 import type { DelegationWire, ManagerReminderResult, ReviewStatusWire } from '../../lib/types'
+
+/** The bulk-download selection mode's state and verbs, owned by the page —
+    the board renders them: per-row checkboxes, the select-all row, the two
+    download verbs (forms ZIP, employee-data report) and the exit. */
+export interface ReporteesSelection {
+  selectedIds: ReadonlySet<string>
+  /** The composed query's whole matched count — Select All's "(n)". */
+  total: number
+  busy: boolean
+  notice: string | null
+  onToggle: (employeeId: string) => void
+  onToggleAll: () => void
+  onDownloadForms: () => void
+  onDownloadData: (format: ExportFormat) => void
+  onExit: () => void
+}
 
 export interface ReporteesBoardProps {
   /** The rows the server sliced for this page — every narrowing (the
@@ -34,6 +54,12 @@ export interface ReporteesBoardProps {
   /** The reminder send, owned by the page (it owns the API client); the
       card renders only the outcome. */
   onSendReminder: (employeeId: string) => Promise<ManagerReminderResult>
+  /** The download entry point: the caption row's icon button that turns
+      selection on. Omitted while selecting (the toolbar owns the way out). */
+  onEnterSelect?: () => void
+  /** Present only while the selection mode is on — the board then renders
+      checkboxes on every row and the toolbar above the list. */
+  selection?: ReporteesSelection
 }
 
 /** The "covered by Divya Menon from 22/12" tail of a card's meta line —
@@ -61,6 +87,8 @@ export function ReporteesBoard({
   onOpen,
   onSchedule,
   onSendReminder,
+  onEnterSelect,
+  selection,
 }: ReporteesBoardProps) {
   // The Details modal: one open row at a time; the card is the roster record
   // read view, with the row's own form status mapped from the lifecycle word.
@@ -77,8 +105,30 @@ export function ReporteesBoard({
       </Card>
     )
   }
+  const selecting = selection !== undefined
+  const needsSelection = selection !== undefined && selection.selectedIds.size === 0
+  const everyPageRowSelected =
+    selection !== undefined &&
+    reportees.length > 0 &&
+    reportees.every((reportee) => selection.selectedIds.has(reportee.employee.employeeId))
   return (
-    <Card caption="Your direct reports" captionAccent>
+    <Card
+      caption="Your direct reports"
+      captionAccent
+      action={
+        !selecting && onEnterSelect !== undefined ? (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Download"
+            title="Select employees to download"
+            onClick={onEnterSelect}
+          >
+            <Icon name="download" size={18} />
+          </button>
+        ) : null
+      }
+    >
       <input
         className="reportees-board__search"
         type="search"
@@ -87,6 +137,56 @@ export function ReporteesBoard({
         aria-label="Search team"
         onChange={(event) => onSearchChange(event.target.value)}
       />
+      {selection !== undefined ? (
+        <>
+          <div className="reportees-board__selection">
+            <label className="reportees-board__select-all">
+              <input
+                type="checkbox"
+                aria-label="Select all"
+                checked={everyPageRowSelected}
+                onChange={selection.onToggleAll}
+              />
+              Select All ({selection.total})
+            </label>
+            <Button
+              size="sm"
+              variant="ghost"
+              busy={selection.busy}
+              disabled={selection.busy || selection.selectedIds.size === 0}
+              title={needsSelection ? 'Please select at least one employee' : undefined}
+              onClick={selection.onDownloadForms}
+            >
+              Download Forms
+            </Button>
+            <ExportMenuButton
+              label="Download Employee Data"
+              note="The ticked employees' data, downloaded as PDF, Excel or CSV."
+              disabled={selection.busy || selection.selectedIds.size === 0}
+              title={needsSelection ? 'Please select at least one employee' : undefined}
+              onExport={(format) => {
+                selection.onDownloadData(format)
+                return Promise.resolve()
+              }}
+            />
+            <span className="reportees-board__selection-spacer" />
+            <Button size="sm" variant="ghost" onClick={selection.onExit}>
+              <Icon name="close" size={12} /> Exit Selection
+            </Button>
+          </div>
+          <div className="reportees-board__picked">
+            <span className="reportees-board__selected-count">
+              {selection.selectedIds.size} Selected
+            </span>
+            {selection.notice !== null ? (
+              <p className="reportees-board__export-notice" role="status">
+                <Icon name="info" size={14} />
+                {selection.notice}
+              </p>
+            ) : null}
+          </div>
+        </>
+      ) : null}
       <div className={busy ? 'reportees-board__list reportees-board__list--busy' : 'reportees-board__list'} aria-busy={busy || undefined}>
         {reportees.map((reportee) => (
           <EmployeeReviewCard
@@ -97,6 +197,11 @@ export function ReporteesBoard({
             onDetails={() => setSelected(reportee)}
             onSchedule={onSchedule}
             onSendReminder={onSendReminder}
+            selectable={selecting}
+            selected={selecting && selection.selectedIds.has(reportee.employee.employeeId)}
+            onToggleSelect={
+              selecting ? () => selection.onToggle(reportee.employee.employeeId) : undefined
+            }
           />
         ))}
       </div>

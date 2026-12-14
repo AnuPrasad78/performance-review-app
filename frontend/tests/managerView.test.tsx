@@ -320,6 +320,197 @@ describe('ReporteesBoard', () => {
     await user.type(input, 'x')
     expect(onSearchChange).toHaveBeenCalledWith('ashax')
   })
+
+  it('offers the download entry point on the caption row and stays checkbox-free before it', () => {
+    const onEnterSelect = vi.fn()
+    render(
+      <ReporteesBoard
+        reportees={[ASHA, PENDERS]}
+        coverage={null}
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+        onSendReminder={sendReminderStub}
+        {...BOARD_DEFAULTS}
+        onEnterSelect={onEnterSelect}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Select Asha Menon/)).not.toBeInTheDocument()
+  })
+
+  it('renders the selection toolbar and wires the row checkboxes', async () => {
+    const user = userEvent.setup()
+    const onToggle = vi.fn()
+    const onExit = vi.fn()
+    const selected = new Set(['EMP-A'])
+    render(
+      <ReporteesBoard
+        reportees={[ASHA, PENDERS]}
+        coverage={null}
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+        onSendReminder={sendReminderStub}
+        {...BOARD_DEFAULTS}
+        selection={{
+          selectedIds: selected,
+          total: 6,
+          busy: false,
+          notice: null,
+          onToggle,
+          onToggleAll: () => undefined,
+          onDownloadForms: () => undefined,
+          onDownloadData: () => undefined,
+          onExit,
+        }}
+      />,
+    )
+
+    // The toolbar speaks the mock's words, with the server's matched count.
+    expect(screen.getByText('Select All (6)')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download Forms' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Download Employee Data' })).toBeEnabled()
+    expect(screen.getByText('1 Selected')).toBeInTheDocument()
+
+    // Asha's tick rides her row; Olevia's is her own.
+    expect(screen.getByLabelText('Select Asha Menon')).toBeChecked()
+    expect(screen.getByLabelText('Select Olevia Fernandes')).not.toBeChecked()
+
+    await user.click(screen.getByLabelText('Select Olevia Fernandes'))
+    expect(onToggle).toHaveBeenCalledWith('EMP-B')
+
+    await user.click(screen.getByRole('button', { name: /Exit Selection/ }))
+    expect(onExit).toHaveBeenCalledTimes(1)
+  })
+
+  it('holds both downloads inert until at least one row is ticked', () => {
+    render(
+      <ReporteesBoard
+        reportees={[ASHA, PENDERS]}
+        coverage={null}
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+        onSendReminder={sendReminderStub}
+        {...BOARD_DEFAULTS}
+        selection={{
+          selectedIds: new Set(),
+          total: 6,
+          busy: false,
+          notice: null,
+          onToggle: () => undefined,
+          onToggleAll: () => undefined,
+          onDownloadForms: () => undefined,
+          onDownloadData: () => undefined,
+          onExit: () => undefined,
+        }}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Download Forms' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Download Employee Data' })).toBeDisabled()
+    // The inert buttons explain themselves on hover instead of the blocked cursor.
+    expect(screen.getByRole('button', { name: 'Download Forms' })).toHaveAttribute(
+      'title',
+      'Please select at least one employee',
+    )
+    expect(screen.getByRole('button', { name: 'Download Employee Data' })).toHaveAttribute(
+      'title',
+      'Please select at least one employee',
+    )
+    expect(screen.getByText('0 Selected')).toBeInTheDocument()
+  })
+
+  it('downloads the employee data in the format chosen from the menu', async () => {
+    const user = userEvent.setup()
+    const onDownloadData = vi.fn()
+    render(
+      <ReporteesBoard
+        reportees={[ASHA, PENDERS]}
+        coverage={null}
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+        onSendReminder={sendReminderStub}
+        {...BOARD_DEFAULTS}
+        selection={{
+          selectedIds: new Set(['EMP-A']),
+          total: 6,
+          busy: false,
+          notice: null,
+          onToggle: () => undefined,
+          onToggleAll: () => undefined,
+          onDownloadForms: () => undefined,
+          onDownloadData,
+          onExit: () => undefined,
+        }}
+      />,
+    )
+
+    // The trigger asks for the type; the choice downloads straight away.
+    await user.click(screen.getByRole('button', { name: 'Download Employee Data' }))
+    expect(screen.getByRole('menu', { name: 'Download Employee Data formats' })).toBeInTheDocument()
+    await user.click(screen.getByRole('menuitem', { name: 'PDF (.pdf)' }))
+    expect(onDownloadData).toHaveBeenCalledWith('pdf')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('selects and unselects the whole page through the select-all checkbox', async () => {
+    const user = userEvent.setup()
+    const onToggleAll = vi.fn()
+    const selected = new Set(['EMP-A', 'EMP-B'])
+    render(
+      <ReporteesBoard
+        reportees={[ASHA, PENDERS]}
+        coverage={null}
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+        onSendReminder={sendReminderStub}
+        {...BOARD_DEFAULTS}
+        selection={{
+          selectedIds: selected,
+          total: 2,
+          busy: false,
+          notice: null,
+          onToggle: () => undefined,
+          onToggleAll,
+          onDownloadForms: () => undefined,
+          onDownloadData: () => undefined,
+          onExit: () => undefined,
+        }}
+      />,
+    )
+
+    const selectAll = screen.getByLabelText('Select all')
+    expect(selectAll).toBeChecked()
+
+    await user.click(selectAll)
+    expect(onToggleAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('surfaces the export notice between the toolbar and the rows', () => {
+    render(
+      <ReporteesBoard
+        reportees={[ASHA]}
+        coverage={null}
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+        onSendReminder={sendReminderStub}
+        {...BOARD_DEFAULTS}
+        selection={{
+          selectedIds: new Set(),
+          total: 1,
+          busy: false,
+          notice: 'Only submitted forms can be downloaded.',
+          onToggle: () => undefined,
+          onToggleAll: () => undefined,
+          onDownloadForms: () => undefined,
+          onDownloadData: () => undefined,
+          onExit: () => undefined,
+        }}
+      />,
+    )
+
+    expect(screen.getByText('Only submitted forms can be downloaded.')).toBeInTheDocument()
+  })
 })
 
 describe('ManagerSubmissionView', () => {

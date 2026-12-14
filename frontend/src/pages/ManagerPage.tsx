@@ -13,6 +13,9 @@ import { MeetingScheduler } from '../components/organisms/MeetingScheduler'
 import { MeetingList } from '../components/organisms/MeetingList'
 import { useManagerReportees } from '../hooks/useManagerReportees'
 import { fetchCycleSettings } from '../lib/api'
+import { saveTableExport, EXPORT_FORMATS, type ExportFormat } from '../lib/tableExport'
+import type { AppliedFilter } from '../lib/exportFilters'
+import { saveReviewsZip } from '../lib/reviewDownloads'
 import {
   assignCoverage,
   cancelManagerMeeting,
@@ -28,6 +31,8 @@ import {
   fetchReporteeDocumentSummary,
   fetchReporteeDocuments,
   fetchReporteeEvaluation,
+  fetchReporteeExportForms,
+  fetchReporteeStatusCsv,
   saveDelegatedComments,
   saveManagerComments,
   sendReporteeReminder,
@@ -217,6 +222,108 @@ function ReviewsSection({
   function chooseFacet(facet: ManagerBoardFacetKey, value: string): void {
     setFacets((previous) => ({ ...previous, [facet]: value }))
     setPage(1)
+  }
+
+  // Bulk download: the selection mode and its picks, plus the two export
+  // reads' shared busy/notice state. Both downloads answer the board's own
+  // narrowing — the tile statuses, the search word, the facets — and, when
+  // the manager has ticked rows, only those; with none ticked the whole
+  // filtered set is the answer.
+  const [selecting, setSelecting] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
+  const [exportBusy, setExportBusy] = useState(false)
+  const [exportNotice, setExportNotice] = useState<string | null>(null)
+
+  const exportFilters = {
+    statuses: statusFilter ?? undefined,
+    search: debouncedQuery,
+    account: facets.account,
+    project: facets.project,
+    businessUnit: facets.businessUnit,
+  }
+  const pickedIds = selectedIds.size > 0 ? [...selectedIds] : undefined
+
+  function toggleSelect(employeeId: string): void {
+    setSelectedIds((previous) => {
+      const next = new Set(previous)
+      if (next.has(employeeId)) next.delete(employeeId)
+      else next.add(employeeId)
+      return next
+    })
+  }
+  function toggleAllSelect(): void {
+    setSelectedIds((previous) => {
+      const next = new Set(previous)
+      const everyPageRow =
+        boardPage.reportees.length > 0 &&
+        boardPage.reportees.every((row) => next.has(row.employee.employeeId))
+      for (const row of boardPage.reportees) {
+        if (everyPageRow) next.delete(row.employee.employeeId)
+        else next.add(row.employee.employeeId)
+      }
+      return next
+    })
+  }
+  function exitSelection(): void {
+    setSelecting(false)
+    setSelectedIds(new Set())
+    setExportNotice(null)
+  }
+
+  function downloadForms(): void {
+    setExportBusy(true)
+    setExportNotice(null)
+    void fetchReporteeExportForms({ ...exportFilters, employeeIds: pickedIds }).then(
+      (result) => {
+        if (!result.ok) {
+          setExportBusy(false)
+          setExportNotice(result.detail)
+          return
+        }
+        if (result.reviews.length === 0) {
+          setExportBusy(false)
+          setExportNotice('Only submitted forms can be downloaded.')
+          return
+        }
+        void saveReviewsZip(result.reviews, 'team-submitted-reviews.zip').then((count) => {
+          setExportBusy(false)
+          setExportNotice(`Downloaded ${count} submitted form(s) as a ZIP.`)
+        })
+      },
+    )
+  }
+
+  function downloadEmployeeData(format: ExportFormat): void {
+    setExportBusy(true)
+    setExportNotice(null)
+    void fetchReporteeStatusCsv({ ...exportFilters, employeeIds: pickedIds }).then(
+      (result) => {
+        if (!result.ok) {
+          setExportBusy(false)
+          setExportNotice(result.detail)
+          return
+        }
+        const filters: AppliedFilter[] = []
+        const search = debouncedQuery.trim()
+        if (search !== '') filters.push({ key: 'search', label: 'Search', value: search })
+        if (facets.account !== '') filters.push({ key: 'currentAccount', label: 'Current account', value: facets.account })
+        if (facets.project !== '') filters.push({ key: 'project', label: 'Project', value: facets.project })
+        if (facets.businessUnit !== '') filters.push({ key: 'businessUnit', label: 'Business unit', value: facets.businessUnit })
+        if (statusFilter !== null) filters.push({ key: 'status', label: 'Form status', value: statusFilter.join(', ') })
+        // The key is unread on this path — only the file name and PDF heading consume it.
+        if (pickedIds !== undefined) filters.push({ key: 'status', label: 'Selected employees', value: `${pickedIds.length}` })
+        const formatWord =
+          EXPORT_FORMATS.find((entry) => entry.format === format)?.shortLabel ?? format
+        void saveTableExport(result.blob, format, {
+          base: 'team-review-status',
+          title: 'Team review status',
+          filters,
+        }).then(() => {
+          setExportBusy(false)
+          setExportNotice(`Downloaded the team data as ${formatWord}.`)
+        })
+      },
+    )
   }
 
   // Own team: one review open at a time, plus its documents.
@@ -543,7 +650,7 @@ function ReviewsSection({
         </Button>
       </div>
       <Button variant="ghost" onClick={() => setCoverageModalOpen(true)}>
-        {activeCoverage === null ? 'Coverage & Delegation' : 'Away cover'}
+        {activeCoverage === null ? 'Coverage & Delegation' : 'Away cover planned'}
       </Button>
     </div>
   )
@@ -713,6 +820,26 @@ function ReviewsSection({
           onOpen={(employeeId) => setOpenId(employeeId)}
           onSchedule={onSchedule}
           onSendReminder={onSendReminder}
+          onEnterSelect={() => {
+            setSelecting(true)
+            setSelectedIds(new Set())
+            setExportNotice(null)
+          }}
+          selection={
+            selecting
+              ? {
+                  selectedIds,
+                  total: boardPage.total,
+                  busy: exportBusy,
+                  notice: exportNotice,
+                  onToggle: toggleSelect,
+                  onToggleAll: toggleAllSelect,
+                  onDownloadForms: downloadForms,
+                  onDownloadData: downloadEmployeeData,
+                  onExit: exitSelection,
+                }
+              : undefined
+          }
           onPageChange={setPage}
           onPageSizeChange={(size) => {
             setPageSize(size)

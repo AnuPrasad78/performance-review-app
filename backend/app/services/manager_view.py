@@ -55,13 +55,19 @@ from app.schemas.manager import (
     ManagerReporteeList,
     ReporteeReminderOut,
 )
-from app.schemas.self_evaluation import BoardStatus, ReviewStatusEntry, SelfEvaluationOut
+from app.schemas.self_evaluation import (
+    BoardStatus,
+    ReviewDocumentList,
+    ReviewStatusEntry,
+    SelfEvaluationOut,
+)
 from app.services.document_summarizer import (
     consolidate_document_summaries,
     summarize_evaluation_documents,
 )
 from app.services.notify import send_self_eval_reminders
 from app.services.roster_mapping import to_row
+from app.services.roster_read import EXPORT_COLUMNS, export_csv, roster_cells
 from app.services.self_evaluation import (
     PAST_SUBMISSION_WORDS,
     _board_status,
@@ -209,6 +215,140 @@ def _narrow_board(
             continue
         narrowed.append(entry)
     return narrowed
+
+
+#: The board's tag words (lib/managerStatus's descriptors, mirrored server
+#: side) — the status CSV speaks exactly the words the tiles render, so the
+#: download never introduces a second status vocabulary.
+_MANAGER_STATUS_WORDS: dict[str, str] = {
+    "not_started": "Self-evaluation not started",
+    "self_evaluation_in_progress": "Self-evaluation in progress",
+    "self_evaluation_completed": "Ready for your review",
+    "in_manager_review": "Ready for your review",
+    "manager_evaluation_in_progress": "You're reviewing",
+    "manager_evaluation_completed": "Review done",
+}
+
+
+async def _filtered_reportee_pairs(
+    user: AuthUser,
+    employee_repository: EmployeeRepository,
+    cycle_repository: ReviewCycleRepository,
+    *,
+    status: Sequence[BoardStatus] | None,
+    search: str | None,
+    account: str | None,
+    project: str | None,
+    business_unit: str | None,
+    employee_ids: Sequence[str] | None,
+) -> tuple[ReviewCycle, list[tuple[Employee, Evaluation | None]]]:
+    """The board's narrowing over the raw pairs — the same status-word
+    membership, text and facet narrowing the paged board read applies, then
+    the optional explicit employee picks (the selection mode's checkboxes).
+    Both exports narrow through this one read, so a download can never
+    answer a different question than the list on screen."""
+    cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
+    if status is not None:
+        wanted = set(status)
+        pairs = [pair for pair in pairs if _board_status(pair[1]) in wanted]
+    entries = [
+        ReviewStatusEntry(
+            employee=to_row(employee),
+            status=_board_status(evaluation),
+            submitted_at=_signed_at(evaluation),
+        )
+        for employee, evaluation in pairs
+    ]
+    narrowed_ids = {
+        entry.employee.employee_id
+        for entry in _narrow_board(entries, search, account, project, business_unit)
+    }
+    pairs = [pair for pair in pairs if pair[0].employee_id in narrowed_ids]
+    if employee_ids is not None:
+        wanted_ids = set(employee_ids)
+        pairs = [pair for pair in pairs if pair[0].employee_id in wanted_ids]
+    return cycle, pairs
+
+
+async def reportee_completed_documents(
+    user: AuthUser,
+    *,
+    employee_repository: EmployeeRepository,
+    cycle_repository: ReviewCycleRepository,
+    status: Sequence[BoardStatus] | None = None,
+    search: str | None = None,
+    account: str | None = None,
+    project: str | None = None,
+    business_unit: str | None = None,
+    employee_ids: Sequence[str] | None = None,
+) -> ReviewDocumentList:
+    """The bulk ZIP's payload: every submitted review document the filtered
+    reportee set holds, rendered through the same render_document wire the
+    employee read and the admin export serve — one client parser covers all.
+    Only past-submission evaluations answer; a filtered set holding none
+    simply answers empty, which the client's button turns into its notice."""
+    cycle, pairs = await _filtered_reportee_pairs(
+        user,
+        employee_repository,
+        cycle_repository,
+        status=status,
+        search=search,
+        account=account,
+        project=project,
+        business_unit=business_unit,
+        employee_ids=employee_ids,
+    )
+    documents = [
+        render_document(employee, cycle, evaluation)
+        for employee, evaluation in pairs
+        if evaluation is not None and evaluation.status.lower() in PAST_SUBMISSION_WORDS
+    ]
+    return ReviewDocumentList(evaluations=documents, total=len(documents))
+
+
+async def reportee_status_csv(
+    user: AuthUser,
+    *,
+    employee_repository: EmployeeRepository,
+    cycle_repository: ReviewCycleRepository,
+    status: Sequence[BoardStatus] | None = None,
+    search: str | None = None,
+    account: str | None = None,
+    project: str | None = None,
+    business_unit: str | None = None,
+    employee_ids: Sequence[str] | None = None,
+) -> str:
+    """CSV text of the whole filtered reportee set — the roster columns the
+    admin exports use, then the board's tag word and the employee's submitted
+    date, blank while the form is still theirs."""
+    _cycle, pairs = await _filtered_reportee_pairs(
+        user,
+        employee_repository,
+        cycle_repository,
+        status=status,
+        search=search,
+        account=account,
+        project=project,
+        business_unit=business_unit,
+        employee_ids=employee_ids,
+    )
+    headers = [header for header, _field in EXPORT_COLUMNS]
+    headers.extend(("Form Status", "Submitted Date"))
+    rows: list[list[object]] = []
+    for employee, evaluation in pairs:
+        if evaluation is None:
+            status_word = _MANAGER_STATUS_WORDS["not_started"]
+            submitted = ""
+        else:
+            status_word = _MANAGER_STATUS_WORDS.get(
+                evaluation.status.lower(), evaluation.status
+            )
+            submitted = (
+                "" if evaluation.employee_signed_at is None
+                else evaluation.employee_signed_at.date().isoformat()
+            )
+        rows.append([*roster_cells(employee), status_word, submitted])
+    return export_csv(headers, rows)
 
 
 async def reportee_evaluation(

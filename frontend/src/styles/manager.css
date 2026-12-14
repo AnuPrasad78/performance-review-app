@@ -341,6 +341,91 @@
   padding: 16px 4px;
   border-bottom: 1px solid var(--line-grey);
 }
+.theme-manager .reportees-board__row--selectable {
+  grid-template-columns: auto auto 1fr auto;
+}
+
+/* the bulk-download selection mode (§3.1's toolbar): the select-all lead and
+   the forms verb above, the picked strip (count + format download) below */
+.theme-manager .reportees-board__selection {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  background: var(--wash);
+  border-radius: 12px;
+  padding: 10px 16px;
+  margin-top: 8px;
+  font-size: 14px;
+}
+.theme-manager .reportees-board__select-all {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--ink);
+  font-weight: 600;
+}
+.theme-manager .reportees-board__checkbox {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--teal);
+  cursor: pointer;
+}
+.theme-manager .reportees-board__selection-spacer { margin-left: auto; }
+/* the inert downloads explain themselves on hover, not with the blocked cursor */
+.theme-manager .reportees-board__selection .btn:disabled { cursor: default; }
+.theme-manager .reportees-board__picked {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  background: var(--card);
+  border-radius: 12px;
+  padding: 10px 16px;
+  margin-top: 8px;
+  font-size: 14px;
+  box-shadow: 0 2px 8px rgba(8, 24, 32, 0.18);
+}
+.theme-manager .reportees-board__selected-count {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.theme-manager .reportees-board__export-notice {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+/* the employee-data export rides the admin ExportMenuButton molecule; the
+   manager view reads the trigger at the board's size and hangs the mock's
+   dark format panel under it */
+.theme-manager .export-menu__panel {
+  background: #0e2230;
+  border: 0;
+  border-radius: 10px;
+  padding: 6px;
+  box-shadow: 0 8px 22px rgba(8, 24, 32, 0.45);
+}
+.theme-manager .export-menu__note {
+  background: rgba(255, 255, 255, 0.06);
+  color: #9fc4cc;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.theme-manager .export-menu__option {
+  color: #f2f2f0;
+  font-size: 13px;
+  font-weight: 600;
+  border-top: 0;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.theme-manager .export-menu__option:hover { background: rgba(255, 255, 255, 0.08); color: #f2f2f0; }
 .theme-manager .reportees-board__list > .reportees-board__row:last-of-type {
   border-bottom: 0;
 }

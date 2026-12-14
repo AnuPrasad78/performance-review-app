@@ -16,6 +16,11 @@ export interface EmployeeReviewCardProps {
   /** The page's reminder send — the admin reminder's email under this
       manager's mailbox; the card only renders its outcome. */
   onSendReminder: (employeeId: string) => Promise<ManagerReminderResult>
+  /** The selection mode's checkbox: present only while selecting, and the
+      board passes the row's own checked state through. */
+  selectable?: boolean
+  selected?: boolean
+  onToggleSelect?: () => void
 }
 
 /** The team list's employee row, per the approved mock: avatar initials,
@@ -30,6 +35,9 @@ export function EmployeeReviewCard({
   onDetails,
   onSchedule,
   onSendReminder,
+  selectable,
+  selected,
+  onToggleSelect,
 }: EmployeeReviewCardProps) {
   const { employee, status } = reportee
   const descriptor = managerStatusDescriptor(status)
@@ -59,6 +67,17 @@ export function EmployeeReviewCard({
     <ReviewRow
       name={employee.name}
       meta={meta.join(' · ')}
+      leading={
+        selectable === true ? (
+          <input
+            type="checkbox"
+            className="reportees-board__checkbox"
+            aria-label={`Select ${employee.name}`}
+            checked={selected ?? false}
+            onChange={onToggleSelect}
+          />
+        ) : undefined
+      }
       actions={
         <>
           <span className={`mtag mtag--${descriptor.tone}`}>{descriptor.word}</span>

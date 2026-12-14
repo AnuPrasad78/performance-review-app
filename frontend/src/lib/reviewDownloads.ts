@@ -35,16 +35,24 @@ export async function downloadCompletedReviewZip(
   if (!result.ok) return { ok: false, detail: result.detail, code: result.code }
   const [first] = result.reviews
   if (first === undefined) return { ok: true, count: 0 }
+  await saveReviewsZip(result.reviews, `completed-reviews-${first.reviewYear}.zip`)
+  return { ok: true, count: result.reviews.length }
+}
 
-  // Sync render loop over the full matched set: one fetch, N small A4 PDFs,
-  // one zip answer — the roster is sized for it.
+/** The zip builder both boards' bulk download share: sync render loop over
+    the matched set — one fetch, N small A4 PDFs, one zip answer; the roster
+    is sized for it. Returns the count it archived. */
+export async function saveReviewsZip(
+  wires: readonly SelfEvaluationWire[],
+  filename: string,
+): Promise<number> {
   const entries: Record<string, Uint8Array> = {}
-  for (const wire of result.reviews) {
+  for (const wire of wires) {
     const blob = await selfEvaluationPdfBlob(wire)
     const bytes = new Uint8Array(await blob.arrayBuffer())
     entries[pdfFileName(wire)] = bytes
   }
   const archive = zipSync(entries, { level: 6 })
-  saveCsvBlob(new Blob([new Uint8Array(archive)], { type: 'application/zip' }), `completed-reviews-${first.reviewYear}.zip`)
-  return { ok: true, count: result.reviews.length }
+  saveCsvBlob(new Blob([new Uint8Array(archive)], { type: 'application/zip' }), filename)
+  return wires.length
 }

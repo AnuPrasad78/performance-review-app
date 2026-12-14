@@ -12,10 +12,10 @@ import { xlsxBlob } from './xlsxBuild'
 
 export type ExportFormat = 'csv' | 'xlsx' | 'pdf'
 
-export const EXPORT_FORMATS: readonly { format: ExportFormat; label: string }[] = [
-  { format: 'csv', label: 'CSV (.csv)' },
-  { format: 'xlsx', label: 'Excel (.xlsx)' },
-  { format: 'pdf', label: 'PDF (.pdf)' },
+export const EXPORT_FORMATS: readonly { format: ExportFormat; label: string; shortLabel: string }[] = [
+  { format: 'csv', label: 'CSV (.csv)', shortLabel: 'CSV' },
+  { format: 'xlsx', label: 'Excel (.xlsx)', shortLabel: 'Excel' },
+  { format: 'pdf', label: 'PDF (.pdf)', shortLabel: 'PDF' },
 ]
 
 const EXTENSIONS: Record<ExportFormat, string> = { csv: 'csv', xlsx: 'xlsx', pdf: 'pdf' }
