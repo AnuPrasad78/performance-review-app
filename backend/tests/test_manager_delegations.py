@@ -1,9 +1,11 @@
 """Delegation contracts: the supersede assign rule, scope validation, the
-owner-only end, and the covered side — reviews list, submitted-only reads
-and covered-column saves ride the same rule set the own-team paths run.
-Repositories are stubbed; no database is involved."""
+owner-only end, the delegate's email notice, and the covered side —
+reviews list, submitted-only reads and covered-column saves ride the same
+rule set the own-team paths run. Repositories are stubbed; no database is
+involved."""
 
 import datetime
+import urllib.parse
 
 from fastapi.testclient import TestClient
 
@@ -20,6 +22,8 @@ from app.repositories.manager_delegation_repository import (
     get_manager_delegation_repository,
 )
 from app.repositories.review_cycle_repository import get_review_cycle_repository
+from app.services import delegation_service
+import app.services.mail as mail
 from tests.evaluation_fixtures import CYCLE, evaluation, roster_employee
 
 MANAGER = roster_employee("EMP-M001", "Priya Raghavan")
@@ -142,9 +146,11 @@ def make_client(
     rows: dict[str, object] | None = None,
     delegations: list[ManagerDelegation] | None = None,
     cycle: object = CYCLE,
+    mail_sender_address: str = "",
 ) -> tuple[TestClient, StubDelegationRepository]:
     settings = Settings(
-        database_url="postgresql+asyncpg://ignored:ignored@localhost:5432/ignored"
+        database_url="postgresql+asyncpg://ignored:ignored@localhost:5432/ignored",
+        mail_sender_address=mail_sender_address,
     )
     app = create_app(settings)
     app.dependency_overrides[get_settings] = lambda: settings
@@ -494,3 +500,68 @@ def test_coverage_read_lists_peer_managers_for_the_assign_modal() -> None:
     # Priya is herself a reporting manager — excluded as the caller; Devika
     # (Deepa's manager) is the peer the assign modal offers.
     assert [one["employeeId"] for one in peers] == [DELEGATE.employee_id]
+
+
+def test_assignment_notifies_the_delegate_from_the_manager_s_mailbox(monkeypatch) -> None:
+    """The delegate hears the assignment from the assigner: one mail, the
+    manager's own sendMail endpoint, the delegate as the only recipient."""
+    urls: list[str] = []
+    recipients: list[str] = []
+
+    async def fake_token(settings: object) -> str:
+        return "test-token"
+
+    def fake_send(url: str, headers: dict, payload: dict) -> None:
+        urls.append(url)
+        recipients.append(
+            payload["message"]["toRecipients"][0]["emailAddress"]["address"]
+        )
+
+    monkeypatch.setattr(mail, "_acquire_token", fake_token)
+    monkeypatch.setattr(mail, "_send_sync", fake_send)
+
+    client, _ = make_client(ROSTER, mail_sender_address="noreply@emids.com")
+    response = client.post(
+        "/api/manager/delegations",
+        json={"delegateId": DELEGATE.employee_id},
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 201
+    assert len(urls) == 1
+    assert urllib.parse.unquote(urls[0]).endswith(f"/users/{MANAGER_EMAIL}/sendMail")
+    assert recipients == [DELEGATE_EMAIL]
+
+
+def test_assignment_notice_names_the_scope_and_the_window(monkeypatch) -> None:
+    payloads: list[dict] = []
+
+    async def fake_token(settings: object) -> str:
+        return "test-token"
+
+    def fake_send(url: str, headers: dict, payload: dict) -> None:
+        payloads.append(payload)
+
+    monkeypatch.setattr(mail, "_acquire_token", fake_token)
+    monkeypatch.setattr(mail, "_send_sync", fake_send)
+
+    client, _ = make_client(
+        ROSTER,
+        mail_sender_address="noreply@emids.com",
+    )
+    response = client.post(
+        "/api/manager/delegations",
+        json={
+            "delegateId": DELEGATE.employee_id,
+            "employeeIds": [ASHA.employee_id],
+            "startsOn": "2026-12-15",
+            "endsOn": "2027-01-05",
+        },
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 201
+    content = payloads[0]["message"]["body"]["content"]
+    assert "Asha Menon" in content  # the scope names the covered report
+    assert "Dec. 15, 2026" in content and "Jan. 5, 2027" in content
+    assert "Warm regards,<br>Priya Raghavan" in content

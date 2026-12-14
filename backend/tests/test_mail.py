@@ -467,3 +467,53 @@ def test_meeting_invite_mail_quotes_the_teams_link_when_provisioned() -> None:
     assert "Joining link" in content
     # the mail's one action is the join button — no portal door on it
     assert "Open Performance Review Portal" not in content
+
+
+def test_delegation_notice_uses_the_receipt_design_and_names_the_scope() -> None:
+    manager = roster_employee("EMP-M001", "Priya Raghavan")
+    delegate = roster_employee("EMP-D1", "Olevia Fernandes")
+
+    payload = mail.delegation_message(
+        manager,
+        delegate,
+        ["Asha Menon", "Chandni"],
+        team_wide=False,
+        starts_on=datetime.date(2026, 12, 15),
+        ends_on=datetime.date(2027, 1, 5),
+        review_year=2026,
+        portal_url="https://portal.example.com",
+    )
+
+    content = payload["message"]["body"]["content"]
+    recipient = payload["message"]["toRecipients"][0]["emailAddress"]["address"]
+    assert recipient == "olevia_fernandes@emids.com"
+    assert "Priya Raghavan" in payload["message"]["subject"]
+    # the branded chrome rides its cid references, like the receipt mail
+    for stem in ("logo", "hero-photo-meeting", "icon-timer", "footer-band", "icon-arrow"):
+        assert f"cid:{stem}" in content
+    assert "Asha Menon" in content and "Chandni" in content
+    assert "Dec. 15, 2026" in content and "Jan. 5, 2027" in content
+    assert "Open Performance Review Portal" in content
+    assert "Warm regards,<br>Priya Raghavan" in content
+
+
+def test_delegation_notice_team_wide_scope_skips_the_name_list() -> None:
+    manager = roster_employee("EMP-M001", "Priya Raghavan")
+    delegate = roster_employee("EMP-D1", "Olevia Fernandes")
+
+    payload = mail.delegation_message(
+        manager,
+        delegate,
+        [],
+        team_wide=True,
+        starts_on=None,
+        ends_on=None,
+        review_year=2026,
+        portal_url="",
+    )
+
+    content = payload["message"]["body"]["content"]
+    assert "whole \n        direct-report team" in content or "whole" in content
+    assert "Asha Menon" not in content
+    assert "starting now" in content
+    assert "Open Performance Review Portal" not in content  # no portal URL, no door

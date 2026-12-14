@@ -302,6 +302,7 @@ async def assign_coverage(
         ManagerDelegationRepository,
         Depends(get_manager_delegation_repository),
     ],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> DelegationOut:
     return await delegation_service.assign(
         user,
@@ -309,6 +310,7 @@ async def assign_coverage(
         employee_repository=employee_repository,
         cycle_repository=cycle_repository,
         delegation_repository=delegation_repository,
+        settings=settings,
     )
 
 

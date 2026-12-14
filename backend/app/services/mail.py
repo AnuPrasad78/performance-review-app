@@ -24,6 +24,7 @@ import html
 import json
 import logging
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -41,6 +42,10 @@ logger = logging.getLogger(__name__)
 GRAPH_ROOT: Final[str] = "https://graph.microsoft.com"
 GRAPH_SCOPE: Final[str] = "https://graph.microsoft.com/.default"
 _TOKEN_REUSE_MARGIN: Final[float] = 60.0
+
+#: The single retry's backoff for a transient Graph 5xx (503/504): a blip
+#: clears in seconds, and the worker thread can afford to wait it out.
+_TRANSIENT_RETRY_SECONDS: Final[float] = 2.0
 
 #: One process-wide holder: the tenant and client are constant per process,
 #: so a second slot would never hold a different token.
@@ -134,22 +139,27 @@ def _graph_sendmail_headers(token: str) -> dict[str, str]:
 def _send_sync(
     url: str, headers: dict[str, str], payload: dict
 ) -> None:
-    request = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            response.read()
-    except urllib.error.HTTPError as exc:
-        diagnostic = exc.read().decode("utf-8", "replace")
-        logger.error("Graph rejected the sendMail call: %s", diagnostic)
-        raise MailDeliveryError("Graph rejected the sendMail call") from None
-    except Exception as exc:
-        logger.exception("The Graph sendMail call could not be delivered.")
-        raise MailDeliveryError("the sendMail call failed") from exc
+    """One sendMail POST, retried once on a transient Graph 5xx — a 503
+    blip (service unavailable) must not silently eat the mail, and a
+    single short backoff rides the worker thread without holding the
+    event loop."""
+    body = json.dumps(payload).encode("utf-8")
+    for attempt in (0, 1):
+        request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                response.read()
+            return
+        except urllib.error.HTTPError as exc:
+            diagnostic = exc.read().decode("utf-8", "replace")
+            if exc.code in (503, 504) and attempt == 0:
+                time.sleep(_TRANSIENT_RETRY_SECONDS)
+                continue
+            logger.error("Graph rejected the sendMail call: %s", diagnostic)
+            raise MailDeliveryError("Graph rejected the sendMail call") from None
+        except Exception as exc:
+            logger.exception("The Graph sendMail call could not be delivered.")
+            raise MailDeliveryError("the sendMail call failed") from exc
 
 
 #: Month labels of the company date standard ("MON. DD, YYYY"): three-letter
@@ -932,23 +942,30 @@ def _graph_event_url(settings: Settings, mailbox: str, event_id: str) -> str:
 
 def _create_event_sync(url: str, headers: dict[str, str], payload: dict) -> dict:
     """POST the event; Graph answers with the stored event (its joinUrl when
-    a Teams meeting was provisioned). Same failure policy as sendMail."""
-    request = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            return json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        diagnostic = exc.read().decode("utf-8", "replace")
-        logger.error("Graph rejected the createEvent call: %s", diagnostic)
-        raise MailDeliveryError("Graph rejected the createEvent call") from None
-    except Exception as exc:
-        logger.exception("The Graph createEvent call could not be delivered.")
-        raise MailDeliveryError("the createEvent call failed") from exc
+    a Teams meeting was provisioned). Same failure policy — and the same
+    one-retry on a transient Graph 5xx — as sendMail."""
+    body = json.dumps(payload).encode("utf-8")
+    for attempt in (0, 1):
+        request = urllib.request.Request(
+            url,
+            data=body,
+            headers=headers,
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            diagnostic = exc.read().decode("utf-8", "replace")
+            if exc.code in (503, 504) and attempt == 0:
+                time.sleep(_TRANSIENT_RETRY_SECONDS)
+                continue
+            logger.error("Graph rejected the createEvent call: %s", diagnostic)
+            raise MailDeliveryError("Graph rejected the createEvent call") from None
+        except Exception as exc:
+            logger.exception("The Graph createEvent call could not be delivered.")
+            raise MailDeliveryError("the createEvent call failed") from exc
+    raise MailDeliveryError("the createEvent call failed")  # unreachable loop guard
 
 
 def _get_event_sync(url: str, headers: dict[str, str]) -> dict | None:
@@ -1177,3 +1194,142 @@ async def delete_meeting_event(
             event_id,
             manager_email,
         )
+
+
+def _coverage_window(
+    starts_on: datetime.date | None, ends_on: datetime.date | None
+) -> str:
+    if starts_on is not None and ends_on is not None:
+        return f"{_format_display_date(starts_on)} – {_format_display_date(ends_on)}"
+    if starts_on is not None:
+        return f"from {_format_display_date(starts_on)}"
+    if ends_on is not None:
+        return f"until {_format_display_date(ends_on)}"
+    return "starting now, until it is ended"
+
+
+def delegation_message(
+    manager: Employee,
+    delegate: Employee,
+    covered_names: list[str],
+    *,
+    team_wide: bool,
+    starts_on: datetime.date | None,
+    ends_on: datetime.date | None,
+    review_year: int,
+    portal_url: str = "",
+    asset_dir: str = "",
+) -> dict:
+    """The exact Graph sendMail payload the delegation notice sends — pure,
+    so the composition is testable without any network. The receipt mail's
+    chrome: dark nav with the lockup, the meeting hero, a status band, the
+    CTA door and the dark footer. The sign-off is the delegating manager's —
+    the mail leaves under their mailbox."""
+    window = _coverage_window(starts_on, ends_on)
+    assets = _load_assets(asset_dir)
+    scope_items = (
+        f"<li><strong>{html.escape(manager.employee_name)}</strong>'s whole "
+        "direct-report team</li>"
+        if team_wide
+        else "".join(f"<li>{html.escape(name)}</li>" for name in covered_names)
+    )
+    if portal_url.strip() == "":
+        invite = (
+            "<p style=\"margin:0;\">You can pick up these reviews any time in "
+            f"{_portal_phrase(portal_url, html=True)}.</p>"
+        )
+    else:
+        invite = (
+            "<p style=\"margin:0 0 16px;\">You can pick up these reviews any time in "
+            "the Performance Review Portal:&nbsp;</p>"
+            + _portal_cta(portal_url, assets)
+        )
+    body_html = (
+        f"<p style=\"margin:0 0 16px;\">Hello {delegate.employee_name},</p>"
+        "<p style=\"margin:0 0 16px;\">This is to inform you that your "
+        f"{review_year} Annual Performance Review coverage has been assigned by "
+        f"<strong>{manager.employee_name}</strong>. While covered, you get the "
+        "same review actions they have; they keep read-only access, and the "
+        "coverage ends automatically on its end date.</p>"
+        "<p style=\"margin:0 0 8px;\"><strong>Whose reviews you will cover</strong></p>"
+        f"<ul style=\"margin:0 0 16px;padding-left:22px;\">{scope_items}</ul>"
+        "<p style=\"margin:0 0 8px;\"><strong>Coverage window</strong></p>"
+        f"<ul style=\"margin:0 0 16px;padding-left:22px;\"><li>{window}</li></ul>"
+        + invite
+        + f"<p style=\"margin:32px 0 0;\">Warm regards,<br>{html.escape(manager.employee_name)}</p>"
+    )
+    band = _status_band(
+        "Review Coverage Assigned", "Coverage window", window, "icon-timer", assets
+    )
+    content = _email_template(
+        band,
+        body_html,
+        hero_name="hero-photo-meeting",
+        assets=assets,
+    )
+    return {
+        "message": {
+            "subject": (
+                f"You are covering {manager.employee_name}'s performance "
+                f"reviews — {window}"
+            ),
+            "body": {
+                "contentType": "HTML",
+                "content": content,
+            },
+            "attachments": _attachments_for(content, assets),
+            "toRecipients": [
+                {"emailAddress": {"address": delegate.email.strip()}}
+            ],
+        },
+        "saveToSentItems": True,
+    }
+
+
+async def send_delegation_notice(
+    manager: Employee,
+    delegate: Employee,
+    covered_names: list[str],
+    *,
+    team_wide: bool,
+    starts_on: datetime.date | None,
+    ends_on: datetime.date | None,
+    review_year: int,
+    settings: Settings,
+) -> None:
+    """Announce a coverage assignment to the delegate: the receipt-mail
+    design naming whose reviews to cover, the window, and the portal door,
+    leaving under the delegating manager's own mailbox. Disabled (no sender
+    mailbox) or failed (any transport error) = a silent no-op — the
+    assignment is never worth breaking over mail."""
+    if settings.mail_sender_address.strip() == "":
+        logger.info(
+            "Delegation notice disabled: no sender address configured (skipping %s).",
+            delegate.email,
+        )
+        return
+    try:
+        token = await _acquire_token(settings)
+        payload = delegation_message(
+            manager,
+            delegate,
+            covered_names,
+            team_wide=team_wide,
+            starts_on=starts_on,
+            ends_on=ends_on,
+            review_year=review_year,
+            portal_url=settings.portal_url,
+        )
+        await asyncio.to_thread(
+            _send_sync,
+            _graph_sendmail_url(settings, manager.email),
+            _graph_sendmail_headers(token),
+            payload,
+        )
+        logger.info(
+            "Delegation notice mailed to %s for %s's coverage.",
+            delegate.email,
+            manager.employee_id,
+        )
+    except MailDeliveryError:
+        logger.warning("Delegation notice did not reach %s.", delegate.email)

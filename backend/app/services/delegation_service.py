@@ -25,6 +25,7 @@ someone else's review discussion, not building their own schedule.
 import datetime
 
 from app.core.auth import AuthUser
+from app.core.config import Settings
 from app.core.errors import AppError
 from app.models.employee import Employee
 from app.models.evaluation import Evaluation
@@ -47,6 +48,7 @@ from app.schemas.delegations import (
 )
 from app.schemas.manager import ManagerCommentsPatch
 from app.schemas.self_evaluation import SelfEvaluationOut
+from app.services.mail import send_delegation_notice
 from app.services.manager_view import save_columns
 from app.services.roster_mapping import to_row
 from app.services.self_evaluation import (
@@ -143,6 +145,7 @@ async def assign(
     employee_repository: EmployeeRepository,
     cycle_repository: ReviewCycleRepository,
     delegation_repository: ManagerDelegationRepository,
+    settings: Settings,
 ) -> DelegationOut:
     """Hand coverage to a peer — the whole rule set of the assign seam,
     in argument order: roster-fact delegate, not-self, sane window, a
@@ -212,6 +215,20 @@ async def assign(
 
     names = await _names(
         {row.delegate_id, *(row.employee_ids or [])}, employee_repository
+    )
+    # The delegate hears it from the assigner: the receipt-design notice
+    # naming the scope, the window and the portal door, under the
+    # delegating manager's own mailbox. Mail failures log and swallow
+    # inside — the assignment is already recorded.
+    await send_delegation_notice(
+        me,
+        names[row.delegate_id],
+        [names[one].employee_name for one in (row.employee_ids or [])],
+        team_wide=row.employee_ids is None,
+        starts_on=row.starts_on,
+        ends_on=row.ends_on,
+        review_year=cycle.review_year,
+        settings=settings,
     )
     return _to_out(row, names)
 
