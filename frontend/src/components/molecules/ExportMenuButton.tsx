@@ -13,13 +13,14 @@ export interface ExportMenuButtonProps {
   onExport: (format: ExportFormat) => Promise<void>
   /** Held inert while the caller says so (nothing selected, an export busy). */
   disabled?: boolean
-  /** Hover note, chiefly for the disabled state's why. */
-  title?: string
+  /** Hover note, chiefly for the disabled state's why; the instant CSS
+      bubble reads it off the trigger's data-tip. */
+  dataTip?: string
 }
 
 /** The admin tables' download trigger: one button opening a format menu
     (CSV, Excel, PDF) headed by a note about what the export covers. */
-export function ExportMenuButton({ label, note, onExport, disabled = false, title }: ExportMenuButtonProps) {
+export function ExportMenuButton({ label, note, onExport, disabled = false, dataTip }: ExportMenuButtonProps) {
   const [open, setOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
   const noteId = useId()
@@ -50,7 +51,7 @@ export function ExportMenuButton({ label, note, onExport, disabled = false, titl
         size="sm"
         busy={exporting}
         disabled={disabled || exporting}
-        title={title}
+        data-tip={dataTip}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-describedby={noteId}

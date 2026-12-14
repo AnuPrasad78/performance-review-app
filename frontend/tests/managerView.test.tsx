@@ -410,11 +410,11 @@ describe('ReporteesBoard', () => {
     expect(screen.getByRole('button', { name: 'Download Employee Data' })).toBeDisabled()
     // The inert buttons explain themselves on hover instead of the blocked cursor.
     expect(screen.getByRole('button', { name: 'Download Forms' })).toHaveAttribute(
-      'title',
+      'data-tip',
       'Please select at least one employee',
     )
     expect(screen.getByRole('button', { name: 'Download Employee Data' })).toHaveAttribute(
-      'title',
+      'data-tip',
       'Please select at least one employee',
     )
     expect(screen.getByText('0 Selected')).toBeInTheDocument()

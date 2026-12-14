@@ -372,8 +372,26 @@
   cursor: pointer;
 }
 .theme-manager .reportees-board__selection-spacer { margin-left: auto; }
-/* the inert downloads explain themselves on hover, not with the blocked cursor */
+/* the inert downloads explain themselves on hover — an instant bubble, not
+   the browser's delayed native title, and not the blocked cursor */
 .theme-manager .reportees-board__selection .btn:disabled { cursor: default; }
+.theme-manager .reportees-board__selection [data-tip] { position: relative; }
+.theme-manager .reportees-board__selection [data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  white-space: nowrap;
+  background: #0e2230;
+  color: #f2f2f0;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 8px;
+  box-shadow: 0 8px 22px rgba(8, 24, 32, 0.45);
+}
 .theme-manager .reportees-board__picked {
   display: flex;
   gap: 12px;

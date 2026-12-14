@@ -154,7 +154,7 @@ export function ReporteesBoard({
               variant="ghost"
               busy={selection.busy}
               disabled={selection.busy || selection.selectedIds.size === 0}
-              title={needsSelection ? 'Please select at least one employee' : undefined}
+              data-tip={needsSelection ? 'Please select at least one employee' : undefined}
               onClick={selection.onDownloadForms}
             >
               Download Forms
@@ -163,7 +163,7 @@ export function ReporteesBoard({
               label="Download Employee Data"
               note="The ticked employees' data, downloaded as PDF, Excel or CSV."
               disabled={selection.busy || selection.selectedIds.size === 0}
-              title={needsSelection ? 'Please select at least one employee' : undefined}
+              dataTip={needsSelection ? 'Please select at least one employee' : undefined}
               onExport={(format) => {
                 selection.onDownloadData(format)
                 return Promise.resolve()
