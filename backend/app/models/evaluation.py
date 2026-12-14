@@ -137,6 +137,11 @@ class Evaluation(Base):
     q4_manager_comments: Mapped[str | None] = mapped_column(Text())
     manager_rating: Mapped[int | None] = mapped_column(SmallInteger())
     manager_overall_comments: Mapped[str | None] = mapped_column(Text())
+    #: The promotion gate's answer ("YES"/"NO") and its reasoning: the
+    #: manager's mandatory verdict on the cycle's promotion question, and —
+    #: only for a YES — the justification points the submit gate demands.
+    promotion_recommendation: Mapped[str | None] = mapped_column(String(10))
+    promotion_justification: Mapped[str | None] = mapped_column(Text())
     forward_commitments: Mapped[list] = mapped_column(JSONB())
     #: The manager's per-row words on the goal sheet — a parallel array to
     #: forward_commitments; index i speaks for row i. A SEPARATE column by

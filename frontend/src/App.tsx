@@ -179,6 +179,17 @@ function HomeRedirect() {
   return <Navigate to={ROLE_HOME[session.role]} replace />
 }
 
+/** Every route change lands at the top of the page — react-router only swaps
+    the view and keeps the scroll, so a long team list followed by a meeting
+    tab would open mid-scroll. The window is the app's scroll container. */
+function ScrollToTop(): ReactNode {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname])
+  return null
+}
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -223,6 +234,7 @@ export function App() {
     <AdminStoreProvider>
       <AuthProvider>
         <BrowserRouter>
+          <ScrollToTop />
           <AppRoutes />
         </BrowserRouter>
       </AuthProvider>

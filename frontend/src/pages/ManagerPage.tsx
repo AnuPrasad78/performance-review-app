@@ -68,6 +68,7 @@ export function ManagerPage() {
                 reportees={reportees}
                 loaded={loaded}
                 reloadBoard={reloadBoard}
+                initialOpenId={searchParams.get('employeeId')}
                 onSchedule={(employeeId) =>
                   navigate(`/manager/meetings?employeeId=${encodeURIComponent(employeeId)}`)
                 }
@@ -118,12 +119,16 @@ function ReviewsSection({
   reportees,
   loaded,
   reloadBoard,
+  initialOpenId,
   onSchedule,
   onSendReminder,
 }: {
   reportees: ReturnType<typeof useManagerReportees>['reportees']
   loaded: boolean
   reloadBoard: () => void
+  /** The review the page deep-links to (?employeeId=) — scheduling from an
+      open review lands here on Back with that same review still open. */
+  initialOpenId: string | null
   onSchedule: (employeeId: string) => void
   onSendReminder: (employeeId: string) => Promise<ManagerReminderResult>
 }): ReactNode {
@@ -161,7 +166,7 @@ function ReviewsSection({
   const boardReportees = statusFilter === null ? reportees : filteredReportees
 
   // Own team: one review open at a time, plus its documents.
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(initialOpenId)
   const [document, setDocument] = useState<SelfEvaluationWire | null>(null)
   const [docError, setDocError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -536,6 +541,15 @@ function ReviewsSection({
       />
     )
   }
+  // The review was asked for but its document is still in flight — hold the
+  // board back so a Back-navigation never flashes the team list first.
+  if (openId !== null && document === null && docError === null) {
+    return (
+      <div className="table__empty" role="status">
+        <span aria-hidden="true">Opening the review …</span>
+      </div>
+    )
+  }
   if (!loaded) {
     return (
       <div className="table__empty" role="status">
@@ -621,6 +635,7 @@ function MeetingsSection({
   reportees: ReturnType<typeof useManagerReportees>['reportees']
   prefillEmployeeId: string | null
 }): ReactNode {
+  const navigate = useNavigate()
   const [meetings, setMeetings] = useState<readonly ManagerMeeting[]>([])
   const [loaded, setLoaded] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
@@ -662,6 +677,21 @@ function MeetingsSection({
 
   return (
     <div className="page-stack">
+      <div>
+        <Button
+          variant="ghost"
+          className="btn--back"
+          onClick={() =>
+            navigate(
+              prefillEmployeeId !== null
+                ? `/manager/reviews?employeeId=${encodeURIComponent(prefillEmployeeId)}`
+                : '/manager/reviews',
+            )
+          }
+        >
+          ← Back
+        </Button>
+      </div>
       <MeetingScheduler
         reportees={reportees}
         prefillEmployeeId={prefillEmployeeId}

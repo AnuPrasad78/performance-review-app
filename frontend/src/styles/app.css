@@ -141,6 +141,15 @@ a { color: var(--teal-deep); }
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
+/* the submit gate's own red list: page-level, a step above the atom's field note */
+.submit-missing {
+  color: var(--red-deep);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 
 .input, .select, .textarea {
   background: var(--surface);
@@ -1675,6 +1684,29 @@ a { color: var(--teal-deep); }
 .summaries-panel__toggle .pill { flex: none; }
 .summaries-panel__toggle .icon { width: 14px; height: 14px; color: var(--ink-3); flex: none; }
 .summaries-panel__toggle:hover .summaries-panel__name { color: var(--teal-deep); }
+/* the row head carries the fold toggle, the read-aloud control and the
+   status pill on one line; the toggle keeps its full-name flex */
+.summaries-panel__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.summaries-panel__head .summaries-panel__toggle { flex: 1 1 auto; min-width: 0; }
+.summaries-panel__head .pill { flex: none; }
+.summaries-panel__speak {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  flex: none;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: background 120ms linear, color 120ms linear;
+}
+.summaries-panel__speak:hover { background: var(--wash); color: var(--teal-deep); }
+.summaries-panel__speak--on { background: var(--wash); color: var(--teal-deep); }
+.summaries-panel__speak .icon { width: 14px; height: 14px; }
 .summaries-panel__toggle--lead { justify-content: flex-start; gap: 8px; }
 .summaries-panel__toggle--lead .summaries-panel__lead { margin: 0; }
 .summaries-panel__toggle--lead .icon { color: var(--teal-deep); }

@@ -6,6 +6,7 @@ import { ManagerSubmissionView } from '../src/components/organisms/ManagerSubmis
 import { MeetingScheduler } from '../src/components/organisms/MeetingScheduler'
 import type {
   Employee,
+  ManagerCommentsPartial,
   ManagerMeetingMode,
   ManagerReminderResult,
   ReviewStatusWire,
@@ -68,6 +69,8 @@ function wireDocument(overrides: Partial<SelfEvaluationWire> = {}): SelfEvaluati
     managerComments: { contribution: '', strengths: '', development: '', support: '' },
     managerRating: null,
     managerOverallComments: '',
+    promotionRecommendation: 'NO',
+    promotionJustification: '',
     overallRating: null,
     overallSummary: '',
     forwardCommitments: [],
@@ -240,6 +243,37 @@ describe('ReporteesBoard', () => {
 })
 
 describe('ManagerSubmissionView', () => {
+  it('opens the Justify field on a Yes and sends the promotion patch', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn(
+      (_patch: ManagerCommentsPartial): Promise<{ ok: true }> => Promise.resolve({ ok: true }),
+    )
+    render(
+      <ManagerSubmissionView
+        data={wireDocument({ status: 'in_manager_review' })}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={onSave}
+        {...NO_DOCS}
+      />,
+    )
+
+    // the fixture's stored answer is No — the Justify field stays hidden
+    expect(screen.queryByLabelText(/^Justify/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Yes' }))
+    await user.type(screen.getByLabelText(/^Justify/), 'Consistently exceeded scope.')
+    await user.click(screen.getByRole('button', { name: 'Save comments' }))
+
+    await waitFor(() => {
+      const patch = onSave.mock.calls.find((call) => call[0].promotionRecommendation !== undefined)
+      expect(patch?.[0]).toEqual({
+        promotionRecommendation: 'YES',
+        promotionJustification: 'Consistently exceeded scope.',
+      })
+    })
+  })
+
   it('shows the employee response and lays the comments field beside it', () => {
     render(
       <ManagerSubmissionView
@@ -367,7 +401,9 @@ describe('ManagerSubmissionView', () => {
     })
   })
 
-  it('keeps Submit idle until the rating and overall comment are saved', () => {
+  it('answers a Submit click by naming the missing slots, never by submitting', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn(async () => ({ ok: true as const }))
     render(
       <ManagerSubmissionView
         data={wireDocument()}
@@ -375,12 +411,18 @@ describe('ManagerSubmissionView', () => {
         onBack={() => undefined}
         onSchedule={() => undefined}
         onSave={() => Promise.resolve({ ok: true })}
-        onSubmit={() => Promise.resolve({ ok: true })}
+        onSubmit={onSubmit}
         {...NO_DOCS}
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'Submit review' })).toBeDisabled()
+    // the wire fixture carries neither the rating nor its words — the click
+    // walks the manager to them instead of closing the review
+    await user.click(screen.getByRole('button', { name: 'Submit review' }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Complete before submitting')
+    expect(screen.getByRole('alert')).toHaveTextContent('overall manager rating')
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 
   it('submits only on the confirm click once the required slots are saved', async () => {

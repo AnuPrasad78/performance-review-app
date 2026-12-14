@@ -311,6 +311,8 @@ def save_columns(
         and patch.manager_rating is None
         and patch.manager_overall_comments is None
         and patch.commitment_comments is None
+        and patch.promotion_recommendation is None
+        and patch.promotion_justification is None
     ):
         raise AppError("Nothing to save.", code="empty_update", status_code=400)
     if patch.manager_rating is not None and not (1 <= patch.manager_rating <= 5):
@@ -336,6 +338,10 @@ def save_columns(
     if patch.commitment_comments is not None:
         enforce_commitment_comments(evaluation, patch.commitment_comments)
         evaluation.manager_commitment_comments = list(patch.commitment_comments)
+    if patch.promotion_recommendation is not None:
+        evaluation.promotion_recommendation = patch.promotion_recommendation
+    if patch.promotion_justification is not None:
+        evaluation.promotion_justification = patch.promotion_justification
 
     return render_document(reportee, cycle, evaluation)
 
@@ -350,8 +356,9 @@ async def submit_reportee_review(
     """The manager's Submit: closes their evaluation of one reportee for
     good — the row's lifecycle word becomes MANAGER_EVALUATION_COMPLETED and
     both sides' goal-sheet editing locks behind it (no reopen; a correction
-    goes through a new save request's denial, not this route). The rating
-    and overall comment are the submit's two required slots."""
+    goes through a new save request's denial, not this route). The rating,
+    the overall comment, and the promotion verdict (justified on a YES) are
+    the submit's required slots."""
     cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
     reportee, evaluation = _reportee_pair(employee_id, pairs)
     evaluation = _submitted_evaluation(evaluation)
@@ -366,6 +373,23 @@ async def submit_reportee_review(
     ).strip() == "":
         raise AppError(
             "Complete your manager rating and overall comments before submitting.",
+            code="review_incomplete",
+            status_code=409,
+        )
+    # The promotion question closes with the review: an unanswered verdict —
+    # or a YES whose justification never arrived — holds the submit the same
+    # way an unfinished rating does.
+    if evaluation.promotion_recommendation is None:
+        raise AppError(
+            "Answer the promotion recommendation before submitting.",
+            code="review_incomplete",
+            status_code=409,
+        )
+    if evaluation.promotion_recommendation == "YES" and (
+        evaluation.promotion_justification or ""
+    ).strip() == "":
+        raise AppError(
+            "Add the promotion justification before submitting.",
             code="review_incomplete",
             status_code=409,
         )

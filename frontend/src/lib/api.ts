@@ -190,6 +190,19 @@ export function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
   if (!BOARD_STATUSES.includes(status)) return null
   if (!(value.managerRating === null || typeof value.managerRating === 'number')) return null
   if (typeof value.managerOverallComments !== 'string') return null
+  if (
+    !(
+      value.promotionRecommendation === undefined ||
+      value.promotionRecommendation === null ||
+      value.promotionRecommendation === 'YES' ||
+      value.promotionRecommendation === 'NO'
+    )
+  ) {
+    return null
+  }
+  if (!(value.promotionJustification === undefined || typeof value.promotionJustification === 'string')) {
+    return null
+  }
   if (typeof value.commitmentsEditable !== 'boolean') return null
   if (typeof value.deadlinePassed !== 'boolean') return null
   if (typeof value.reviewYear !== 'number' || typeof value.submissionDeadline !== 'string') {
@@ -227,6 +240,8 @@ export function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
     managerComments,
     managerRating: value.managerRating,
     managerOverallComments: value.managerOverallComments,
+    promotionRecommendation: value.promotionRecommendation ?? null,
+    promotionJustification: value.promotionJustification ?? '',
     overallRating: value.overallRating,
     overallSummary: value.overallSummary,
     priorManagerReview: value.priorManagerReview,

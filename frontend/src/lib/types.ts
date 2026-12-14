@@ -344,6 +344,10 @@ export interface SelfEvaluationWire {
       (schemas/self_evaluation.py); the manager's comments page edits it. */
   managerRating: number | null
   managerOverallComments: string
+  /** The promotion panel's stored answer and reasoning — absent/null/"" are
+      the unset readings an empty rating and comment carry. */
+  promotionRecommendation?: 'YES' | 'NO' | null
+  promotionJustification?: string
   overallRating: number | null
   overallSummary: string
   priorManagerReview: boolean | null
@@ -654,6 +658,9 @@ export interface ManagerCommentsPartial {
   /** Positional against forwardCommitments — rule 1: accepted by the
       backend only after the goal deadline closed the sheet. */
   commitmentComments?: string[]
+  /** The promotion panel's answer and — on a YES — its justification. */
+  promotionRecommendation?: 'YES' | 'NO'
+  promotionJustification?: string
 }
 
 
