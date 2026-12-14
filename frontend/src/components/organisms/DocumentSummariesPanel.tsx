@@ -1,9 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '../atoms/Button'
 import { Card } from '../atoms/Card'
 import { Icon } from '../atoms/Icon'
-import { SUMMARY_STATUS_LABELS, summaryBullets, summaryStatusTone } from '../../lib/documentSummaries'
+import { SUMMARY_STATUS_LABELS, summaryBullets, summaryParagraph, summaryStatusTone } from '../../lib/documentSummaries'
 import type { EvaluationDocumentSummary } from '../../lib/types'
+
+/** The read-aloud control rides the browser's own speech engine — no
+    backend voice service, so it lives and dies with the client's support. */
+const SPEECH_SUPPORTED =
+  typeof window !== 'undefined' &&
+  'speechSynthesis' in window &&
+  'SpeechSynthesisUtterance' in window
 
 export interface DocumentSummariesPanelProps {
   /** The on-demand summaries for the open review; null while none has been
@@ -43,6 +50,15 @@ export function DocumentSummariesPanel({
   const consolidatable = summarizable.length >= 2
   const [consolidatedOpen, setConsolidatedOpen] = useState(true)
   const [folded, setFolded] = useState<ReadonlySet<number>>(new Set())
+  const [speakingId, setSpeakingId] = useState<number | null>(null)
+  useEffect(
+    () => () => {
+      // Unmounting the card (a new save, a review closed) must not leave a
+      // voice behind reading a summary nobody is looking at.
+      if (SPEECH_SUPPORTED) window.speechSynthesis.cancel()
+    },
+    [],
+  )
   const toggleDocument = (documentId: number): void => {
     setFolded((current) => {
       const next = new Set(current)
@@ -53,6 +69,23 @@ export function DocumentSummariesPanel({
       }
       return next
     })
+  }
+  const toggleSpeech = (documentId: number, text: string): void => {
+    if (!SPEECH_SUPPORTED) return
+    if (speakingId === documentId) {
+      window.speechSynthesis.cancel()
+      setSpeakingId(null)
+      return
+    }
+    // One voice at a time: starting a row stops whatever was reading.
+    window.speechSynthesis.cancel()
+    const utterance = new SpeechSynthesisUtterance(text)
+    const settle = (): void =>
+      setSpeakingId((current) => (current === documentId ? null : current))
+    utterance.onend = settle
+    utterance.onerror = settle
+    window.speechSynthesis.speak(utterance)
+    setSpeakingId(documentId)
   }
   return (
     <Card
@@ -114,26 +147,41 @@ export function DocumentSummariesPanel({
               const isOpen = !folded.has(document.documentId)
               return (
                 <li key={document.documentId} className="summaries-panel__row">
-                  <button
-                    type="button"
-                    className="summaries-panel__toggle"
-                    aria-expanded={isOpen}
-                    onClick={() => toggleDocument(document.documentId)}
-                  >
-                    <Icon name={isOpen ? 'chevron-up' : 'chevron-down'} size={14} />
-                    <span className="summaries-panel__name" title={document.fileName}>
-                      {document.fileName}
-                    </span>
+                  <div className="summaries-panel__head">
+                    <button
+                      type="button"
+                      className="summaries-panel__toggle"
+                      aria-expanded={isOpen}
+                      onClick={() => toggleDocument(document.documentId)}
+                    >
+                      <Icon name={isOpen ? 'chevron-up' : 'chevron-down'} size={14} />
+                      <span className="summaries-panel__name" title={document.fileName}>
+                        {document.fileName}
+                      </span>
+                    </button>
+                    {SPEECH_SUPPORTED && document.summary !== null ? (
+                      <button
+                        type="button"
+                        className={`summaries-panel__speak${speakingId === document.documentId ? ' summaries-panel__speak--on' : ''}`}
+                        aria-pressed={speakingId === document.documentId}
+                        aria-label={
+                          speakingId === document.documentId
+                            ? `Stop reading the summary of ${document.fileName}`
+                            : `Read the summary of ${document.fileName} aloud`
+                        }
+                        onClick={() => toggleSpeech(document.documentId, document.summary ?? '')}
+                      >
+                        <Icon name="volume" size={15} />
+                      </button>
+                    ) : null}
                     <span className={`pill pill--${summaryStatusTone(document.status)}`}>
                       {SUMMARY_STATUS_LABELS[document.status]}
                     </span>
-                  </button>
+                  </div>
                   {isOpen && document.summary !== null ? (
-                    <ul className="summaries-panel__text summaries-panel__bullets">
-                      {summaryBullets(document.summary).map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ul>
+                    <p className="summaries-panel__text summaries-panel__prose">
+                      {summaryParagraph(document.summary)}
+                    </p>
                   ) : null}
                 </li>
               )

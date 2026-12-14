@@ -91,6 +91,10 @@ class SelfEvaluationOut(ApiModel):
     #: the manager's read of the same document).
     manager_rating: int | None
     manager_overall_comments: str
+    #: The promotion panel's stored answer ("YES"/"NO") and reasoning —
+    #: None/"" are the same unset readings an empty rating and comment carry.
+    promotion_recommendation: str | None = None
+    promotion_justification: str = ""
     overall_rating: int | None
     overall_summary: str
     #: The attachments gate's stored answer: None until the employee answers

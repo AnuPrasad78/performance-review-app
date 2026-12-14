@@ -46,6 +46,8 @@ class ManagerCommentsPatch(ApiModel):
     manager_rating: int | None = None
     manager_overall_comments: str | None = None
     commitment_comments: list[str] | None = None
+    promotion_recommendation: Literal["YES", "NO"] | None = None
+    promotion_justification: str | None = None
 
 
 class MeetingCreate(ApiModel):

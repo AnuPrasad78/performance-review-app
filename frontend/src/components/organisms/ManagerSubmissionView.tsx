@@ -104,6 +104,11 @@ export function ManagerSubmissionView({
   const [overall, setOverall] = useState(data.managerOverallComments)
   const [rating, setRating] = useState<number | null>(data.managerRating)
   const [ratingDirty, setRatingDirty] = useState(false)
+  const [promotion, setPromotion] = useState<'YES' | 'NO' | null>(
+    data.promotionRecommendation ?? null,
+  )
+  const [justification, setJustification] = useState(data.promotionJustification ?? '')
+  const [promotionDirty, setPromotionDirty] = useState(false)
 
   /** The goal sheet's words, held per row id; the save sends them
       positionally — one entry per stored row, blanks allowed. */
@@ -121,9 +126,12 @@ export function ManagerSubmissionView({
   const [confirming, setConfirming] = useState(false)
   const [submitBusy, setSubmitBusy] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  /** The red "what's missing" line only speaks after the manager asked — a
+      Submit review click. Any edit re-arms the form and hides it again. */
+  const [submitAttempted, setSubmitAttempted] = useState(false)
   const reviewDone = data.status === 'manager_evaluation_completed'
 
-  const unsavedChanges = commentsDirty || ratingDirty || commitmentsDirty
+  const unsavedChanges = commentsDirty || ratingDirty || commitmentsDirty || promotionDirty
   /** The rating travels with its explanation: a chosen number without the
       required comment (or the reverse) stays an unsaved rating, and while it
       does the whole save holds — a save that skipped it would drop the user's
@@ -132,13 +140,41 @@ export function ManagerSubmissionView({
   const ratingBlocks = ratingDirty && !ratingReadyToSave
 
   /** The Submit's own gate: the server state already holds the rating and
-      its words, and nothing the manager typed is still unsaved — a dirty
-      field would either slip past the backend or vanish on the remount. */
-  const submitReady =
-    !reviewDone &&
-    !unsavedChanges &&
-    data.managerRating !== null &&
-    data.managerOverallComments.trim() !== ''
+      its words, the promotion verdict is answered (justified on a YES), and
+      nothing the manager typed is still unsaved — a dirty field would either
+      slip past the backend or vanish on the remount. */
+  /** The mandatory slots still missing, read from the manager's own edits —
+      the submit line names them in red instead of a vague nudge. */
+  const missingForSubmit: readonly string[] = reviewDone
+    ? []
+    : [
+        ...(rating === null ? ['overall manager rating'] : []),
+        ...(overall.trim() === '' ? ['overall manager comments'] : []),
+        ...(promotion === null ? ['promotion recommendation'] : []),
+        ...(promotion === 'YES' && justification.trim() === '' ? ['promotion justification'] : []),
+      ]
+
+  /** Where each missing slot lives, so Submit walks the manager to the field
+      instead of just refusing. */
+  const MISSING_SELECTORS: Record<string, string> = {
+    'overall manager rating': '.rating-row',
+    'overall manager comments': '#manager-overall-comments',
+    'promotion recommendation': '[aria-label="Promotion recommendation"]',
+    'promotion justification': '#promotion-justification',
+  }
+
+  const requestSubmit = (): void => {
+    const firstMissing = missingForSubmit[0]
+    if (firstMissing !== undefined) {
+      setSubmitAttempted(true)
+      const selector = MISSING_SELECTORS[firstMissing]
+      const target = selector !== undefined ? document.querySelector(selector) : null
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      if (target instanceof HTMLElement) target.focus({ preventScroll: true })
+      return
+    }
+    setConfirming(true)
+  }
 
   const changeComment = (id: AssessmentQuestionId, value: string): void => {
     setComments((current) => ({ ...current, [id]: value }))
@@ -164,6 +200,18 @@ export function ManagerSubmissionView({
     setSaved(false)
   }
 
+  const changePromotion = (answer: 'YES' | 'NO' | null): void => {
+    setPromotion(answer)
+    setPromotionDirty(true)
+    setSaved(false)
+  }
+
+  const changeJustification = (value: string): void => {
+    setJustification(value)
+    setPromotionDirty(true)
+    setSaved(false)
+  }
+
   const saveAll = (): void => {
     void (async () => {
       setSaveBusy(true)
@@ -183,6 +231,13 @@ export function ManagerSubmissionView({
           })
           if (!outcome.ok) throw new Error(outcome.detail)
         }
+        if (promotionDirty) {
+          const outcome = await onSave({
+            promotionRecommendation: promotion ?? undefined,
+            promotionJustification: justification,
+          })
+          if (!outcome.ok) throw new Error(outcome.detail)
+        }
         // The page re-mounts on the server's new lastSavedAt, clearing any state.
         setSaved(true)
         setSaveBusy(false)
@@ -193,10 +248,12 @@ export function ManagerSubmissionView({
     })()
   }
 
-  /** A fresh keystroke or a remount disarms the confirm step — the words the
-      manager just moved must be saved before the review can close. */
+  /** A fresh keystroke or a remount disarms the confirm step and the red
+      missing-slots line — the words the manager just moved must be saved
+      before the review can close, and the next Submit click re-judges. */
   useEffect(() => {
     setConfirming(false)
+    setSubmitAttempted(false)
   }, [unsavedChanges, data])
 
   const submitReview = (): void => {
@@ -299,6 +356,47 @@ export function ManagerSubmissionView({
           </FormField>
         </div>
       </Card>
+      <Card caption="Promotion recommendation" captionAccent>
+        <div className="rating-panel">
+          <FormField
+            id="promotion-recommendation"
+            label={`Would you recommend promoting ${data.employee.name}?`}
+            required
+          >
+            <div className="seg" role="group" aria-label="Promotion recommendation">
+              {(
+                [
+                  { value: 'YES', label: 'Yes' },
+                  { value: 'NO', label: 'No' },
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={`chip${promotion === option.value ? ' chip--on' : ''}`}
+                  aria-pressed={promotion === option.value}
+                  disabled={reviewDone}
+                  onClick={() => changePromotion(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </FormField>
+          {promotion === 'YES' ? (
+            <FormField id="promotion-justification" label="Justify" required>
+              <Textarea
+                id="promotion-justification"
+                value={justification}
+                aria-required="true"
+                placeholder="Add the points that support this promotion."
+                disabled={reviewDone}
+                onChange={(event) => changeJustification(event.target.value)}
+              />
+            </FormField>
+          ) : null}
+        </div>
+      </Card>
       <Card caption="Forward commitments for 2027" captionAccent>
         {commitments.length === 0 ? (
           <p className="muted" role="status">
@@ -358,11 +456,6 @@ export function ManagerSubmissionView({
           </p>
         ) : (
           <>
-            {ratingBlocks && !saveError ? (
-              <p className="muted" role="status">
-                Pick a rating and post the overall comment to save it.
-              </p>
-            ) : null}
             {saveError !== null ? (
               <p className="field__error" role="alert">
                 {saveError}
@@ -377,9 +470,9 @@ export function ManagerSubmissionView({
                 {submitError}
               </p>
             ) : null}
-            {onSubmit !== undefined && !submitReady ? (
-              <p className="muted" role="status">
-                Save the rating and overall comment to submit the review.
+            {submitAttempted && missingForSubmit.length > 0 ? (
+              <p className="submit-missing" role="alert">
+                Complete before submitting: {missingForSubmit.join(', ')}.
               </p>
             ) : null}
             <Button
@@ -394,8 +487,8 @@ export function ManagerSubmissionView({
               <Button
                 variant="primary"
                 busy={submitBusy || busy}
-                disabled={!submitReady}
-                onClick={() => (confirming ? submitReview() : setConfirming(true))}
+                disabled={reviewDone || submitBusy || (missingForSubmit.length === 0 && unsavedChanges)}
+                onClick={() => (confirming ? submitReview() : requestSubmit())}
               >
                 {confirming ? 'Confirm submit' : 'Submit review'}
               </Button>

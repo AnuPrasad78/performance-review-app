@@ -1,8 +1,9 @@
 """The manager's Submit: one POST closes the manager's evaluation of a
 submitted reportee — the lifecycle word becomes MANAGER_EVALUATION_COMPLETED,
 both sides' goal-sheet editing locks behind it, and nothing reopens. The
-required slots (manager rating + overall comment) and every refusal shape
-ride the same stubbed client the commitment tests build."""
+required slots (manager rating + overall comment + the promotion verdict,
+justified on a YES) and every refusal shape ride the same stubbed client
+the commitment tests build."""
 
 import datetime
 
@@ -19,6 +20,8 @@ def ready_row(overrides: dict[str, object] | None = None) -> object:
     values: dict[str, object] = {
         "manager_rating": 4,
         "manager_overall_comments": "A strong year.",
+        "promotion_recommendation": "NO",
+        "promotion_justification": "",
     }
     values.update(overrides or {})
     return submitted_row(values)
@@ -112,3 +115,41 @@ def test_first_save_opens_the_manager_stage() -> None:
     assert response.json()["status"] == "manager_evaluation_in_progress"
     assert repo.row.status == "MANAGER_EVALUATION_IN_PROGRESS"
     assert repo.row.manager_started_at is not None
+
+
+def test_submit_refused_without_the_promotion_answer() -> None:
+    row = ready_row({"promotion_recommendation": None})
+    client, _ = make_client(cycle=CYCLE, evaluation_row=row)
+
+    response = submit_review(client)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "review_incomplete"
+    assert "promotion" in response.json()["detail"]
+
+
+def test_submit_refused_on_a_yes_without_the_justification() -> None:
+    row = ready_row({"promotion_recommendation": "YES", "promotion_justification": "   "})
+    client, _ = make_client(cycle=CYCLE, evaluation_row=row)
+
+    response = submit_review(client)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "review_incomplete"
+    assert "justification" in response.json()["detail"]
+
+
+def test_submit_accepts_a_justified_yes() -> None:
+    row = ready_row(
+        {
+            "promotion_recommendation": "YES",
+            "promotion_justification": "Consistently delivered beyond scope this cycle.",
+        }
+    )
+    client, repo = make_client(cycle=CYCLE, evaluation_row=row)
+
+    response = submit_review(client)
+
+    assert response.status_code == 200
+    assert repo.row.status == "MANAGER_EVALUATION_COMPLETED"
+    assert repo.row.promotion_recommendation == "YES"

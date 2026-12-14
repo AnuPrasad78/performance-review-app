@@ -233,6 +233,13 @@ def render_document(
             evaluation.manager_overall_comments if evaluation is not None else ""
         )
         or "",
+        promotion_recommendation=(
+            evaluation.promotion_recommendation if evaluation is not None else None
+        ),
+        promotion_justification=(
+            evaluation.promotion_justification if evaluation is not None else ""
+        )
+        or "",
         overall_rating=evaluation.self_rating if evaluation is not None else None,
         overall_summary=(
             evaluation.employee_overall_comments if evaluation is not None else ""

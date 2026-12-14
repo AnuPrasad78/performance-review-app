@@ -42,3 +42,9 @@ export function summaryBullets(summary: string): readonly string[] {
     .filter((line) => line !== '')
   return lines.length > 0 ? lines : [summary.trim()]
 }
+
+/** The same content read as one flowing paragraph — the markers stripped,
+    the sentences joined, no bullet list. */
+export function summaryParagraph(summary: string): string {
+  return summaryBullets(summary).join(' ')
+}
