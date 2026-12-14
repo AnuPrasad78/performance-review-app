@@ -39,7 +39,7 @@ const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
 ]
 
 const MANAGER_NAV_SECTIONS: readonly NavSection[] = [
-  { to: '/manager/self-evaluation', label: 'Self-evaluation', icon: 'user' },
+  { to: '/dashboard', label: 'Self-evaluation', icon: 'user' },
   { to: '/manager/reviews', label: 'Team submission', icon: 'chart' },
   { to: '/manager/meetings', label: 'Meeting', icon: 'calendar' },
 ]
@@ -92,11 +92,11 @@ function AdminLayout() {
 
 /** The sticky brand bar sits above the employee page; the page publishes
     the loaded roster row so the bar's session chip shows the real person. */
-function EmployeeLayout() {
+function EmployeeShell({ children }: { children: ReactNode }): ReactNode {
   return (
     <SessionProfileProvider>
       <BrandBar label="MyPerformance Hub" />
-      <Outlet />
+      {children}
     </SessionProfileProvider>
   )
 }
@@ -121,6 +121,22 @@ function ManagerProfileBridge(): ReactNode {
     }
   }, [setProfile])
   return null
+}
+
+/** The manager chrome itself — the session profile bridge and the manager
+    sidebar — reusable both as the manager routes' shell and as the wrapper
+    that holds the employee dashboard at /dashboard while the window is open.
+    The manager theme is the manager routes' own layer (applied by
+    ManagerLayout): the dashboard keeps the employee look it was built for. */
+function ManagerShell({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <SessionProfileProvider>
+      <ManagerProfileBridge />
+      <AppShell brandLabel="MyPerformance Hub" navSections={MANAGER_NAV_SECTIONS}>
+        {children}
+      </AppShell>
+    </SessionProfileProvider>
+  )
 }
 
 function ManagerLayout() {
@@ -174,22 +190,21 @@ function ManagerLayout() {
   }
   return (
     <div className="theme-manager">
-      <SessionProfileProvider>
-        <ManagerProfileBridge />
-        <AppShell brandLabel="MyPerformance Hub" navSections={MANAGER_NAV_SECTIONS}>
-          <Outlet />
-        </AppShell>
-      </SessionProfileProvider>
+      <ManagerShell>
+        <Outlet />
+      </ManagerShell>
     </div>
   )
 }
 
-/** The manager landing rule (home redirects and sign-ins land here): while
-    the manager window has begun, a manager's home is the manager view —
-    /dashboard hands them on to /manager/reviews. Non-managers and the
-    not-yet-open window fall through to the employee dashboard, where the
-    route shell's gate redirect posts its "opens on" notice. */
-function ManagerHomeGate({ children }: { children: ReactNode }): ReactNode {
+/** The dashboard route's gate (home redirects and sign-ins land here): while
+    the manager window has begun, a manager sees their own dashboard under
+    the manager sidebar at the same URL — /dashboard — instead of being sent
+    to a separate page, in the employee look the page was built for.
+    Non-managers and the not-yet-open window get the plain employee
+    dashboard, where the manager routes' gate redirect posts its "opens on"
+    notice. */
+function DashboardRoute(): ReactNode {
   const { isManager, loaded } = useManagerStatus()
   const [windowOpen, setWindowOpen] = useState<boolean | null>(null)
   useEffect(() => {
@@ -213,9 +228,17 @@ function ManagerHomeGate({ children }: { children: ReactNode }): ReactNode {
     )
   }
   if (isManager === true && windowOpen === true) {
-    return <Navigate to="/manager/reviews" replace />
+    return (
+      <ManagerShell>
+        <EmployeeDashboardPage />
+      </ManagerShell>
+    )
   }
-  return children
+  return (
+    <EmployeeShell>
+      <EmployeeDashboardPage />
+    </EmployeeShell>
+  )
 }
 
 /** The still moment between a redirect back from SSO and the cookie identity
@@ -285,23 +308,14 @@ export function AppRoutes() {
         </Route>
       </Route>
       <Route element={<RequireRole roles={['employee']} />}>
-        <Route element={<EmployeeLayout />}>
-          <Route
-            path="/dashboard"
-            element={
-              <ManagerHomeGate>
-                <EmployeeDashboardPage />
-              </ManagerHomeGate>
-            }
-          />
-        </Route>
-      </Route>
-      <Route element={<RequireRole roles={['employee']} />}>
+        <Route path="/dashboard" element={<DashboardRoute />} />
         <Route element={<ManagerLayout />}>
           <Route path="/manager" element={<Navigate to="/manager/reviews" replace />} />
           <Route path="/manager/reviews" element={<ManagerPage />} />
           <Route path="/manager/meetings" element={<ManagerPage />} />
-          <Route path="/manager/self-evaluation" element={<EmployeeDashboardPage />} />
+          {/* The old manager-side dashboard URL: the manager chrome now wraps
+              the dashboard at /dashboard itself, so this path only hands on. */}
+          <Route path="/manager/self-evaluation" element={<Navigate to="/dashboard" replace />} />
         </Route>
       </Route>
       <Route path="/" element={<HomeRedirect />} />

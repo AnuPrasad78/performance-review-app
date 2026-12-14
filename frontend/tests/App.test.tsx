@@ -350,13 +350,21 @@ describe('App — the manager view is gated on the roster and the cycle window',
     expect(screen.queryByRole('button', { name: 'Open navigation' })).not.toBeInTheDocument()
   })
 
-  it('hands a manager on to the manager view once the window has begun', async () => {
+  it('wraps the dashboard in the manager shell at /dashboard once the window has begun', async () => {
     fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: true })
     fetchManagerReporteesMock.mockResolvedValue({ ok: true, reportees: [] })
 
     render(renderSignedInAsEmployee(['/dashboard']))
+    const user = userEvent.setup()
 
-    expect(await screen.findByRole('button', { name: 'Open navigation' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Annual Performance Review 2026', level: 1 }),
+    ).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Open navigation' }))
+    const drawer = document.querySelector('.drawer')
+    if (!(drawer instanceof HTMLElement)) throw new Error('drawer not found')
+    const selfEvaluationLink = within(drawer).getByRole('link', { name: 'Self-evaluation' })
+    expect(selfEvaluationLink).toHaveClass('is-active')
   })
 
   it('routes /manager to the team submissions tab', async () => {
@@ -368,16 +376,21 @@ describe('App — the manager view is gated on the roster and the cycle window',
     expect(await screen.findByRole('button', { name: 'Open navigation' })).toBeInTheDocument()
   })
 
-  it('renders the self-evaluation inside the manager shell so all three tabs stay switchable', async () => {
+  it('redirects the old /manager/self-evaluation URL onto /dashboard inside the manager shell', async () => {
     fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: true })
     fetchManagerReporteesMock.mockResolvedValue({ ok: true, reportees: [] })
 
     render(renderSignedInAsEmployee(['/manager/self-evaluation']))
+    const user = userEvent.setup()
 
     expect(
       await screen.findByRole('heading', { name: 'Annual Performance Review 2026', level: 1 }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Open navigation' })).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Open navigation' }))
+    const drawer = document.querySelector('.drawer')
+    if (!(drawer instanceof HTMLElement)) throw new Error('drawer not found')
+    const selfEvaluationLink = within(drawer).getByRole('link', { name: 'Self-evaluation' })
+    expect(selfEvaluationLink).toHaveClass('is-active')
   })
 })
 
