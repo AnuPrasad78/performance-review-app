@@ -75,6 +75,34 @@ GOAL_PASSED_CYCLE = ReviewCycle(
     hr_approval_release_by=datetime.date(2028, 1, 1),
 )
 
+#: The manager window open around real now(): the submission deadline already
+#: gone (the window cannot open before its day) and the manager end still far
+#: ahead. The cycle the /manager endpoint tests run against — the CYCLE above
+#: keeps its deadline ahead of now for the self-evaluation writes, which
+#: cannot share a cycle with an open manager window.
+MANAGER_OPEN_CYCLE = ReviewCycle(
+    review_year=2026,
+    submission_deadline=datetime.datetime(2026, 1, 15, 23, 59, tzinfo=datetime.UTC),
+    goal_submission_deadline=datetime.date(2026, 2, 1),
+    manager_review_start=datetime.date(2026, 1, 16),
+    manager_review_end=datetime.date(2027, 12, 31),
+    hr_approval_release_by=datetime.date(2028, 1, 1),
+)
+
+#: The manager window open with the goal deadline still ahead — the goal
+#: date rides the manager end (the pr_0011 coupling), so a test needing
+#: "the sheet is expected to move under the manager's words" uses this one;
+#: CYCLE cannot serve (its window has not begun) and MANAGER_OPEN_CYCLE
+#: cannot (its goal date already passed).
+WINDOW_OPEN_GOAL_AHEAD_CYCLE = ReviewCycle(
+    review_year=2026,
+    submission_deadline=datetime.datetime(2026, 1, 15, 23, 59, tzinfo=datetime.UTC),
+    goal_submission_deadline=datetime.date(2027, 12, 31),
+    manager_review_start=datetime.date(2026, 1, 16),
+    manager_review_end=datetime.date(2027, 12, 31),
+    hr_approval_release_by=datetime.date(2028, 1, 1),
+)
+
 def roster_employee(employee_id: str = "EMP-V001", name: str = "Asha Menon") -> Employee:
     employee = Employee(employee_id=employee_id)
     for _schema_field, column in ROSTER_ATTRIBUTES:

@@ -5,6 +5,7 @@ direct reports, only submitted reviews, only the owner cancels) live in the
 services this router delegates to.
 """
 
+import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -60,12 +61,29 @@ from app.schemas.manager import (
 )
 from app.schemas.self_evaluation import BoardStatus, SelfEvaluationOut
 from app.services import delegation_service, manager_view, meeting_service
-from app.services.manager_access import is_manager
+from app.services.manager_access import ensure_manager_window, is_manager
+from app.services.self_evaluation import current_cycle
 
-router = APIRouter(tags=["manager"])
+async def require_manager_window(
+    cycle_repository: Annotated[
+        ReviewCycleRepository, Depends(get_review_cycle_repository)
+    ],
+) -> None:
+    """Every /manager data route's shared window gate (router-level, so the
+    endpoints stay single-purpose): the manager view exists only once the
+    cycle's manager window has begun — the business word is services'
+    ensure_manager_window's to give. /manager/status deliberately sits
+    outside this gate: it is the SPA's route probe, not team data, and must
+    answer before the window has a verdict."""
+    cycle = await current_cycle(cycle_repository)
+    ensure_manager_window(cycle, datetime.datetime.now(datetime.UTC).date())
 
 
-@router.get("/manager/status", response_model=ManagerStatusOut)
+router = APIRouter(tags=["manager"], dependencies=[Depends(require_manager_window)])
+status_router = APIRouter(tags=["manager"])
+
+
+@status_router.get("/manager/status", response_model=ManagerStatusOut)
 async def read_manager_status(
     user: Annotated[AuthUser, Depends(get_roster_user)],
     employee_repository: Annotated[

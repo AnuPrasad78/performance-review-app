@@ -1,12 +1,14 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Spinner } from './components/atoms/Spinner'
 import { AppShell, type NavSection } from './components/organisms/AppShell'
 import { BrandBar } from './components/organisms/BrandBar'
 import { AdminStoreProvider } from './state/AdminContext'
 import { AuthProvider, useAuth } from './state/AuthContext'
 import { SessionProfileProvider, useSessionProfile } from './state/SessionProfileContext'
-import { fetchSelfEvaluation } from './lib/api'
+import { fetchCycleSettings, fetchSelfEvaluation } from './lib/api'
+import { formatIsoDate } from './lib/dates'
+import { managerWindowOpen } from './lib/managerWindow'
 import { LoginPage, ROLE_HOME } from './pages/LoginPage'
 import { NotifyPage } from './pages/NotifyPage'
 import { UsersPage } from './pages/UsersPage'
@@ -37,7 +39,7 @@ const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
 ]
 
 const MANAGER_NAV_SECTIONS: readonly NavSection[] = [
-  { to: '/dashboard', label: 'Self-evaluation', icon: 'user' },
+  { to: '/manager/self-evaluation', label: 'Self-evaluation', icon: 'user' },
   { to: '/manager/reviews', label: 'Team submission', icon: 'chart' },
   { to: '/manager/meetings', label: 'Meeting', icon: 'calendar' },
 ]
@@ -123,7 +125,35 @@ function ManagerProfileBridge(): ReactNode {
 
 function ManagerLayout() {
   const { isManager, loaded } = useManagerStatus()
-  if (!loaded) {
+  /** The cycle window's verdict, read once the roster says "manager": null
+      while the cycle read answers, true once the window has begun, false
+      with the "opens on" wording when it has not (or the cycle is not
+      configured — the server's own gate would refuse the data anyway). */
+  const [windowGate, setWindowGate] = useState<{ open: boolean | null; notice: string | null }>({
+    open: null,
+    notice: null,
+  })
+  useEffect(() => {
+    if (isManager !== true) return
+    let cancelled = false
+    void fetchCycleSettings().then((result) => {
+      if (cancelled) return
+      if (result.ok && managerWindowOpen(result.settings)) {
+        setWindowGate({ open: true, notice: null })
+      } else if (result.ok) {
+        setWindowGate({
+          open: false,
+          notice: `Manager review opens on ${formatIsoDate(result.settings.managerReviewStart)}.`,
+        })
+      } else {
+        setWindowGate({ open: false, notice: 'The manager review window is not open yet.' })
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isManager])
+  if (!loaded || (isManager === true && windowGate.open === null)) {
     return (
       <div className="app-boot" role="status" aria-label="Checking the manager view">
         <Spinner tone="teal" size={24} />
@@ -132,6 +162,15 @@ function ManagerLayout() {
   }
   if (isManager !== true) {
     return <Navigate to="/dashboard" replace />
+  }
+  if (windowGate.open === false) {
+    return (
+      <Navigate
+        to="/dashboard"
+        replace
+        state={{ managerGateNotice: windowGate.notice }}
+      />
+    )
   }
   return (
     <div className="theme-manager">
@@ -143,6 +182,40 @@ function ManagerLayout() {
       </SessionProfileProvider>
     </div>
   )
+}
+
+/** The manager landing rule (home redirects and sign-ins land here): while
+    the manager window has begun, a manager's home is the manager view —
+    /dashboard hands them on to /manager/reviews. Non-managers and the
+    not-yet-open window fall through to the employee dashboard, where the
+    route shell's gate redirect posts its "opens on" notice. */
+function ManagerHomeGate({ children }: { children: ReactNode }): ReactNode {
+  const { isManager, loaded } = useManagerStatus()
+  const [windowOpen, setWindowOpen] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (isManager !== true) return
+    let cancelled = false
+    void fetchCycleSettings().then((result) => {
+      if (cancelled) return
+      // A cycle read that cannot answer reads as not open — the same
+      // fail-closed shape the route shell's gate runs.
+      setWindowOpen(result.ok && managerWindowOpen(result.settings))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isManager])
+  if (!loaded || (isManager === true && windowOpen === null)) {
+    return (
+      <div className="app-boot" role="status" aria-label="Restoring your session">
+        <Spinner tone="teal" size={24} />
+      </div>
+    )
+  }
+  if (isManager === true && windowOpen === true) {
+    return <Navigate to="/manager/reviews" replace />
+  }
+  return children
 }
 
 /** The still moment between a redirect back from SSO and the cookie identity
@@ -202,7 +275,14 @@ export function AppRoutes() {
       </Route>
       <Route element={<RequireRole roles={['employee']} />}>
         <Route element={<EmployeeLayout />}>
-          <Route path="/dashboard" element={<EmployeeDashboardPage />} />
+          <Route
+            path="/dashboard"
+            element={
+              <ManagerHomeGate>
+                <EmployeeDashboardPage />
+              </ManagerHomeGate>
+            }
+          />
         </Route>
       </Route>
       <Route element={<RequireRole roles={['employee']} />}>
@@ -210,6 +290,7 @@ export function AppRoutes() {
           <Route path="/manager" element={<Navigate to="/manager/reviews" replace />} />
           <Route path="/manager/reviews" element={<ManagerPage />} />
           <Route path="/manager/meetings" element={<ManagerPage />} />
+          <Route path="/manager/self-evaluation" element={<EmployeeDashboardPage />} />
         </Route>
       </Route>
       <Route path="/" element={<HomeRedirect />} />

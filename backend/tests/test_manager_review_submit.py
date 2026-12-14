@@ -6,8 +6,8 @@ ride the same stubbed client the commitment tests build."""
 
 import datetime
 
+from tests.evaluation_fixtures import MANAGER_OPEN_CYCLE
 from tests.test_commitment_comments import (
-    CYCLE,
     EMPLOYEE,
     MANAGER_IDENTITY,
     make_client,
@@ -33,7 +33,7 @@ def submit_review(client) -> object:
 
 def test_submit_marks_the_review_done() -> None:
     row = ready_row()
-    client, repo = make_client(cycle=CYCLE, evaluation_row=row)
+    client, repo = make_client(cycle=MANAGER_OPEN_CYCLE, evaluation_row=row)
 
     response = submit_review(client)
 
@@ -44,7 +44,7 @@ def test_submit_marks_the_review_done() -> None:
 
 def test_submit_refused_without_the_rating() -> None:
     row = ready_row({"manager_rating": None})
-    client, _ = make_client(cycle=CYCLE, evaluation_row=row)
+    client, _ = make_client(cycle=MANAGER_OPEN_CYCLE, evaluation_row=row)
 
     response = submit_review(client)
 
@@ -54,7 +54,7 @@ def test_submit_refused_without_the_rating() -> None:
 
 def test_submit_refused_without_the_overall_words() -> None:
     row = ready_row({"manager_overall_comments": "   "})
-    client, _ = make_client(cycle=CYCLE, evaluation_row=row)
+    client, _ = make_client(cycle=MANAGER_OPEN_CYCLE, evaluation_row=row)
 
     response = submit_review(client)
 
@@ -63,7 +63,7 @@ def test_submit_refused_without_the_overall_words() -> None:
 
 
 def test_resubmit_refused() -> None:
-    client, repo = make_client(cycle=CYCLE, evaluation_row=ready_row())
+    client, repo = make_client(cycle=MANAGER_OPEN_CYCLE, evaluation_row=ready_row())
     assert submit_review(client).status_code == 200
 
     response = submit_review(client)
@@ -82,7 +82,7 @@ def test_submit_refused_while_the_employee_still_owns_the_sheet() -> None:
             "manager_overall_comments": "A strong year.",
         }
     )
-    client, _ = make_client(cycle=CYCLE, evaluation_row=row)
+    client, _ = make_client(cycle=MANAGER_OPEN_CYCLE, evaluation_row=row)
 
     response = submit_review(client)
 
@@ -93,7 +93,7 @@ def test_submit_refused_while_the_employee_still_owns_the_sheet() -> None:
 def test_first_save_opens_the_manager_stage() -> None:
     row = submitted_row()
     assert row.status == "SELF_EVALUATION_COMPLETED"
-    client, repo = make_client(cycle=CYCLE, evaluation_row=row)
+    client, repo = make_client(cycle=MANAGER_OPEN_CYCLE, evaluation_row=row)
 
     response = client.patch(
         f"/api/manager/reportees/{EMPLOYEE.employee_id}/manager-comments",

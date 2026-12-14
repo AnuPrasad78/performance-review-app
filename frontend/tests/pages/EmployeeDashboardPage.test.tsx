@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../../src/state/AuthContext'
 import { SessionProfileProvider } from '../../src/state/SessionProfileContext'
@@ -146,7 +147,11 @@ function page(): React.ReactElement {
     <AuthProvider>
       <SessionProfileProvider>
         <BrandBar label="Talent & Culture" />
-        <EmployeeDashboardPage />
+        {/* The page reads the manager gate's redirect state, so it rides a
+            router in tests the way the routed app provides one. */}
+        <MemoryRouter>
+          <EmployeeDashboardPage />
+        </MemoryRouter>
       </SessionProfileProvider>
     </AuthProvider>
   )

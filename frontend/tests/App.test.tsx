@@ -150,6 +150,9 @@ function renderSignedInAsEmployee(initial: string[] = ['/']): React.ReactElement
 }
 
 beforeEach(() => {
+  // The dashboard's manager-home gate probes the roster on every load —
+  // a plain employee verdict is the default every describe starts from.
+  fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: false })
   fetchEmployeesMock.mockResolvedValue({ ok: true, employees: [], total: 0, page: 1, pageSize: 10 })
   fetchEmployeeFacetsMock.mockResolvedValue({
     ok: true,
@@ -274,9 +277,29 @@ describe('App — routed pages', () => {
   })
 })
 
-describe('App — the manager view is gated on the roster', () => {
+describe('App — the manager view is gated on the roster and the cycle window', () => {
+  /** A cycle whose manager window began long ago / begins long from now —
+      wall-clock-proof constants for the window gate. */
+  const OPEN_CYCLE = {
+    ok: true,
+    settings: {
+      reviewYear: 2026,
+      submissionDeadline: '2026-01-15T23:59:00+00:00',
+      goalSubmissionDeadline: '2027-12-31',
+      managerReviewStart: '2020-01-16',
+      managerReviewEnd: '2027-12-31',
+      hrApprovalReleaseBy: '2028-01-01',
+      employeeEligibilityDate: '',
+    },
+  }
+  const CLOSED_CYCLE = {
+    ...OPEN_CYCLE,
+    settings: { ...OPEN_CYCLE.settings, managerReviewStart: '2999-01-16' },
+  }
+
   beforeEach(() => {
     fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: false })
+    fetchCycleSettingsMock.mockResolvedValue(OPEN_CYCLE)
   })
 
   it('redirects an employee who is not a manager to the dashboard', async () => {
@@ -287,7 +310,7 @@ describe('App — the manager view is gated on the roster', () => {
     ).toBeInTheDocument()
   })
 
-  it('renders the manager sidebar for a reporting manager', async () => {
+  it('renders the manager sidebar for a reporting manager inside the open window', async () => {
     fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: true })
     fetchManagerReporteesMock.mockResolvedValue({ ok: true, reportees: [] })
 
@@ -305,6 +328,37 @@ describe('App — the manager view is gated on the roster', () => {
     ])
   })
 
+  it('bounces a manager back to the dashboard with the opens-on notice before the window', async () => {
+    fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: true })
+    fetchCycleSettingsMock.mockResolvedValue(CLOSED_CYCLE)
+
+    render(renderSignedInAsEmployee(['/manager/reviews']))
+
+    expect(await screen.findByText('The manager view is not open yet')).toBeInTheDocument()
+    expect(await screen.findByText('Manager review opens on Jan. 16, 2999.')).toBeInTheDocument()
+  })
+
+  it('keeps a manager on the employee dashboard while the window is closed', async () => {
+    fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: true })
+    fetchCycleSettingsMock.mockResolvedValue(CLOSED_CYCLE)
+
+    render(renderSignedInAsEmployee(['/dashboard']))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Annual Performance Review 2026', level: 1 }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open navigation' })).not.toBeInTheDocument()
+  })
+
+  it('hands a manager on to the manager view once the window has begun', async () => {
+    fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: true })
+    fetchManagerReporteesMock.mockResolvedValue({ ok: true, reportees: [] })
+
+    render(renderSignedInAsEmployee(['/dashboard']))
+
+    expect(await screen.findByRole('button', { name: 'Open navigation' })).toBeInTheDocument()
+  })
+
   it('routes /manager to the team submissions tab', async () => {
     fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: true })
     fetchManagerReporteesMock.mockResolvedValue({ ok: true, reportees: [] })
@@ -312,6 +366,18 @@ describe('App — the manager view is gated on the roster', () => {
     render(renderSignedInAsEmployee(['/manager']))
 
     expect(await screen.findByRole('button', { name: 'Open navigation' })).toBeInTheDocument()
+  })
+
+  it('renders the self-evaluation inside the manager shell so all three tabs stay switchable', async () => {
+    fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: true })
+    fetchManagerReporteesMock.mockResolvedValue({ ok: true, reportees: [] })
+
+    render(renderSignedInAsEmployee(['/manager/self-evaluation']))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Annual Performance Review 2026', level: 1 }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open navigation' })).toBeInTheDocument()
   })
 })
 

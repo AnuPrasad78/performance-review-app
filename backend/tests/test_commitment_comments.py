@@ -20,6 +20,7 @@ from app.repositories.review_cycle_repository import get_review_cycle_repository
 from tests.evaluation_fixtures import (
     CYCLE,
     GOAL_PASSED_CYCLE,
+    WINDOW_OPEN_GOAL_AHEAD_CYCLE,
     evaluation,
     roster_employee,
 )
@@ -183,9 +184,11 @@ def test_manager_save_writes_row_words_after_the_sheet_closes() -> None:
 def test_manager_save_writes_words_before_the_goal_deadline() -> None:
     # Rule 1's new reading: once the employee submitted, the manager's words
     # ride along even while the goal deadline is still ahead — the sheet is
-    # expected to move under them, that edit-back is the point.
+    # expected to move under them, that edit-back is the point. The cycle is
+    # WINDOW_OPEN_GOAL_AHEAD_CYCLE because CYCLE's manager window has not
+    # begun, and the window gate refuses the save before its day.
     row = submitted_row()
-    client, repo = make_client(cycle=CYCLE, evaluation_row=row)
+    client, repo = make_client(cycle=WINDOW_OPEN_GOAL_AHEAD_CYCLE, evaluation_row=row)
 
     response = client.patch(
         f"/api/manager/reportees/{EMPLOYEE.employee_id}/manager-comments",

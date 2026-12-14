@@ -21,7 +21,12 @@ from app.repositories.evaluation_repository import get_evaluation_repository
 from app.repositories.meeting_repository import get_meeting_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
 from app.services import meeting_service
-from tests.evaluation_fixtures import CYCLE, evaluation, roster_employee
+from tests.evaluation_fixtures import (
+    CYCLE,
+    MANAGER_OPEN_CYCLE,
+    evaluation,
+    roster_employee,
+)
 
 MANAGER = roster_employee("EMP-M001", "Priya Raghavan")
 MANAGER_EMAIL = "priya_raghavan@emids.com"
@@ -36,8 +41,11 @@ UTC = datetime.UTC
 
 
 class CycleRepository:
+    def __init__(self, cycle: object = MANAGER_OPEN_CYCLE) -> None:
+        self._cycle = cycle
+
     async def current(self) -> object:
-        return CYCLE
+        return self._cycle
 
 
 class StubRosterRepository:
@@ -182,6 +190,7 @@ def make_manager_client(
     documents: list[SupportingDocument] | None = None,
     evaluations: dict[str, object] | None = None,
     mail_sender_address: str = "",
+    cycle: object = MANAGER_OPEN_CYCLE,
 ) -> tuple[TestClient, StubMeetingRepository]:
     settings = Settings(
         database_url="postgresql+asyncpg://ignored:ignored@localhost:5432/ignored",
@@ -192,7 +201,7 @@ def make_manager_client(
     app.dependency_overrides[get_employee_repository] = lambda: StubRosterRepository(
         employees, rows or {}
     )
-    app.dependency_overrides[get_review_cycle_repository] = lambda: CycleRepository()
+    app.dependency_overrides[get_review_cycle_repository] = lambda: CycleRepository(cycle)
     app.dependency_overrides[get_evaluation_repository] = lambda: StubEvaluationRepository(
         evaluations or {}
     )
@@ -947,3 +956,73 @@ def test_meeting_create_rejects_a_window_that_runs_backwards() -> None:
 
     assert response.status_code == 422
     assert response.json()["code"] == "meeting_window_invalid"
+
+
+# Manager window gate ----------------------------------------------------------
+
+
+def test_data_routes_refused_before_the_window() -> None:
+    client, _ = make_manager_client(ROSTER, cycle=CYCLE)
+
+    response = client.get("/api/manager/reportees", headers=MANAGER_HEADERS)
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "manager_review_not_open"
+
+
+def test_every_data_facet_refused_before_the_window() -> None:
+    client, _ = make_manager_client(ROSTER, cycle=CYCLE)
+
+    assert client.get("/api/manager/meetings", headers=MANAGER_HEADERS).status_code == 403
+    assert client.get("/api/manager/delegations", headers=MANAGER_HEADERS).status_code == 403
+    assert client.get("/api/manager/delegated-reviews", headers=MANAGER_HEADERS).status_code == 403
+    assert (
+        client.patch(
+            f"/api/manager/reportees/{ASHA.employee_id}/manager-comments",
+            json={"managerComments": {"contribution": "x", "strengths": "", "development": "", "support": ""}},
+            headers=MANAGER_HEADERS,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/manager/reportees/{ASHA.employee_id}/submit-review",
+            headers=MANAGER_HEADERS,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/manager/reportees/{ASHA.employee_id}/reminder",
+            headers=MANAGER_HEADERS,
+        ).status_code
+        == 403
+    )
+
+
+def test_status_still_answers_before_the_window() -> None:
+    # The probe is not team data: the SPA asks it before the window to decide
+    # where a manager may go, so it keeps its roster-only verdict.
+    client, _ = make_manager_client(ROSTER, cycle=CYCLE)
+
+    response = client.get("/api/manager/status", headers=MANAGER_HEADERS)
+
+    assert response.status_code == 200
+    assert response.json()["isManager"] is True
+
+
+def test_gate_serves_once_the_window_has_begun() -> None:
+    client, _ = make_manager_client(ROSTER, cycle=MANAGER_OPEN_CYCLE)
+
+    response = client.get("/api/manager/reportees", headers=MANAGER_HEADERS)
+
+    assert response.status_code == 200
+
+
+def test_gate_refused_without_a_configured_cycle() -> None:
+    client, _ = make_manager_client(ROSTER, cycle=None)
+
+    response = client.get("/api/manager/reportees", headers=MANAGER_HEADERS)
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "cycle_missing"

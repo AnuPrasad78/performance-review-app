@@ -24,7 +24,7 @@ from app.repositories.manager_delegation_repository import (
 from app.repositories.review_cycle_repository import get_review_cycle_repository
 from app.services import delegation_service
 import app.services.mail as mail
-from tests.evaluation_fixtures import CYCLE, evaluation, roster_employee
+from tests.evaluation_fixtures import MANAGER_OPEN_CYCLE, evaluation, roster_employee
 
 MANAGER = roster_employee("EMP-M001", "Priya Raghavan")
 MANAGER_EMAIL = "priya_raghavan@emids.com"
@@ -47,7 +47,7 @@ UTC = datetime.UTC
 
 
 class CycleRepository:
-    def __init__(self, cycle: object = CYCLE) -> None:
+    def __init__(self, cycle: object = MANAGER_OPEN_CYCLE) -> None:
         self._cycle = cycle
 
     async def current(self) -> object:
@@ -145,7 +145,7 @@ def make_client(
     employees: list[Employee],
     rows: dict[str, object] | None = None,
     delegations: list[ManagerDelegation] | None = None,
-    cycle: object = CYCLE,
+    cycle: object = MANAGER_OPEN_CYCLE,
     mail_sender_address: str = "",
 ) -> tuple[TestClient, StubDelegationRepository]:
     settings = Settings(

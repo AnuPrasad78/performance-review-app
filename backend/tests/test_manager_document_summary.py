@@ -20,7 +20,7 @@ from app.models.employee import Employee
 from app.repositories.document_repository import get_document_repository
 from app.repositories.employee_repository import get_employee_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
-from tests.evaluation_fixtures import CYCLE, evaluation
+from tests.evaluation_fixtures import MANAGER_OPEN_CYCLE, evaluation
 from tests.test_manager_view import ASHA, MANAGER_HEADERS, ROSTER, VIKRAM
 from tests.test_text_extraction import blank_pdf_bytes, pdf_bytes_with_text
 
@@ -132,7 +132,7 @@ class _SummaryRoster:
 
 class _FixedCycle:
     async def current(self) -> object:
-        return CYCLE
+        return MANAGER_OPEN_CYCLE
 
 
 SUMMARY_URL = f"/api/manager/reportees/{ASHA.employee_id}/documents/summary"

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
 import { HeroHeader } from '../components/organisms/HeroHeader'
 
 import { ReviewQuestionPanel } from '../components/organisms/ReviewQuestionPanel'
@@ -63,6 +64,51 @@ const STEPS: readonly WizardStep[] = [
 ]
 
 export function EmployeeDashboardPage() {
+  // The manager route shell's gate redirect lands here with one navigation
+  // state: why the manager view did not open. Navigation state, not a
+  // session flag, so the notice lives exactly one bounce.
+  const location = useLocation()
+  const state = location.state
+  const gateNotice =
+    typeof state === 'object' && state !== null && 'managerGateNotice' in state
+      ? (state as { managerGateNotice: unknown }).managerGateNotice
+      : null
+  return (
+    <>
+      {typeof gateNotice === 'string' ? <ManagerGateNotice text={gateNotice} /> : null}
+      <EmployeeDashboardBody />
+    </>
+  )
+}
+
+/** The not-open-yet card the bounced manager reads, in the same visual
+    shape as the submission-closed card — clock icon, one heading, one line. */
+function ManagerGateNotice({ text }: { text: string }): ReactNode {
+  return (
+    <div className="hero-page">
+      <div className="hero-card brand-frame">
+        <div className="hero-card__body">
+          <Card>
+            <div className="submission-closed" role="status">
+              <img
+                src={clockExclamationUrl}
+                alt=""
+                className="submission-closed__icon"
+                aria-hidden="true"
+              />
+              <div>
+                <h2 className="submission-closed__title">The manager view is not open yet</h2>
+                <p className="submission-closed__copy">{text}</p>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function EmployeeDashboardBody() {
   const now = useDeadlineClock()
   const { session } = useAuth()
   // The minute tick that drives the countdown also rolls the greeting over.
