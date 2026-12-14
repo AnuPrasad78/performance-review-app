@@ -176,6 +176,18 @@ function sessionFrom(value: unknown): SessionWire | null {
       value.accessLevel === 'full'
         ? value.accessLevel
         : null,
+    businessUnit:
+      typeof value.businessUnit === 'string' && value.businessUnit !== ''
+        ? value.businessUnit
+        : null,
+    businessPartner:
+      typeof value.businessPartner === 'string' && value.businessPartner !== ''
+        ? value.businessPartner
+        : null,
+    deliveryHead:
+      typeof value.deliveryHead === 'string' && value.deliveryHead !== ''
+        ? value.deliveryHead
+        : null,
   }
 }
 
@@ -344,6 +356,9 @@ export async function importRosterCsv(file: File): Promise<RosterImportResult> {
     report: {
       importedCount: parsed.importedCount,
       duplicatesSkipped: typeof parsed.duplicatesSkipped === 'number' ? parsed.duplicatesSkipped : 0,
+      outOfScopeCount: typeof parsed.outOfScopeCount === 'number' ? parsed.outOfScopeCount : 0,
+      boundaryChangedCount:
+        typeof parsed.boundaryChangedCount === 'number' ? parsed.boundaryChangedCount : 0,
       employees: employeesFrom(parsed.employees),
       pairingNotes: Array.isArray(parsed.pairingNotes)
         ? parsed.pairingNotes.flatMap((note: unknown) =>
@@ -400,7 +415,14 @@ export async function applyRosterImport(payload: {
   if (typeof parsed.importedCount !== 'number' || typeof parsed.updatedCount !== 'number') {
     return { ok: false, ...{ detail: UNSUPPORTED_ENV_ERROR.detail, code: 'unsupported_environment' } }
   }
-  return { ok: true, importedCount: parsed.importedCount, updatedCount: parsed.updatedCount }
+  return {
+    ok: true,
+    importedCount: parsed.importedCount,
+    updatedCount: parsed.updatedCount,
+    outOfScopeCount: typeof parsed.outOfScopeCount === 'number' ? parsed.outOfScopeCount : 0,
+    boundaryChangedCount:
+      typeof parsed.boundaryChangedCount === 'number' ? parsed.boundaryChangedCount : 0,
+  }
 }
 
 /** The board parse trusts exactly the backend's six wire words and keeps
@@ -1366,6 +1388,9 @@ function adminUserFrom(value: unknown): AdminUserRecord | null {
     source: value.source,
     status: value.status,
     accessLevel: value.accessLevel,
+    businessUnit: optionalString('businessUnit'),
+    businessPartner: optionalString('businessPartner'),
+    deliveryHead: optionalString('deliveryHead'),
     createdBy: optionalString('createdBy'),
     createdAt: optionalString('createdAt'),
     deactivatedAt: optionalString('deactivatedAt'),
@@ -1429,6 +1454,12 @@ export async function fetchAdminUsers(): Promise<AdminUsersResult> {
 export async function createAdminUser(
   email: string,
   accessLevel: AdminAccessLevel = 'full',
+  /** The new admin's data scope (pr_0024); undefined = no constraint on
+      that dimension (JSON drops undefined, and the backend reads absent
+      as unconstrained). */
+  businessUnit?: string,
+  businessPartner?: string,
+  deliveryHead?: string,
 ): Promise<AdminUserActionResult> {
   let response: Response
   try {
@@ -1436,7 +1467,7 @@ export async function createAdminUser(
       method: 'POST',
       credentials: CREDENTIALS,
       headers: { 'Content-Type': 'application/json', ...identityHeaders() },
-      body: JSON.stringify({ email, accessLevel }),
+      body: JSON.stringify({ email, accessLevel, businessUnit, businessPartner, deliveryHead }),
     })
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
@@ -1557,6 +1588,42 @@ export async function downloadAdminActivityCsv(
   return { ok: true, blob: await response.blob() }
 }
 
+
+/** Set (or clear — null = no constraint on that dimension) an admin's
+    data scope (pr_0024): the three dimensions every employee-data surface
+    narrows to, AND-composed. The payload IS the scope — full replace, the
+    same rule the access ladder follows. The change applies at their next
+    request, like the access ladder above. */
+export async function setAdminUserScope(
+  adminAccountId: number,
+  scope: {
+    businessUnit: string | null
+    businessPartner: string | null
+    deliveryHead: string | null
+  },
+): Promise<AdminUserActionResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/admin-users/${adminAccountId}/scope`, {
+      method: 'POST',
+      credentials: CREDENTIALS,
+      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      body: JSON.stringify(scope),
+    })
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: MASTER_UNAVAILABLE.detail, code: MASTER_UNAVAILABLE.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  const admin = adminUserFrom(parsed)
+  if (admin === null) {
+    return { ok: false, detail: MASTER_UNAVAILABLE.detail, code: MASTER_UNAVAILABLE.code }
+  }
+  return { ok: true, admin }
+}
 
 /** Move an admin along the Users-surface ladder (module D): the change
     applies at the admin's next request — every capability gate re-reads the

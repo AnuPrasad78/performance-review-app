@@ -8,6 +8,7 @@ import { UsersTableCard } from '../components/organisms/UsersTableCard'
 import { TableQueryControls, type TableFilterSpec } from '../components/molecules/TableQueryControls'
 import { AdminTemplate } from '../components/templates/AdminTemplate'
 import { useAdminStore } from '../state/AdminContext'
+import { useAuth } from '../state/AuthContext'
 import {
   fetchEmployeeEvaluation,
   fetchEmployeeFacets,
@@ -43,6 +44,19 @@ const withAny = (label: string, values: string[] | null) => [
 
 export function UsersPage() {
   const { notify } = useAdminStore()
+  /** The signed-in persona's data scope (pr_0023/pr_0024): a scoped
+      admin's whole console already reads narrowed server-side — the banner
+      names the active dimensions, so a short table reads as "scoped",
+      never as "missing data". */
+  const session = useAuth().session
+  const scopeWords: string[] =
+    session?.role === 'admin'
+      ? [
+          session.businessUnit ? `business unit: ${session.businessUnit}` : null,
+          session.businessPartner ? `business partner: ${session.businessPartner}` : null,
+          session.deliveryHead ? `delivery head: ${session.deliveryHead}` : null,
+        ].filter((word): word is string => word !== null)
+      : []
   const [query, setQuery] = useState<UsersQuery>(EMPTY_QUERY)
   const [facets, setFacets] = useState<RosterFacets | null>(null)
   const roster = useEmployees(query)
@@ -125,7 +139,8 @@ export function UsersPage() {
   ): Promise<EmployeePatchResult> => writeEmployee(employee, patch)
 
   // The filter dropdowns serve whole-roster values once; they never change
-  // with the query, so they fetch only on mount.
+  // with the query, so they fetch only on mount. (Server-side, a scoped
+  // admin's facet pools already narrow to their slice.)
   useEffect(() => {
     let cancelled = false
     void fetchEmployeeFacets().then((result) => {
@@ -232,6 +247,12 @@ export function UsersPage() {
       title="Users"
       lead="View and manage employee records for this review cycle. New employees added through CSV uploads will appear here."
     >
+      {scopeWords.length > 0 ? (
+        <p style={{ color: 'var(--ink-2)', marginTop: 0 }}>
+          Showing only employees of <strong>{scopeWords.join(' · ')}</strong> — your admin access is
+          scoped, and CSV uploads apply only the matching rows.
+        </p>
+      ) : null}
       {roster.error !== null ? (
         <p style={{ color: 'var(--red-deep)' }}>{roster.error}</p>
       ) : !roster.loaded && roster.loading ? (

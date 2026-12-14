@@ -57,6 +57,7 @@ const ACTION_WORDS: Record<string, string> = {
   admin_deactivated: 'Admin deactivated',
   admin_reactivated: 'Admin reactivated',
   admin_access_updated: 'Admin access updated',
+  admin_scope_updated: 'Business unit scope updated',
   cycle_settings_updated: 'Cycle settings updated',
   nudge_sent: 'Nudge sent',
   reminder_scheduled: 'Reminder scheduled',
@@ -95,6 +96,18 @@ function detailSummary(action: string, detail: Record<string, unknown> | null): 
     parts.push(detail.displayName)
   if (typeof detail.accessLevel === 'string' && detail.accessLevel !== '')
     parts.push(ACCESS_LEVEL_WORDS[detail.accessLevel] ?? detail.accessLevel)
+  const scopeWords: string[] = []
+  for (const [key, label] of [
+    ['businessUnit', 'business unit'],
+    ['businessPartner', 'business partner'],
+    ['deliveryHead', 'delivery head'],
+  ] as const) {
+    const word = detail[key]
+    if (typeof word === 'string' && word !== '') scopeWords.push(`${label} ${word}`)
+  }
+  if (scopeWords.length > 0) parts.push(scopeWords.join(' · '))
+  else if (['businessUnit', 'businessPartner', 'deliveryHead'].some((key) => key in detail))
+    parts.push('all employee data')
   if (detail.changes !== null && typeof detail.changes === 'object') {
     const fields = Object.keys(detail.changes)
     if (fields.length > 0)

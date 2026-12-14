@@ -59,6 +59,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           name: result.session.name,
           role: result.session.role,
           accessLevel: result.session.accessLevel ?? undefined,
+          businessUnit: result.session.businessUnit ?? undefined,
+          businessPartner: result.session.businessPartner ?? undefined,
+          deliveryHead: result.session.deliveryHead ?? undefined,
         }
         saveSession(adopted)
         setSession(adopted)
@@ -82,6 +85,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             name: result.account.name,
             role: result.account.role,
             accessLevel: result.account.accessLevel,
+            businessUnit: result.account.businessUnit,
+            businessPartner: result.account.businessPartner,
+            deliveryHead: result.account.deliveryHead,
           }
           saveSession(next)
           setSession(next)

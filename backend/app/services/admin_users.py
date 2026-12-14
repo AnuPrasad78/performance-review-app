@@ -18,6 +18,16 @@ Creation rules, each with its own envelope code:
 The access level rides the create (defaulting to full) and changes through
 set_admin_access — the Users-surface ladder view_only < edit < full.
 
+The scope rides the create too (pr_0023/pr_0024, defaulting to None = no
+constraint per dimension) and changes through set_admin_scope: the
+dimensions every employee-data surface narrows that admin to, AND-composed.
+There is no existence check against the roster on purpose — a master may
+scope an admin before the roster's first matching row arrives; the facets
+read (the create dialog's dropdown source) is a suggestion, not a gate. A
+blank value means unconstrained — a UI's empty field is a choice of
+unscoped, not a name whose text is empty — and an over-long value is
+refused (admin_scope_invalid) rather than truncated.
+
 Deactivation/reactivation flip the status and stamp who did it; the
 deactivated admin loses console access at their next request, because
 resolve_role re-reads the table every time. Display names ride along when
@@ -46,6 +56,43 @@ from app.schemas.admin_users import AccessLevel, AdminUserList, AdminUserOut
 #: gate is the address being reachable at sign-in, not this shape.
 _EMAIL_SHAPE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
+#: The scope columns' widths, per dimension — the admin_accounts columns
+#: mirror the roster cells they may hold (the BU cell is single-valued at
+#: 150; the ", "-joined BP/DH name lists at 500). An over-long word is an
+#: input mistake, not a scope — refused at the service boundary instead of
+#: silently truncated by the database.
+_SCOPE_MAX_LENGTHS: dict[str, int] = {
+    "business_unit": 150,
+    "business_partner": 500,
+    "delivery_head": 500,
+}
+
+_SCOPE_LABELS: dict[str, str] = {
+    "business_unit": "Business unit",
+    "business_partner": "Business partner",
+    "delivery_head": "Delivery head",
+}
+
+
+def normalized_scope(dimension: str, raw: str | None) -> str | None:
+    """The stored form of a scope choice: absent and blank both mean "no
+    constraint on that dimension" (a trimmed empty string is the UI's empty
+    field, not a name whose text is empty); everything else is validated to
+    the dimension's column width."""
+    if raw is None:
+        return None
+    scope = raw.strip()
+    if scope == "":
+        return None
+    if len(scope) > _SCOPE_MAX_LENGTHS[dimension]:
+        raise AppError(
+            f"{_SCOPE_LABELS[dimension]} names are limited to "
+            f"{_SCOPE_MAX_LENGTHS[dimension]} characters.",
+            code="admin_scope_invalid",
+            status_code=400,
+        )
+    return scope
+
 
 def admin_row(account: AdminAccount) -> AdminUserOut:
     return AdminUserOut(
@@ -54,6 +101,9 @@ def admin_row(account: AdminAccount) -> AdminUserOut:
         source="database",
         status=account.status,
         access_level=account.access_level,
+        business_unit=account.business_unit,
+        business_partner=account.business_partner,
+        delivery_head=account.delivery_head,
         created_by=account.created_by_email,
         created_at=account.created_at,
         deactivated_at=account.deactivated_at,
@@ -70,7 +120,15 @@ async def list_admins(
     the table rows in email order — one merged list the page renders with
     different verbs."""
     entries = [
-        AdminUserOut(email=email, source="config", status=STATUS_ACTIVE, access_level="full")
+        AdminUserOut(
+            email=email,
+            source="config",
+            status=STATUS_ACTIVE,
+            access_level="full",
+            business_unit=None,  # masters are unscoped by definition
+            business_partner=None,
+            delivery_head=None,
+        )
         for email in sorted(settings.master_admin_emails_normalized)
     ]
     entries.extend(admin_row(account) for account in await admin_accounts.list_all())
@@ -80,6 +138,9 @@ async def list_admins(
 async def create_admin(
     payload_email: str,
     access_level: AccessLevel,
+    business_unit: str | None,
+    business_partner: str | None,
+    delivery_head: str | None,
     actor: AuthUser,
     admin_accounts: AdminAccountRepository,
     employees: EmployeeRepository,
@@ -112,6 +173,9 @@ async def create_admin(
         display_name=employee.employee_name if employee is not None else None,
         status=STATUS_ACTIVE,
         access_level=access_level,
+        business_unit=normalized_scope("business_unit", business_unit),
+        business_partner=normalized_scope("business_partner", business_partner),
+        delivery_head=normalized_scope("delivery_head", delivery_head),
         created_by_email=actor.email,
     )
     try:
@@ -139,6 +203,27 @@ async def set_admin_access(
     every capability gate re-reads the column."""
     account = await _get_or_404(admin_account_id, admin_accounts)
     account.access_level = access_level
+    await admin_accounts.save(account)
+    return account
+
+
+async def set_admin_scope(
+    admin_account_id: int,
+    business_unit: str | None,
+    business_partner: str | None,
+    delivery_head: str | None,
+    actor: AuthUser,
+    admin_accounts: AdminAccountRepository,
+) -> AdminAccount:
+    """Set (or clear — None means no constraint on that dimension) an
+    admin's scope on any of the three dimensions (pr_0024). Setting the
+    words the row already carries is not an error, same rule as the access
+    ladder. The change binds at the admin's next request: every scope read
+    re-queries the row, so no re-sign-in is needed."""
+    account = await _get_or_404(admin_account_id, admin_accounts)
+    account.business_unit = normalized_scope("business_unit", business_unit)
+    account.business_partner = normalized_scope("business_partner", business_partner)
+    account.delivery_head = normalized_scope("delivery_head", delivery_head)
     await admin_accounts.save(account)
     return account
 

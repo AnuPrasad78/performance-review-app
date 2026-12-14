@@ -9,9 +9,11 @@ identity through the one shared authenticate_email seam, with its single
 401-envelope behavior; successful SSO bounces the browser back to the SPA
 so the static host (or the Vite proxy) answers the next request.
 
-The session answers carry access_level for the console personas (the
-Users-surface capability word, pr_0022) so the browser can hide what the
-backend would refuse; employees carry it as null.
+The session answers carry access_level (pr_0022) and the three scope
+words (pr_0023/pr_0024: business_unit, business_partner, delivery_head)
+for the console personas — the Users-surface capability word and the data
+scope the browser can hide what the backend would refuse and label what
+it narrows; employees carry them all as null.
 """
 
 from typing import Annotated
@@ -82,17 +84,27 @@ async def _session_out(
     user: AuthUser,
     admin_accounts: AdminAccountRepository,
 ) -> SessionOut:
-    """The session's wire shape; the capability word rides only for the
-    console personas — it says nothing about an employee."""
+    """The session's wire shape; the capability and scope words ride only
+    for the console personas — they say nothing about an employee."""
     access_level = None
+    business_unit = None
+    business_partner = None
+    delivery_head = None
     if user.role != "employee":
-        access_level = (await console_access_for(user, admin_accounts)).level
+        access = await console_access_for(user, admin_accounts)
+        access_level = access.level
+        business_unit = access.business_unit
+        business_partner = access.business_partner
+        delivery_head = access.delivery_head
     return SessionOut(
         employee_id=user.employee_id,
         name=user.name,
         email=user.email,
         role=user.role,
         access_level=access_level,
+        business_unit=business_unit,
+        business_partner=business_partner,
+        delivery_head=delivery_head,
     )
 
 

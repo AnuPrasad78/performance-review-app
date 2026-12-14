@@ -6,6 +6,14 @@ instead of a session (nobody is signed in at the scheduled moment; an
 empty token keeps the whole dispatch off). The use cases — selection,
 skip rules, scheduling, the due send — live in services/notify.
 
+Data scope (pr_0023): the acting admin's business-unit scope rides the
+nudge (out-of-scope recipients are skipped with their reason, like every
+other skip rule), the schedule (an out-of-scope selection answers the one
+403 word — a promise must never contain employees the admin cannot see),
+and the Notified tab (entries whose employees answer no token of the scope
+drop out, silently like the roster-gone ones). The cron's dispatch carries
+no scope: it is the system turning promises into mail, not a person.
+
 The nudge, the schedule and the cancel also write the master admin's
 activity ledger with their summary facts; the cron's dispatch does not —
 no actor performed it (the ledger's actor column is a person).
@@ -15,7 +23,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header
 
-from app.core.auth import AuthUser, get_admin_user
+from app.core.auth import (
+    AuthUser,
+    EmployeeScope,
+    get_admin_user,
+    get_employee_scope,
+)
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.models.admin_activity import (
@@ -72,6 +85,7 @@ router = APIRouter(tags=["notifications"])
 async def post_self_eval_reminders(
     request: SelfEvalReminderRequest,
     admin: Annotated[AuthUser, Depends(get_admin_user)],
+    scope: Annotated[EmployeeScope, Depends(get_employee_scope)],
     employee_repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
     evaluation_repository: Annotated[EvaluationRepository, Depends(get_evaluation_repository)],
     cycle_repository: Annotated[ReviewCycleRepository, Depends(get_review_cycle_repository)],
@@ -85,7 +99,8 @@ async def post_self_eval_reminders(
 ) -> SelfEvalReminderSummary:
     """Nudge the selected employees whose self-evaluation still belongs to
     them; the summary counts sends, per-recipient failures, and who was
-    skipped and why. Every mail that leaves receipts into the Notified
+    skipped and why (a scoped admin's out-of-scope selections read as
+    out_of_scope skips). Every mail that leaves receipts into the Notified
     ledger, and the summary that leaves the activity ledger."""
     summary = await send_self_eval_reminders(
         request.employee_ids,
@@ -95,6 +110,7 @@ async def post_self_eval_reminders(
         reminder_receipt_repository=reminder_receipt_repository,
         notification_kind="IMMEDIATE",
         settings=settings,
+        scope=scope,
     )
     await record(
         activity_repository,
@@ -117,6 +133,8 @@ async def post_self_eval_reminders(
 async def post_scheduled_self_eval_reminders(
     request: SelfEvalReminderScheduleRequest,
     admin: Annotated[AuthUser, Depends(get_admin_user)],
+    scope: Annotated[EmployeeScope, Depends(get_employee_scope)],
+    employee_repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
     cycle_repository: Annotated[ReviewCycleRepository, Depends(get_review_cycle_repository)],
     scheduled_reminder_repository: Annotated[
         ScheduledReminderRepository, Depends(get_scheduled_reminder_repository)
@@ -126,12 +144,16 @@ async def post_scheduled_self_eval_reminders(
     ],
 ) -> ScheduledReminderOut:
     """Promise the same nudge at a chosen future moment — one shot; the
-    dispatch (the cron's pass) sends it through the immediate path."""
+    dispatch (the cron's pass) sends it through the immediate path. A
+    scoped admin's selection is scope-checked now (the 403 word): the
+    stored promise must never name employees their console cannot see."""
     scheduled = await schedule_self_eval_reminders(
         request,
         admin.email,
         cycle_repository=cycle_repository,
         scheduled_reminder_repository=scheduled_reminder_repository,
+        employee_repository=employee_repository,
+        scope=scope,
     )
     await record(
         activity_repository,
@@ -150,13 +172,17 @@ async def post_scheduled_self_eval_reminders(
     response_model=ScheduledReminderList,
 )
 async def get_scheduled_self_eval_reminders(
-    _admin: Annotated[AuthUser, Depends(get_admin_user)],
+    admin: Annotated[AuthUser, Depends(get_admin_user)],
     scheduled_reminder_repository: Annotated[
         ScheduledReminderRepository, Depends(get_scheduled_reminder_repository)
     ],
 ) -> ScheduledReminderList:
-    """The page's pending strip: what is still coming, oldest moment last."""
-    return await pending_scheduled_reminders(scheduled_reminder_repository)
+    """The page's pending strip: what is still coming, oldest moment last —
+    a plain admin sees the promises they made, a master every admin's."""
+    return await pending_scheduled_reminders(
+        scheduled_reminder_repository,
+        admin_email=None if admin.role == "master_admin" else admin.email,
+    )
 
 
 @router.delete(
@@ -176,7 +202,9 @@ async def delete_scheduled_self_eval_reminder(
     """Take a pending promise back; an already-sent row is history, not a
     pending promise, and answers its 409."""
     cancelled = await cancel_scheduled_reminder(
-        reminder_id, scheduled_reminder_repository=scheduled_reminder_repository
+        reminder_id,
+        scheduled_reminder_repository=scheduled_reminder_repository,
+        admin_email=None if admin.role == "master_admin" else admin.email,
     )
     await record(
         activity_repository,
@@ -192,7 +220,8 @@ async def delete_scheduled_self_eval_reminder(
     response_model=NotifiedList,
 )
 async def get_notified_reminders(
-    _admin: Annotated[AuthUser, Depends(get_admin_user)],
+    admin: Annotated[AuthUser, Depends(get_admin_user)],
+    scope: Annotated[EmployeeScope, Depends(get_employee_scope)],
     employee_repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
     scheduled_reminder_repository: Annotated[
         ScheduledReminderRepository, Depends(get_scheduled_reminder_repository)
@@ -203,11 +232,14 @@ async def get_notified_reminders(
 ) -> NotifiedList:
     """The Notified tab: every triggered notification — a due moment still
     counting down (kind scheduled), or mail that already left (kind sent)
-    — one entry per event, roster columns riding along."""
+    — one entry per event, roster columns riding along. A scoped admin's
+    tab shows only the entries whose employees answer their scope."""
     return await notified_entries(
         reminder_receipt_repository=reminder_receipt_repository,
         scheduled_reminder_repository=scheduled_reminder_repository,
         employee_repository=employee_repository,
+        scope=scope,
+        admin_email=None if admin.role == "master_admin" else admin.email,
     )
 
 

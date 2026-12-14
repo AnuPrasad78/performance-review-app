@@ -9,9 +9,18 @@ the exports are the finished set, not another view of the filter. The
 documents reuse the self-evaluation wire render
 (services.self_evaluation.render_document) so the review PDF contract exists
 once; manager assessments ride the wire but the PDF builder excludes them.
+
+The scope rides the composed query itself (the router writes the acting
+admin's scope words into the matching query fields before the read), so
+the bulk reads narrow the same way the board they export from does. The single
+employee's document is a per-employee read, not a composed query — it
+carries the scope explicitly and answers the one 403 word the other
+per-employee surfaces answer (pr_0023).
+
 Router docs for the three endpoints live with the router.
 """
 
+from app.core.auth import EmployeeScope, assert_employee_in_scope
 from app.core.errors import AppError
 from app.models.review_cycle import ReviewCycle
 from app.repositories.employee_repository import EmployeeRepository
@@ -59,6 +68,7 @@ async def completed_count(
 async def employee_document(
     employee_id: str,
     *,
+    scope: EmployeeScope | None = None,
     employee_repository: EmployeeRepository,
     cycle_repository: ReviewCycleRepository,
     evaluation_repository: EvaluationRepository,
@@ -68,6 +78,7 @@ async def employee_document(
         raise AppError(
             "Employee not found in the roster.", code="employee_missing", status_code=404
         )
+    assert_employee_in_scope(employee, scope)
     cycle = await current_cycle(cycle_repository)
     evaluation = await evaluation_repository.get_for_employee(employee_id, cycle.review_year)
     if evaluation is None or evaluation.status.lower() not in _COMPLETED_WORDS:

@@ -924,7 +924,7 @@ a { color: var(--teal-deep); }
   grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
   gap: 9.6px 17.6px;
 }
-.employee-detail__value { font-size: 11.2px; line-height: 1.5; color: var(--ink); }
+.employee-detail__value { font-size: 11.2px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
 /* the Status cell's inline Active/Inactive pair rides the value's row height */
 .employee-detail__status { display: flex; align-items: center; }
 .employee-detail__status .chip { padding: 2.4px 8px; }

@@ -75,6 +75,15 @@ class RosterImportReport(ApiModel):
     #: RosterApplyPayload (those it decided to keep are left out) — the apply
     #: step writes only what this report produced, verbatim.
     employees: list[RosterEmployeeOut]
+    #: pr_0023/pr_0024 — rows the file carried whose cells answer no token
+    #: of the acting admin's scope (any of the three dimensions): parsed,
+    #: then set aside unapplied. 0 for an unscoped admin, since nothing is
+    #: ever set aside.
+    out_of_scope_count: int = 0
+    #: The fence-post lock — update rows that would move a dimension the
+    #: acting admin's scope pins: refused, never applied, and counted here
+    #: so the preview names them beside the set-aside.
+    boundary_changed_count: int = 0
 
 
 class RosterApplyPayload(ApiModel):
@@ -85,6 +94,14 @@ class RosterApplyPayload(ApiModel):
 class RosterApplyReport(ApiModel):
     imported_count: int
     updated_count: int
+    #: pr_0023/pr_0024 — payload rows set aside unapplied because their
+    #: cells answer no token of the acting admin's scope. The preview's
+    #: filter makes this 0 in the honest flow; the count is the defense-
+    #: in-depth evidence when it is not.
+    out_of_scope_count: int = 0
+    #: The fence-post lock's apply-side count: payload rows set aside
+    #: because they would move a pinned dimension. 0 in the honest flow.
+    boundary_changed_count: int = 0
 
 
 class RosterConflictEmails(ApiModel):

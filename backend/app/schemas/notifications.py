@@ -15,7 +15,9 @@ from app.schemas.employee import RosterEmployeeOut
 #: Why one selected employee got no reminder: they already submitted (the
 #: send's skip rule), their id left the roster, or their roster status is
 #: Inactive (they cannot sign in; the email would find a dead inbox).
-ReminderSkipReason = Literal["already_submitted", "not_found", "inactive"]
+ReminderSkipReason = Literal[
+    "already_submitted", "not_found", "inactive", "out_of_scope"
+]
 
 
 class SelfEvalReminderRequest(ApiModel):

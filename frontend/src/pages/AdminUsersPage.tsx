@@ -13,8 +13,10 @@ import {
   createAdminUser,
   deactivateAdminUser,
   fetchAdminUsers,
+  fetchEmployeeFacets,
   reactivateAdminUser,
   setAdminUserAccess,
+  setAdminUserScope,
 } from '../lib/api'
 import { MONTHS } from '../lib/dates'
 import type { AdminAccessLevel, AdminUserRecord } from '../lib/types'
@@ -49,6 +51,28 @@ const ACCESS_OPTIONS: readonly { value: AdminAccessLevel; label: string }[] = [
   { value: 'full', label: 'Can edit + upload' },
 ]
 
+/** The scope dropdowns' no-constraint option (pr_0024): each of the three
+    dimensions reads "All …" when left open, and the option lists come from
+    the roster's own facets — the vocabulary a scope can narrow to is the
+    roster's, discovered at runtime, never a hard-coded one. */
+const ALL_BUSINESS_UNITS = 'All business units'
+const ALL_BUSINESS_PARTNERS = 'All business partners'
+const ALL_DELIVERY_HEADS = 'All delivery heads'
+
+/** One scope column's cell: the assigned word, or All when that dimension
+    carries no constraint. */
+const scopeCellWord = (word: string | null): string => (word === null ? 'All' : word)
+
+/** The scope in a sentence, for the create/change toasts: the set
+    dimensions joined, or the unscoped phrase when none is set. */
+const scopePhrase = (row: AdminUserRecord): string => {
+  const words: string[] = []
+  if (row.businessUnit !== null) words.push(`business unit ${row.businessUnit}`)
+  if (row.businessPartner !== null) words.push(`business partner ${row.businessPartner}`)
+  if (row.deliveryHead !== null) words.push(`delivery head ${row.deliveryHead}`)
+  return words.length === 0 ? 'All business units' : words.join(' · ')
+}
+
 /** The base column set: pure reads, so it lives at module scope — only the
     Actions column (built in the component) carries handlers. */
 const baseColumns: readonly DataTableColumn<AdminUserRecord>[] = [
@@ -74,6 +98,21 @@ const baseColumns: readonly DataTableColumn<AdminUserRecord>[] = [
     header: 'Access',
     cell: (row) =>
       row.source === 'config' ? 'Master · full' : ACCESS_WORDS[row.accessLevel] ?? row.accessLevel,
+  },
+  {
+    key: 'businessUnit',
+    header: 'Business unit',
+    cell: (row) => scopeCellWord(row.businessUnit),
+  },
+  {
+    key: 'businessPartner',
+    header: 'Business partner',
+    cell: (row) => scopeCellWord(row.businessPartner),
+  },
+  {
+    key: 'deliveryHead',
+    header: 'Delivery head',
+    cell: (row) => scopeCellWord(row.deliveryHead),
   },
   {
     key: 'status',
@@ -111,8 +150,10 @@ const baseColumns: readonly DataTableColumn<AdminUserRecord>[] = [
     admins. One merged table: the env master list arrives as read-only
     configuration rows (no id, no actions — configuration is untouchable
     from the app, and their access is full by definition), the
-    admin_accounts rows arrive with their status flip and their Users-
-    surface access level. */
+    admin_accounts rows arrive with their status flip, their Users-surface
+    access level, and their data scope (pr_0023/pr_0024): the business
+    unit, business partner and delivery head the admin's console narrows
+    to, AND-composed, or All on every dimension they leave open. */
 export function AdminUsersPage() {
   const { notify } = useAdminStore()
   const [admins, setAdmins] = useState<readonly AdminUserRecord[] | null>(null)
@@ -122,11 +163,26 @@ export function AdminUsersPage() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [emailInput, setEmailInput] = useState('')
   const [createLevel, setCreateLevel] = useState<AdminAccessLevel>('full')
+  /** The create dialog's scope choices: '' = no constraint on that
+      dimension. The option lists come from the roster's own facets. */
+  const [businessUnits, setBusinessUnits] = useState<string[]>([])
+  const [businessPartners, setBusinessPartners] = useState<string[]>([])
+  const [deliveryHeads, setDeliveryHeads] = useState<string[]>([])
+  const [createBusinessUnit, setCreateBusinessUnit] = useState('')
+  const [createBusinessPartner, setCreateBusinessPartner] = useState('')
+  const [createDeliveryHead, setCreateDeliveryHead] = useState('')
   const [creating, setCreating] = useState(false)
   /** The change-access dialog: the row it serves and the word chosen in it. */
   const [accessForRow, setAccessForRow] = useState<AdminUserRecord | null>(null)
   const [accessChoice, setAccessChoice] = useState<AdminAccessLevel>('full')
   const [accessBusy, setAccessBusy] = useState(false)
+  /** The change-scope dialog: the row it serves and the three words chosen
+      in it — the dialog submits the whole scope, the full-replace rule. */
+  const [scopeForRow, setScopeForRow] = useState<AdminUserRecord | null>(null)
+  const [scopeUnitChoice, setScopeUnitChoice] = useState('')
+  const [scopePartnerChoice, setScopePartnerChoice] = useState('')
+  const [scopeHeadChoice, setScopeHeadChoice] = useState('')
+  const [scopeBusy, setScopeBusy] = useState(false)
   const [page, setPage] = useState(1)
   const skeletonVisible = useDelaySkeleton(admins === null && error === null)
 
@@ -145,6 +201,24 @@ export function AdminUsersPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  // The scope dropdowns' vocabulary: the roster's own values, fetched once
+  // on mount (a scoped admin may exist before their first matching roster
+  // row arrives — the backend accepts any word, so a missing list never
+  // blocks creation).
+  useEffect(() => {
+    let cancelled = false
+    void fetchEmployeeFacets().then((result) => {
+      if (!cancelled && result.ok) {
+        setBusinessUnits(result.facets.businessUnits)
+        setBusinessPartners(result.facets.businessPartners)
+        setDeliveryHeads(result.facets.deliveryHeads)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const pageCount = admins === null ? 1 : Math.max(1, Math.ceil(admins.length / PAGE_SIZE))
 
@@ -188,7 +262,13 @@ export function AdminUsersPage() {
       return
     }
     setCreating(true)
-    const result = await createAdminUser(email, createLevel)
+    const result = await createAdminUser(
+      email,
+      createLevel,
+      createBusinessUnit === '' ? undefined : createBusinessUnit,
+      createBusinessPartner === '' ? undefined : createBusinessPartner,
+      createDeliveryHead === '' ? undefined : createDeliveryHead,
+    )
     setCreating(false)
     if (!result.ok) {
       notify('error', result.detail)
@@ -197,7 +277,13 @@ export function AdminUsersPage() {
     setDialogOpen(false)
     setEmailInput('')
     setCreateLevel('full')
-    notify('success', `${result.admin.email} can use the review console now.`)
+    setCreateBusinessUnit('')
+    setCreateBusinessPartner('')
+    setCreateDeliveryHead('')
+    notify(
+      'success',
+      `${result.admin.email} can use the review console now, on ${scopePhrase(result.admin)}.`,
+    )
     void load()
   }
 
@@ -219,8 +305,30 @@ export function AdminUsersPage() {
     void load()
   }
 
-  /** The action column needs the flip + access handlers that own the toasts
-      and reloads, so the column list is built inside the component. */
+  async function changeScope(): Promise<void> {
+    const row = scopeForRow
+    if (row === null || row.adminAccountId === null) return
+    setScopeBusy(true)
+    const result = await setAdminUserScope(row.adminAccountId, {
+      businessUnit: scopeUnitChoice === '' ? null : scopeUnitChoice,
+      businessPartner: scopePartnerChoice === '' ? null : scopePartnerChoice,
+      deliveryHead: scopeHeadChoice === '' ? null : scopeHeadChoice,
+    })
+    setScopeBusy(false)
+    if (!result.ok) {
+      notify('error', result.detail)
+      return
+    }
+    setScopeForRow(null)
+    notify(
+      'success',
+      `${row.email} now works on ${scopePhrase(result.admin)}. The change applies at their next action.`,
+    )
+    void load()
+  }
+
+  /** The action column needs the flip + access + scope handlers that own the
+      toasts and reloads, so the column list is built inside the component. */
   const tableColumns: readonly DataTableColumn<AdminUserRecord>[] = baseColumns.map((column) =>
     column.key === 'actions'
       ? {
@@ -262,6 +370,18 @@ export function AdminUsersPage() {
                 >
                   Access
                 </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setScopeUnitChoice(row.businessUnit ?? '')
+                    setScopePartnerChoice(row.businessPartner ?? '')
+                    setScopeHeadChoice(row.deliveryHead ?? '')
+                    setScopeForRow(row)
+                  }}
+                >
+                  Scope
+                </Button>
                 {flipButton}
               </span>
             )
@@ -274,13 +394,16 @@ export function AdminUsersPage() {
     <AdminTemplate
       eyebrow="Admin · Administration"
       title="Admin users"
-      lead="Create and manage the administrators of the review console, and decide what each may do on the Users surface. Master administrators come from configuration and cannot be changed here."
+      lead="Create and manage the administrators of the review console, and decide what each may do on the Users surface — and which business unit, business partner and delivery head's employees they see. Master administrators come from configuration and cannot be changed here."
       actions={
         <Button
           variant="primary"
           onClick={() => {
             setEmailInput('')
             setCreateLevel('full')
+            setCreateBusinessUnit('')
+            setCreateBusinessPartner('')
+            setCreateDeliveryHead('')
             setDialogOpen(true)
           }}
         >
@@ -307,6 +430,9 @@ export function AdminUsersPage() {
                   { weight: 2 },
                   { weight: 1.8 },
                   { weight: 1.4 },
+                  { weight: 1.4 },
+                  { weight: 1.4 },
+                  { weight: 1.6 },
                   { weight: 2.2 },
                   { weight: 1.8 },
                   { weight: 1.4 },
@@ -366,9 +492,65 @@ export function AdminUsersPage() {
               ))}
             </select>
           </div>
+          <div className="notify-schedule-field">
+            <label className="notify-schedule-field__label mono" htmlFor="admin-user-business-unit">
+              BUSINESS UNIT
+            </label>
+            <select
+              id="admin-user-business-unit"
+              value={createBusinessUnit}
+              onChange={(event) => setCreateBusinessUnit(event.target.value)}
+              style={{ width: '100%', padding: '8px', borderRadius: 8 }}
+            >
+              <option value="">{ALL_BUSINESS_UNITS}</option>
+              {businessUnits.map((unit) => (
+                <option key={unit} value={unit}>
+                  {unit}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="notify-schedule-field">
+            <label className="notify-schedule-field__label mono" htmlFor="admin-user-business-partner">
+              BUSINESS PARTNER
+            </label>
+            <select
+              id="admin-user-business-partner"
+              value={createBusinessPartner}
+              onChange={(event) => setCreateBusinessPartner(event.target.value)}
+              style={{ width: '100%', padding: '8px', borderRadius: 8 }}
+            >
+              <option value="">{ALL_BUSINESS_PARTNERS}</option>
+              {businessPartners.map((partner) => (
+                <option key={partner} value={partner}>
+                  {partner}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="notify-schedule-field">
+            <label className="notify-schedule-field__label mono" htmlFor="admin-user-delivery-head">
+              DELIVERY HEAD
+            </label>
+            <select
+              id="admin-user-delivery-head"
+              value={createDeliveryHead}
+              onChange={(event) => setCreateDeliveryHead(event.target.value)}
+              style={{ width: '100%', padding: '8px', borderRadius: 8 }}
+            >
+              <option value="">{ALL_DELIVERY_HEADS}</option>
+              {deliveryHeads.map((head) => (
+                <option key={head} value={head}>
+                  {head}
+                </option>
+              ))}
+            </select>
+          </div>
           <p style={{ color: 'var(--ink-3)', marginBottom: 0 }}>
             View only reads the roster; Can edit adds single-row changes; Can edit + upload also allows
-            roster CSV imports.
+            roster CSV imports. Every dimension left on "All" sees that whole axis; each one you pick
+            narrows everything this admin sees — and what their uploads may change — to the employees
+            matching every picked dimension together.
           </p>
         </div>
         <div className="modal__actions">
@@ -421,6 +603,92 @@ export function AdminUsersPage() {
                 onClick={() => void changeAccess()}
               >
                 Update access
+              </Button>
+            </div>
+          </>
+        ) : null}
+      </Modal>
+      <Modal
+        open={scopeForRow !== null}
+        label="Change scope"
+        onClose={() => setScopeForRow(null)}
+      >
+        {scopeForRow !== null ? (
+          <>
+            <div className="modal__body">
+              <p>
+                Which employees can <strong>{scopeForRow.email}</strong> work on? Each dimension left
+                on "All" sees that whole axis; every one you pick narrows every employee view — the
+                roster, the review board, exports, nudges — to the employees matching every picked
+                dimension together. The dialog submits the whole scope, so a dimension you clear here
+                is cleared, not left as it was. The change applies at their next action.
+              </p>
+              <div className="notify-schedule-field">
+                <label className="notify-schedule-field__label mono" htmlFor="admin-scope-unit">
+                  BUSINESS UNIT
+                </label>
+                <select
+                  id="admin-scope-unit"
+                  value={scopeUnitChoice}
+                  onChange={(event) => setScopeUnitChoice(event.target.value)}
+                  style={{ width: '100%', padding: '8px', borderRadius: 8 }}
+                >
+                  <option value="">{ALL_BUSINESS_UNITS}</option>
+                  {businessUnits.map((unit) => (
+                    <option key={unit} value={unit}>
+                      {unit}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="notify-schedule-field">
+                <label className="notify-schedule-field__label mono" htmlFor="admin-scope-partner">
+                  BUSINESS PARTNER
+                </label>
+                <select
+                  id="admin-scope-partner"
+                  value={scopePartnerChoice}
+                  onChange={(event) => setScopePartnerChoice(event.target.value)}
+                  style={{ width: '100%', padding: '8px', borderRadius: 8 }}
+                >
+                  <option value="">{ALL_BUSINESS_PARTNERS}</option>
+                  {businessPartners.map((partner) => (
+                    <option key={partner} value={partner}>
+                      {partner}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="notify-schedule-field">
+                <label className="notify-schedule-field__label mono" htmlFor="admin-scope-head">
+                  DELIVERY HEAD
+                </label>
+                <select
+                  id="admin-scope-head"
+                  value={scopeHeadChoice}
+                  onChange={(event) => setScopeHeadChoice(event.target.value)}
+                  style={{ width: '100%', padding: '8px', borderRadius: 8 }}
+                >
+                  <option value="">{ALL_DELIVERY_HEADS}</option>
+                  {deliveryHeads.map((head) => (
+                    <option key={head} value={head}>
+                      {head}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="modal__actions">
+              <Button variant="ghost" onClick={() => setScopeForRow(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                disabled={scopeBusy}
+                busy={scopeBusy}
+                onClick={() => void changeScope()}
+              >
+                Update scope
               </Button>
             </div>
           </>
