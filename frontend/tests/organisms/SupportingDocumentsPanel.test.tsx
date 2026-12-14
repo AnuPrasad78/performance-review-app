@@ -255,4 +255,92 @@ describe('SupportingDocumentsPanel', () => {
     fireEvent.drop(card, { dataTransfer: { files: [file] } })
     expect(onUpload).not.toHaveBeenCalled()
   })
+
+  describe('the preview reader', () => {
+    // jsdom has no object-URL seam; the reader only needs a stable string.
+    Object.assign(URL, {
+      createObjectURL: vi.fn(() => 'blob:preview'),
+      revokeObjectURL: vi.fn(),
+    })
+
+    it('opens the browser-renderable rows in the reader and skips the Word family', async () => {
+      const user = userEvent.setup()
+      const onPreview = vi
+        .fn()
+        .mockResolvedValue({ ok: true, blob: new Blob(['pdf'], { type: 'application/pdf' }) })
+      render(
+        <SupportingDocumentsPanel
+          documents={[
+            wire(),
+            wire({ documentId: 2, fileName: 'goals.png', contentType: 'image/png' }),
+            wire({ documentId: 3, fileName: 'notes.docx', contentType: 'application/msword' }),
+          ]}
+          loading={false}
+          busy={false}
+          actionError={null}
+          readOnly
+          onUpload={noop}
+          onDelete={noop}
+          onDownload={noop}
+          onPreview={onPreview}
+        />,
+      )
+
+      expect(screen.getByRole('button', { name: 'Preview acm-cert.pdf' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Preview goals.png' })).toBeEnabled()
+      expect(screen.queryByRole('button', { name: 'Preview notes.docx' })).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Preview acm-cert.pdf' }))
+      const reader = await screen.findByRole('dialog', { name: 'Preview acm-cert.pdf' })
+      const frame = reader.querySelector('iframe')
+      expect(frame).toHaveAttribute('src', 'blob:preview')
+      expect(onPreview).toHaveBeenCalledWith(
+        expect.objectContaining({ documentId: 1, fileName: 'acm-cert.pdf' }),
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Close preview' }))
+      expect(screen.queryByRole('dialog', { name: 'Preview acm-cert.pdf' })).not.toBeInTheDocument()
+    })
+
+    it('offers no preview buttons when no reader is wired', () => {
+      render(
+        <SupportingDocumentsPanel
+          documents={[wire()]}
+          loading={false}
+          busy={false}
+          actionError={null}
+          readOnly
+          onUpload={noop}
+          onDelete={noop}
+          onDownload={noop}
+        />,
+      )
+
+      expect(screen.queryByRole('button', { name: /Preview / })).not.toBeInTheDocument()
+    })
+
+    it('surfaces a refused preview in the panel', async () => {
+      const user = userEvent.setup()
+      const onPreview = vi
+        .fn()
+        .mockResolvedValue({ ok: false, detail: 'The document is gone.', code: 'document_missing' })
+      render(
+        <SupportingDocumentsPanel
+          documents={[wire()]}
+          loading={false}
+          busy={false}
+          actionError={null}
+          readOnly
+          onUpload={noop}
+          onDelete={noop}
+          onDownload={noop}
+          onPreview={onPreview}
+        />,
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Preview acm-cert.pdf' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('The document is gone.')
+      expect(screen.queryByRole('dialog', { name: 'Preview acm-cert.pdf' })).not.toBeInTheDocument()
+    })
+  })
 })

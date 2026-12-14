@@ -3,9 +3,10 @@ import { createPortal } from 'react-dom'
 import { Button } from '../atoms/Button'
 import { Card } from '../atoms/Card'
 import { Icon } from '../atoms/Icon'
+import { DocumentPreviewModal } from '../molecules/DocumentPreviewModal'
 import { formatInstant } from '../../lib/dates'
 import { PRIOR_MANAGER_REVIEW_STEPS } from '../../lib/selfEvaluationContent'
-import type { SupportingDocument } from '../../lib/types'
+import type { SupportingDocument, SupportingDocumentDownloadResult } from '../../lib/types'
 
 export interface SupportingDocumentsPanelProps {
   documents: readonly SupportingDocument[]
@@ -24,6 +25,13 @@ export interface SupportingDocumentsPanelProps {
   onUpload(file: File): void
   onDelete(documentId: number): void
   onDownload(document: SupportingDocument): void
+  /** The reader's in-place preview: the page fetches the bytes, the panel
+      opens its own reader over them. Present only where a reader exists
+      (the manager view); a DOC/DOCX has no browser preview, so those rows
+      never show the button. */
+  onPreview?(
+    document: SupportingDocument,
+  ): Promise<SupportingDocumentDownloadResult>
   /** Card-title override for other readers of the same panel (the manager
       view reads the employee's list); the default is the employee's own. */
   caption?: string
@@ -57,6 +65,12 @@ function formatSize(sizeBytes: number): string {
   return `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+/** The stored types the browser can render itself — everything else (the
+    Word family) is download-only. */
+function isPreviewable(contentType: string): boolean {
+  return contentType === 'application/pdf' || contentType.startsWith('image/')
+}
+
 export function SupportingDocumentsPanel({
   documents,
   loading,
@@ -68,6 +82,7 @@ export function SupportingDocumentsPanel({
   onUpload,
   onDelete,
   onDownload,
+  onPreview,
   caption,
   prompt,
   actionSlot,
@@ -94,6 +109,30 @@ export function SupportingDocumentsPanel({
     top: number
     right: number
   } | null>(null)
+
+  /** The reader's open preview: the fetched bytes' object URL, revoked when
+      the reader closes or the panel unmounts. */
+  const [preview, setPreview] = useState<{ document: SupportingDocument; url: string } | null>(null)
+  const [previewDocId, setPreviewDocId] = useState<number | null>(null)
+  const [previewError, setPreviewError] = useState<string | null>(null)
+  useEffect(() => {
+    return () => {
+      if (preview !== null) URL.revokeObjectURL(preview.url)
+    }
+  }, [preview])
+
+  async function handlePreview(document: SupportingDocument): Promise<void> {
+    if (onPreview === undefined) return
+    setPreviewDocId(document.documentId)
+    setPreviewError(null)
+    try {
+      const result = await onPreview(document)
+      if (result.ok) setPreview({ document, url: URL.createObjectURL(result.blob) })
+      else setPreviewError(result.detail)
+    } finally {
+      setPreviewDocId(null)
+    }
+  }
 
   /** The popover renders through a portal at fixed viewport coordinates —
       the wizard card clips its own overflow, so an in-card absolute layer
@@ -243,6 +282,18 @@ export function SupportingDocumentsPanel({
                 {document.uploadedAt !== null ? ` · ${formatInstant(document.uploadedAt)}` : ''}
               </span>
               <span className="documents-panel__actions">
+                {onPreview !== undefined && isPreviewable(document.contentType) ? (
+                  <Button
+                    variant="link"
+                    size="sm"
+                    busy={previewDocId === document.documentId}
+                    disabled={previewDocId !== null && previewDocId !== document.documentId}
+                    aria-label={`Preview ${document.fileName}`}
+                    onClick={() => void handlePreview(document)}
+                  >
+                    Preview
+                  </Button>
+                ) : null}
                 <Button
                   variant="link"
                   size="sm"
@@ -268,6 +319,18 @@ export function SupportingDocumentsPanel({
         </ul>
       )}
       {actionSlot !== undefined ? actionSlot : null}
+      {previewError !== null ? (
+        <p className="field__error documents-panel__error" role="alert">
+          {previewError}
+        </p>
+      ) : null}
+      {preview !== null ? (
+        <DocumentPreviewModal
+          doc={preview.document}
+          url={preview.url}
+          onClose={() => setPreview(null)}
+        />
+      ) : null}
       {purpose === 'prior-manager' && guideOpen && guidePlacement !== null
         ? createPortal(
             <div

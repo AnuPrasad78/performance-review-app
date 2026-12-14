@@ -20,6 +20,7 @@ import type {
   RatingValue,
   SelfEvaluationWire,
   SupportingDocument,
+  SupportingDocumentDownloadResult,
 } from '../../lib/types'
 
 /** Same five-point scale the wizard uses, top first. */
@@ -42,6 +43,9 @@ export interface ManagerSubmissionViewProps {
   docsBusy: boolean
   docsError: string | null
   onDownload: (document: SupportingDocument) => void
+  /** The attachments' in-place preview: the page fetches the bytes, the
+      panel opens its own reader over them. */
+  onPreview?: (document: SupportingDocument) => Promise<SupportingDocumentDownloadResult>
   /** The on-demand AI summaries, opened from the "View summary" action that
       rides the attachments card; the first open fetches, nothing is
       persisted. */
@@ -84,6 +88,7 @@ export function ManagerSubmissionView({
   docsBusy,
   docsError,
   onDownload,
+  onPreview,
   summary,
   summaryLoading,
   summaryError,
@@ -429,6 +434,7 @@ export function ManagerSubmissionView({
           onUpload={() => undefined}
           onDelete={() => undefined}
           onDownload={onDownload}
+          onPreview={onPreview}
           actionSlot={
             hasDocuments ? (
               <Button variant="ghost" onClick={onToggleSummary}>

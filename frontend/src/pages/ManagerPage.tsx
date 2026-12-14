@@ -52,6 +52,7 @@ import type {
   ReviewStatusWire,
   SelfEvaluationWire,
   SupportingDocument,
+  SupportingDocumentDownloadResult,
 } from '../lib/types'
 
 export function ManagerPage() {
@@ -504,6 +505,16 @@ function ReviewsSection({
     [openId],
   )
 
+  /** The preview read: the panel owns its own busy state and reader, the
+      page only answers with the reportee-gated bytes (or the failure). */
+  const previewDocument = useCallback(
+    async (doc: SupportingDocument): Promise<SupportingDocumentDownloadResult> => {
+      if (openId === null) return { ok: false, detail: 'No review is open.', code: 'no_open_review' }
+      return downloadReporteeDocument(openId, doc.documentId)
+    },
+    [openId],
+  )
+
   /** The "View summary" toggle: opening fetches once (a failure keeps the
       card open showing its mapped error; reopening reuses the verdict
       until a different review resets it), closing just hides the card. */
@@ -739,6 +750,7 @@ function ReviewsSection({
         docsBusy={docsBusy}
         docsError={docsError}
         onDownload={downloadDocument}
+        onPreview={previewDocument}
         summary={summary}
         summaryLoading={summaryLoading}
         summaryError={summaryError}
