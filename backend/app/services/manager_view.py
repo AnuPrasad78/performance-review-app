@@ -143,11 +143,24 @@ async def reportees(
     employee_repository: EmployeeRepository,
     cycle_repository: ReviewCycleRepository,
     status: Sequence[BoardStatus] | None = None,
+    page: int | None = None,
+    page_size: int | None = None,
+    search: str | None = None,
+    account: str | None = None,
+    project: str | None = None,
+    business_unit: str | None = None,
 ) -> ManagerReporteeList:
     """The direct-report board. `status` (the wire words, repeated query
     params) narrows the board server-side; the stored lifecycle word decides
     membership, so a row is exactly one tile's concern and the union params
-    carry the merged-tile cases."""
+    carry the merged-tile cases.
+
+    The board's paging round is server-side: `search` (name or designation
+    contains — the same words the header's search box narrows) and the three
+    roster facet picks narrow the entries first, `total` counts what
+    survives, and only then does the page slice cut the response. Omitting
+    the page params keeps the whole filtered list — the header's counts,
+    facet option lists and the scheduler read it whole."""
     _cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
     entries = [
         ReviewStatusEntry(
@@ -160,7 +173,42 @@ async def reportees(
     if status is not None:
         wanted = set(status)
         entries = [entry for entry in entries if entry.status in wanted]
-    return ManagerReporteeList(reportees=entries)
+    entries = _narrow_board(entries, search, account, project, business_unit)
+    total = len(entries)
+    if page is not None and page_size is not None:
+        start = (page - 1) * page_size
+        entries = entries[start : start + page_size]
+    return ManagerReporteeList(reportees=entries, total=total)
+
+
+def _narrow_board(
+    entries: list[ReviewStatusEntry],
+    search: str | None,
+    account: str | None,
+    project: str | None,
+    business_unit: str | None,
+) -> list[ReviewStatusEntry]:
+    """The board's text and roster narrowing, one pass — the same match
+    words the header UI offers, mirrored server-side so the paged slice can
+    never disagree with what the manager asked for."""
+    needle = (search or "").strip().lower()
+    filters = (
+        ("current_account", (account or "").strip()),
+        ("project", (project or "").strip()),
+        ("business_unit", (business_unit or "").strip()),
+    )
+    narrowed: list[ReviewStatusEntry] = []
+    for entry in entries:
+        employee = entry.employee
+        if needle != "" and f"{employee.name} {employee.designation}".lower().find(needle) < 0:
+            continue
+        if any(
+            value != "" and getattr(employee, stored_field) != value
+            for stored_field, value in filters
+        ):
+            continue
+        narrowed.append(entry)
+    return narrowed
 
 
 async def reportee_evaluation(

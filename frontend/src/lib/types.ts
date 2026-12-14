@@ -628,7 +628,7 @@ export type ManagerMeetingCreateResult =
   | { ok: false; detail: string; code: string }
 
 export type ManagerReporteesResult =
-  | { ok: true; reportees: readonly ReviewStatusWire[] }
+  | { ok: true; reportees: readonly ReviewStatusWire[]; total: number }
   | { ok: false; detail: string; code: string }
 
 /** GET /api/manager/status — the route-shell gate probe: the roster decides

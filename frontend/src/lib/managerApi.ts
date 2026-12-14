@@ -84,17 +84,36 @@ function meetingFrom(value: unknown): ManagerMeeting | null {
 }
 
 /** GET /api/manager/reportees — the board read. `statuses` (the wire words,
-    repeated query params) filters server-side; the status panel's tiles
-    drive it. */
+    repeated query params), the header's search word, the three roster facet
+    picks and the page slice all narrow server-side; the response's `total`
+    counts what the filters kept before the slice, so the board footer reads
+    the server's own count. Omitting page keeps the whole filtered list —
+    the header's counts, facet lists and the scheduler read it whole. */
+export interface ManagerReporteesQuery {
+  statuses?: readonly ReviewStatus[]
+  page?: number
+  pageSize?: number
+  search?: string
+  account?: string
+  project?: string
+  businessUnit?: string
+}
+
 export async function fetchManagerReportees(
-  statuses?: readonly ReviewStatus[],
+  query: ManagerReporteesQuery = {},
 ): Promise<ManagerReporteesResult> {
   const params = new URLSearchParams()
-  for (const status of statuses ?? []) params.append('status', status)
-  const query = params.size > 0 ? `?${params.toString()}` : ''
+  for (const status of query.statuses ?? []) params.append('status', status)
+  if (query.page !== undefined) params.set('page', String(query.page))
+  if (query.pageSize !== undefined) params.set('pageSize', String(query.pageSize))
+  if ((query.search ?? '').trim() !== '') params.set('search', query.search!.trim())
+  if ((query.account ?? '') !== '') params.set('account', query.account!)
+  if ((query.project ?? '') !== '') params.set('project', query.project!)
+  if ((query.businessUnit ?? '') !== '') params.set('businessUnit', query.businessUnit!)
+  const queryString = params.size > 0 ? `?${params.toString()}` : ''
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/manager/reportees${query}`, {
+    response = await fetch(`${API_BASE}/api/manager/reportees${queryString}`, {
       headers: identityHeaders(),
       credentials: CREDENTIALS,
     })
@@ -109,7 +128,8 @@ export async function fetchManagerReportees(
     const one = reviewStatusFrom(entry)
     return one !== null ? [one] : []
   }) as ReviewStatusWire[]
-  return { ok: true, reportees }
+  const total = typeof parsed.total === 'number' ? parsed.total : reportees.length
+  return { ok: true, reportees, total }
 }
 
 /** POST /api/manager/reportees/{id}/reminder — the board's Send reminder:

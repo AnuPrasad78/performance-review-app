@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '../components/atoms/Button'
+import { useAuth } from '../state/AuthContext'
 import { ReporteesBoard } from '../components/organisms/ReporteesBoard'
 import { DelegatedReviewsBoard } from '../components/organisms/DelegatedReviewsBoard'
 import { ManagerSubmissionView } from '../components/organisms/ManagerSubmissionView'
-import { ReviewCycleStatusPanel } from '../components/organisms/ReviewCycleStatusPanel'
+import { ManagerOverviewHeader } from '../components/organisms/ManagerOverviewHeader'
+import type { ManagerBoardFacetKey, ManagerBoardFacets } from '../lib/managerBoardFilters'
+import { useDebouncedValue } from '../hooks/useDebounce'
 import { AssignCoverageModal, type CoverageDraft } from '../components/molecules/AssignCoverageModal'
 import { MeetingScheduler } from '../components/organisms/MeetingScheduler'
 import { MeetingList } from '../components/organisms/MeetingList'
@@ -128,6 +131,7 @@ function ReviewsSection({
   onSendReminder: (employeeId: string) => Promise<ManagerReminderResult>
 }): ReactNode {
   const [tab, setTab] = useState<'team' | 'delegated'>('team')
+  const { session } = useAuth()
 
   // The status board's "Due" line: the manager-review window's end — the
   // cycle's published calendar (the read is roster-open; only the save is
@@ -140,25 +144,75 @@ function ReviewsSection({
   }, [])
 
   // The board's status filter, driven by the panel's tiles: null is the
-  // whole team (the hook's own read), a tile's word set re-reads the board
-  // from the server narrowed to those stored lifecycle words.
+  // whole team. The search word, the roster facet picks and the page ride
+  // the same server read — the board is served paged, so every narrowing
+  // happens server-side; the header's counts and facet lists still read the
+  // whole team from the unpaginated hook read.
   const [statusFilter, setStatusFilter] = useState<readonly ReviewStatus[] | null>(null)
-  const [filteredReportees, setFilteredReportees] = useState<readonly ReviewStatusWire[]>([])
-  const [filterLoading, setFilterLoading] = useState(false)
+  const [query, setQuery] = useState('')
+  const [facets, setFacets] = useState<ManagerBoardFacets>({ account: '', project: '', businessUnit: '' })
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const debouncedQuery = useDebouncedValue(query, 300)
+  const [boardPage, setBoardPage] = useState<{ reportees: readonly ReviewStatusWire[]; total: number }>({
+    reportees: [],
+    total: 0,
+  })
+  const [boardBusy, setBoardBusy] = useState(false)
+  const [boardError, setBoardError] = useState<string | null>(null)
+
+  // The board read keys off the query's content, not its identity: a facet
+  // select that re-sets the same word must re-fetch exactly nothing.
   useEffect(() => {
-    if (statusFilter === null) return undefined
     let cancelled = false
-    setFilterLoading(true)
-    void fetchManagerReportees(statusFilter).then((result) => {
+    setBoardBusy(true)
+    void fetchManagerReportees({
+      statuses: statusFilter ?? undefined,
+      page,
+      pageSize,
+      search: debouncedQuery,
+      account: facets.account,
+      project: facets.project,
+      businessUnit: facets.businessUnit,
+    }).then((result) => {
       if (cancelled) return
-      setFilterLoading(false)
-      if (result.ok) setFilteredReportees(result.reportees)
+      setBoardBusy(false)
+      if (result.ok) {
+        setBoardPage({ reportees: result.reportees, total: result.total })
+        setBoardError(null)
+      } else {
+        setBoardError(result.detail)
+      }
     })
     return () => {
       cancelled = true
     }
-  }, [statusFilter])
-  const boardReportees = statusFilter === null ? reportees : filteredReportees
+    // eslint-disable-next-line react-hooks/exhaustive-deps — the fetch keys off
+    // the serialized facets; a new object with identical content re-fetches
+    // exactly nothing.
+  }, [statusFilter, debouncedQuery, JSON.stringify(facets), page, pageSize])
+
+  // The page slice shrank under this page: land on the last page the server
+  // still holds instead of showing an empty grid.
+  const pageCount = Math.max(1, Math.ceil(boardPage.total / pageSize))
+  useEffect(() => {
+    if (page > pageCount) setPage(pageCount)
+  }, [page, pageCount])
+
+  // Any non-page word moves the board read back to the first page — the
+  // server answers a different question now.
+  function chooseStatuses(statuses: readonly ReviewStatus[] | null): void {
+    setStatusFilter(statuses)
+    setPage(1)
+  }
+  function chooseQuery(next: string): void {
+    setQuery(next)
+    setPage(1)
+  }
+  function chooseFacet(facet: ManagerBoardFacetKey, value: string): void {
+    setFacets((previous) => ({ ...previous, [facet]: value }))
+    setPage(1)
+  }
 
   // Own team: one review open at a time, plus its documents.
   const [openId, setOpenId] = useState<string | null>(null)
@@ -455,13 +509,20 @@ function ReviewsSection({
 
   const tabsHeader = (
     <>
-      <ReviewCycleStatusPanel
+      <ManagerOverviewHeader
+        managerName={session?.name ?? null}
         reportees={reportees}
+        toolbar={tabsRow}
+        delegated={delegated}
         dueDate={dueDate}
+        filtersShown={tab === 'team'}
+        onQueryChange={chooseQuery}
+        facets={facets}
+        onFacetChange={chooseFacet}
         activeStatuses={statusFilter}
-        onSelectStatuses={setStatusFilter}
+        onSelectStatuses={chooseStatuses}
+        onOpenDelegated={() => setTab('delegated')}
       />
-      {tabsRow}
     </>
   )
 
@@ -572,17 +633,35 @@ function ReviewsSection({
           {coverageError}
         </p>
       ) : null}
-      {filterLoading ? (
+      {boardError !== null ? (
+        <p className="muted" role="alert">
+          {boardError}
+        </p>
+      ) : null}
+      {boardBusy && boardPage.reportees.length === 0 ? (
         <div className="table__empty" role="status">
-          <span aria-hidden="true">Loading the filtered team …</span>
+          <span aria-hidden="true">Loading your team …</span>
         </div>
+      ) : boardPage.reportees.length === 0 && reportees.length > 0 ? (
+        <div className="table__empty">No one matches. Try another filter.</div>
       ) : (
         <ReporteesBoard
-          reportees={boardReportees}
+          reportees={boardPage.reportees}
+          total={boardPage.total}
+          page={page}
+          pageSize={pageSize}
+          busy={boardBusy}
           coverage={activeCoverage}
+          search={query}
+          onSearchChange={chooseQuery}
           onOpen={(employeeId) => setOpenId(employeeId)}
           onSchedule={onSchedule}
           onSendReminder={onSendReminder}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size)
+            setPage(1)
+          }}
         />
       )}
       <AssignCoverageModal

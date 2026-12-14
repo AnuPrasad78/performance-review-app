@@ -235,7 +235,7 @@ export function ManagerSubmissionView({
           Schedule meeting
         </Button>
       </div>
-      <Card caption="Employee self-evaluation & Manager comments" captionAccent>
+      <Card caption="Employee self-evaluation & Manager comments" captionAccent className="manager-questions">
         {REVIEW_QUESTIONS.map((formQuestion) => (
           <ReviewQuestionPanel
             key={formQuestion.id}
@@ -244,6 +244,7 @@ export function ManagerSubmissionView({
               employeeResponse: data.responses[formQuestion.id],
             }}
             readOnly
+            responseLabel="Employee comments"
             aside={
               <ManagerCommentsField
                 questionId={formQuestion.id}

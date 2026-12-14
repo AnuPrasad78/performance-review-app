@@ -89,12 +89,24 @@ async def list_reportees(
         ReviewCycleRepository, Depends(get_review_cycle_repository)
     ],
     status: Annotated[list[BoardStatus] | None, Query()] = None,
+    page: Annotated[int | None, Query(ge=1)] = None,
+    page_size: Annotated[int | None, Query(alias="pageSize", ge=1, le=100)] = None,
+    search: Annotated[str | None, Query()] = None,
+    account: Annotated[str | None, Query()] = None,
+    project: Annotated[str | None, Query()] = None,
+    business_unit: Annotated[str | None, Query(alias="businessUnit")] = None,
 ) -> ManagerReporteeList:
     return await manager_view.reportees(
         user,
         employee_repository=employee_repository,
         cycle_repository=cycle_repository,
         status=status,
+        page=page,
+        page_size=page_size,
+        search=search,
+        account=account,
+        project=project,
+        business_unit=business_unit,
     )
 
 

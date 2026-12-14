@@ -295,12 +295,12 @@
   align-items: center;
 }
 .theme-manager .reportees-board__search {
-  flex: 1;
-  min-width: 180px;
+  width: 100%;
+  margin-bottom: 4px;
   background: var(--surface);
   border: 1px solid var(--line-grey);
-  border-radius: 99px;
-  padding: 6px 14px;
+  border-radius: 12px;
+  padding: 10px 16px;
   font-family: inherit;
   font-size: 14px;
   color: var(--ink);
@@ -329,26 +329,31 @@
   flex-wrap: wrap;
 }
 
-/* the card list: white rows, 14px radius, avatar–body–actions grid */
+/* the team list: one white card of divider rows (the mock), each row an
+   avatar–body–actions grid; the delegated board shares the anatomy */
+.theme-manager .reportees-board__list { display: grid; margin-top: 18px; }
+.theme-manager .reportees-board__list--busy { opacity: 0.55; pointer-events: none; }
 .theme-manager .reportees-board__row {
   display: grid;
   grid-template-columns: auto 1fr auto;
   gap: 14px;
   align-items: center;
-  background: var(--surface);
-  border: 1px solid var(--line-grey);
-  border-radius: 14px;
-  padding: 18px;
+  padding: 16px 4px;
+  border-bottom: 1px solid var(--line-grey);
+}
+.theme-manager .reportees-board__list > .reportees-board__row:last-of-type {
+  border-bottom: 0;
 }
 .theme-manager .reportees-board__av {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   background: var(--wash);
-  color: var(--teal-deep);
+  color: var(--ink-2);
   display: grid;
   place-items: center;
   font-weight: 700;
+  font-size: 14px;
   flex: none;
 }
 .theme-manager .reportees-board__body { min-width: 0; }
@@ -358,20 +363,62 @@
   align-items: center;
   flex-wrap: wrap;
 }
+.theme-manager .reportees-board__name strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
 .theme-manager .reportees-board__meta {
   color: var(--ink-2);
   font-size: 13px;
   margin: 2px 0 0;
 }
-.theme-manager .reportees-board__list { display: grid; gap: 12px; margin-top: 18px; }
 .theme-manager .reportees-board__acts {
   display: flex;
   gap: 8px;
+  align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
+/* the mock's footer: rows-per-page left, the range, then the page stepper */
+.theme-manager .reportees-board__footer {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line-grey);
+  padding: 12px 4px 2px;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.theme-manager .reportees-board__rpp {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 600;
+  color: var(--ink);
+}
+.theme-manager .reportees-board__rpp-select { width: auto; min-width: 72px; }
+.theme-manager .reportees-board__range { font-variant-numeric: tabular-nums; }
+.theme-manager .reportees-board__pager {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+.theme-manager .reportees-board__page-chip {
+  min-width: 26px;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: var(--wash);
+  color: var(--ink);
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 /* a refused reminder names its skip reason under the actions, spanning the
-   card grid so it never crowds the buttons */
+   row grid so it never crowds the buttons */
 .theme-manager .reportees-board__reminder-error {
   grid-column: 1 / -1;
   color: var(--red-deep);
@@ -408,9 +455,13 @@
    head, so it drops by the head's own height: 12px label at 1.5 + the
    5.6px field gap), and both columns carry 12px text. */
 .theme-manager .card .question-panel { flex: none; }
-.theme-manager .card .question-panel + .question-panel { margin-top: 14.4px; }
-.theme-manager .question-panel__columns > .textarea:first-child { margin-top: 23.6px; }
 .theme-manager .question-panel__columns .textarea { font-size: 12px; }
+/* the manager review workspace's own spec: the prompts read bold, each
+   question keeps 20px above it (the adjacent margin yields), and both
+   columns carry their own label so their boxes start level */
+.theme-manager .manager-questions .question-panel__prompt { font-weight: 600; }
+.theme-manager .manager-questions .question-panel { padding-top: 25px; }
+.theme-manager .manager-questions .question-panel + .question-panel { margin-top: 0; }
 /* the rating sheet's and the commitments' boxes read at the same 12px as
    the question panels, so the whole submission page's text matches */
 .theme-manager .rating-panel .textarea,
@@ -440,125 +491,240 @@
 .theme-manager .modal__body { padding: 18px 20px 6px; }
 .theme-manager .modal__actions { padding: 10px 16px 16px; }
 
-/* 16. Review cycle status panel — the two-phase stat board above the
-   reviews tabs: phase tiles carry their own washes from the status mock
-   (grey / amber / teal for self-eval, teal fill / green for the manager
-   phase), the arrow between them is a muted grey, and the progress bar
-   below splits the team across the three self-eval stages. */
-.theme-manager .cycle-status {
+/* 16. Manager overview header — the dashboard band above the boards: the
+   greeting with the glass progress card, three white donut cards, then the
+   team board's filter zone (notice + search, status tiles, roster facet
+   chips). The donut segments keep the mock's own fills (#2F8F9C / #0F4D55 /
+   #3C8D5A / #6B7A80 / #C9821F), which ride the component's inline styles. */
+.theme-manager .mgr-overview {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 22px;
 }
-.theme-manager .cycle-status__head {
+.theme-manager .mgr-overview__top {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 24px;
   flex-wrap: wrap;
 }
-.theme-manager .cycle-status__title {
-  font-size: 20px;
-  font-weight: 700;
+.theme-manager .mgr-overview__intro h1 {
+  font-size: 36px;
   letter-spacing: -0.01em;
   color: #ffffff;
+  margin: 0;
 }
-.theme-manager .cycle-status__count {
-  font-size: 14px;
-  font-weight: 400;
-  color: #9fb3ba;
+.theme-manager .mgr-overview__intro p {
+  margin: 10px 0 0;
+  font-size: 15px;
+  color: #e3ecee;
+  max-width: 560px;
 }
-.theme-manager .cycle-status__due {
-  font-size: 14px;
-  color: #9fb3ba;
+.theme-manager .mgr-overview__progress {
+  width: 305px;
+  flex: none;
+  box-sizing: border-box;
+  padding: 18px 24px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: #ffffff;
 }
-.theme-manager .cycle-status__card {
+.theme-manager .mgr-overview__progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.theme-manager .mgr-overview__progress-head > b { font-size: 14px; }
+.theme-manager .mgr-overview__progress-head span b:first-child { font-size: 24px; }
+.theme-manager .mgr-overview__progress-pct { font-size: 12px; }
+.theme-manager .mgr-overview__progress-track {
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.35);
+  overflow: hidden;
+}
+.theme-manager .mgr-overview__progress-fill {
+  height: 100%;
+  border-radius: 5px;
+  background: #f5b21b;
+}
+.theme-manager .mgr-overview__progress-note { font-size: 13px; font-weight: 600; }
+.theme-manager .mgr-overview__progress-due { font-size: 12.5px; color: rgba(255, 255, 255, 0.75); }
+
+.theme-manager .mgr-overview__cards {
+  display: grid;
+  /* auto-fit collapses the empty third track when the delegated card is
+     hidden, so the remaining two split the row evenly */
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 18px;
+}
+.theme-manager .mgr-overview__card {
   background: var(--surface);
-  border: 1px solid var(--line-grey);
-  border-radius: 14px;
-  padding: 20px;
+  color: #14252b;
+  border-radius: 18px;
+  padding: 22px 24px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-.theme-manager .cycle-status__phases {
-  display: flex;
-  gap: 16px;
-  align-items: stretch;
-}
-.theme-manager .cycle-status__phase {
-  flex: 3;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
   min-width: 0;
 }
-.theme-manager .cycle-status__phase:last-child { flex: 2; }
-.theme-manager .cycle-status__label {
+.theme-manager .mgr-overview__card-title { font-size: 16px; font-weight: 700; }
+.theme-manager .mgr-overview__card-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.theme-manager .mgr-overview__donut {
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.theme-manager .mgr-overview__donut-hole {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.theme-manager .mgr-overview__donut-hole b { font-size: 24px; line-height: 1.1; }
+.theme-manager .mgr-overview__donut-hole span { font-size: 11px; color: #4a5c63; }
+.theme-manager .mgr-overview__legend {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.theme-manager .mgr-overview__legend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: #4a5c63;
 }
-.theme-manager .cycle-status__tiles {
-  display: flex;
-  gap: 10px;
-  flex: 1;
-}
-.theme-manager .cycle-status__tile {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 16px;
-  border-radius: 12px;
-  min-width: 0;
-}
-.theme-manager .cycle-status__tile--grey { background: #eef1f2; color: #14252b; }
-.theme-manager .cycle-status__tile--amber { background: #fbf0df; color: #5e3a05; }
-.theme-manager .cycle-status__tile--teal { background: #ddf0f2; color: #0f4d55; }
-.theme-manager .cycle-status__tile--fill { background: #2f8f9c; color: #ffffff; }
-.theme-manager .cycle-status__tile--green { background: #e4f1e8; color: #1e4d2e; }
-/* tiles are the board's filters: hover lifts with a shadow (no ring), and
-   the active tile keeps its ring so the narrowed board stays accountable */
-.theme-manager .cycle-status__tile {
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  border: none;
-}
-.theme-manager .cycle-status__tile:hover {
-  box-shadow: 0 3px 10px rgba(8, 24, 32, 0.18);
-}
-.theme-manager .cycle-status__tile--active {
-  outline: 2px solid var(--teal-deep);
-  outline-offset: 2px;
-}
-.theme-manager .cycle-status__num {
-  font-size: 30px;
-  font-weight: 700;
-  line-height: 1.1;
-}
-.theme-manager .cycle-status__name { font-size: 14px; }
-.theme-manager .cycle-status__sub { font-size: 13px; opacity: 0.85; }
-.theme-manager .cycle-status__arrow {
-  width: 22px;
-  height: 22px;
-  align-self: center;
-  color: #6b7a80;
+.theme-manager .mgr-overview__legend-row b { margin-left: auto; }
+.theme-manager .mgr-overview__legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
   flex: none;
 }
 
-/* narrow rows: the phases stack, the arrow turns 90° and the tiles wrap */
+/* the status tiles are the board's filters: the active tile takes the mock's
+   dark fill, the rest stay light panels over the backdrop */
+.theme-manager .mgr-overview__tiles {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.theme-manager .mgr-overview__tile {
+  flex: 1 1 118px;
+  min-width: 0;
+  min-height: 130px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  background: rgba(228, 233, 235, 0.92);
+  color: #14252b;
+  padding: 18px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 6px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.theme-manager .mgr-overview__tile:hover {
+  box-shadow: 0 3px 10px rgba(8, 24, 32, 0.35);
+}
+.theme-manager .mgr-overview__tile--active {
+  background: #0f232b;
+  border-color: rgba(255, 255, 255, 0.7);
+  color: #ffffff;
+}
+.theme-manager .mgr-overview__tile-num {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+}
+.theme-manager .mgr-overview__tile-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #33454c;
+}
+.theme-manager .mgr-overview__tile--active .mgr-overview__tile-label { color: #e3ecee; }
+
+.theme-manager .mgr-overview__chips {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.theme-manager .mgr-overview__facet {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: rgba(228, 233, 235, 0.92);
+  color: #14252b;
+}
+.theme-manager .mgr-overview__facet select {
+  appearance: none;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #14252b;
+  padding: 0 2px;
+  max-width: 220px;
+  cursor: pointer;
+}
+.theme-manager .mgr-overview__facet select:focus {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+.theme-manager .mgr-overview__facet svg { pointer-events: none; }
+.theme-manager .mgr-overview__clear {
+  width: 42px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: rgba(228, 233, 235, 0.92);
+  color: #14252b;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+}
+.theme-manager .mgr-overview__clear:hover {
+  box-shadow: 0 3px 10px rgba(8, 24, 32, 0.35);
+}
+
+/* narrow rows: the top stacks, the donut cards drop to one column and the
+   tiles grow to full width */
 @media (max-width: 900px) {
-  .theme-manager .cycle-status__phases {
-    flex-direction: column;
-    gap: 14px;
-  }
-  .theme-manager .cycle-status__arrow { transform: rotate(90deg); }
+  .theme-manager .mgr-overview__top { flex-direction: column; }
+  .theme-manager .mgr-overview__progress { width: 100%; }
+  .theme-manager .mgr-overview__cards { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
-  .theme-manager .cycle-status__tiles {
-    flex-direction: column;
-  }
+  .theme-manager .mgr-overview__tile { flex: 1 1 100%; min-height: 0; }
 }

@@ -29,6 +29,10 @@ class ManagerStatusOut(ApiModel):
 
 class ManagerReporteeList(ApiModel):
     reportees: list[ReviewStatusEntry]
+    #: The rows the query matches after every filter, before the page slice —
+    #: the board footer's "1–6 of 6" and the page clamp read it. Equal to
+    #: len(reportees) when the read carried no page params.
+    total: int = 0
 
 
 class ManagerCommentsPatch(ApiModel):

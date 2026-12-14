@@ -14,6 +14,9 @@ export interface ReviewQuestionPanelProps {
   /** Optional second column beside the employee response (the manager view's
       comments field rides in here); the panel lays out identically without it. */
   aside?: ReactNode
+  /** The response box's label, matching the aside's own label when the two
+      columns carry one each; unset keeps the bare box (the employee form). */
+  responseLabel?: string
 }
 
 export function ReviewQuestionPanel({
@@ -23,6 +26,7 @@ export function ReviewQuestionPanel({
   error,
   onResponseChange,
   aside,
+  responseLabel,
 }: ReviewQuestionPanelProps) {
   const responseField = readOnly ? (
     <Textarea
@@ -40,6 +44,17 @@ export function ReviewQuestionPanel({
       onChange={(event) => onResponseChange?.(question.id, event.target.value)}
     />
   )
+  const responseBlock =
+    responseLabel !== undefined && aside !== undefined ? (
+      <div className="field">
+        <label className="field__label" htmlFor={`response-${question.id}`}>
+          {responseLabel}
+        </label>
+        {responseField}
+      </div>
+    ) : (
+      responseField
+    )
   return (
     <div className="question-panel">
       {heading ? <h3 className="question-panel__title">{heading}</h3> : null}
@@ -48,11 +63,11 @@ export function ReviewQuestionPanel({
       </p>
       {aside !== undefined ? (
         <div className="question-panel__columns">
-          {responseField}
+          {responseBlock}
           {aside}
         </div>
       ) : (
-        responseField
+        responseBlock
       )}
       {error ? (
         <span className="field__error" role="alert">

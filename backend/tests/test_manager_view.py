@@ -295,10 +295,109 @@ def test_reportee_board_filters_by_status_words_server_side() -> None:
     assert unknown.status_code == 422
 
 
+RAJ = roster_employee("EMP-M005", "Raj Nair")
+RAJ.reporting_manager = "Priya Raghavan"
+RAJ.current_account = "Horizon"
+RAJ.project = "Alpha"
+RAJ.business_unit = "Provider Suite"
+PAGED_ROSTER = [MANAGER, ASHA, OLEVIA, VIKRAM, RAJ]
+
+
+def test_reportee_board_pages_server_side() -> None:
+    rows = {
+        ASHA.employee_id: evaluation("SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id),
+        OLEVIA.employee_id: evaluation("NOT_STARTED", employee_id=OLEVIA.employee_id),
+        RAJ.employee_id: evaluation("NOT_STARTED", employee_id=RAJ.employee_id),
+    }
+    client, _ = make_manager_client(PAGED_ROSTER, rows=rows)
+
+    first = client.get(
+        "/api/manager/reportees",
+        params={"page": 1, "pageSize": 2},
+        headers=MANAGER_HEADERS,
+    )
+    assert first.status_code == 200
+    payload = first.json()
+    assert [one["employee"]["employeeId"] for one in payload["reportees"]] == [
+        ASHA.employee_id,
+        OLEVIA.employee_id,
+    ]
+    assert payload["total"] == 3
+
+    second = client.get(
+        "/api/manager/reportees",
+        params={"page": 2, "pageSize": 2},
+        headers=MANAGER_HEADERS,
+    )
+    assert second.status_code == 200
+    second_payload = second.json()
+    assert [one["employee"]["employeeId"] for one in second_payload["reportees"]] == [
+        RAJ.employee_id
+    ]
+    assert second_payload["total"] == 3
+
+
+def test_reportee_board_search_and_facets_narrow_server_side() -> None:
+    rows = {
+        ASHA.employee_id: evaluation("SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id),
+        OLEVIA.employee_id: evaluation("NOT_STARTED", employee_id=OLEVIA.employee_id),
+        RAJ.employee_id: evaluation("NOT_STARTED", employee_id=RAJ.employee_id),
+    }
+    client, _ = make_manager_client(PAGED_ROSTER, rows=rows)
+
+    # The search matches name or designation — the header's search words.
+    by_name = client.get(
+        "/api/manager/reportees", params={"search": "raj"}, headers=MANAGER_HEADERS
+    )
+    assert by_name.status_code == 200
+    assert [one["employee"]["employeeId"] for one in by_name.json()["reportees"]] == [
+        RAJ.employee_id
+    ]
+    assert by_name.json()["total"] == 1
+
+    by_designation = client.get(
+        "/api/manager/reportees",
+        params={"search": "software engineer", "page": 1, "pageSize": 2},
+        headers=MANAGER_HEADERS,
+    )
+    assert by_designation.json()["total"] == 3
+    assert len(by_designation.json()["reportees"]) == 2
+
+    # The facet picks ride their camelCase wire words and match exactly.
+    by_account = client.get(
+        "/api/manager/reportees",
+        params={"account": "Horizon", "businessUnit": "Provider Suite"},
+        headers=MANAGER_HEADERS,
+    )
+    assert by_account.json()["total"] == 1
+    assert by_account.json()["reportees"][0]["employee"]["employeeId"] == RAJ.employee_id
+
+    no_match = client.get(
+        "/api/manager/reportees", params={"project": "Gamma"}, headers=MANAGER_HEADERS
+    )
+    assert no_match.json()["total"] == 0
+    assert no_match.json()["reportees"] == []
+
+
+def test_reportee_board_without_page_params_serves_the_whole_filtered_list() -> None:
+    rows = {
+        ASHA.employee_id: evaluation("SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id),
+        OLEVIA.employee_id: evaluation("NOT_STARTED", employee_id=OLEVIA.employee_id),
+        RAJ.employee_id: evaluation("NOT_STARTED", employee_id=RAJ.employee_id),
+    }
+    client, _ = make_manager_client(PAGED_ROSTER, rows=rows)
+
+    response = client.get("/api/manager/reportees", headers=MANAGER_HEADERS)
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload["reportees"]) == 3
+    assert payload["total"] == 3
+
+
 def test_reportee_document_read_serves_submitted_only() -> None:
     rows = {ASHA.employee_id: evaluation("SELF_EVALUATION_IN_PROGRESS", employee_id=ASHA.employee_id)}
     client, _ = make_manager_client(ROSTER, rows=rows)
-
     response = client.get(
         f"/api/manager/reportees/{ASHA.employee_id}/evaluation", headers=MANAGER_HEADERS
     )

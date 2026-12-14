@@ -95,7 +95,17 @@ const NO_DOCS = {
 }
 
 describe('ReporteesBoard', () => {
-  it('lists reportees with their status tag and staged actions', () => {
+  const BOARD_DEFAULTS = {
+    total: 2,
+    page: 1,
+    pageSize: 10,
+    onPageChange: () => undefined,
+    onPageSizeChange: () => undefined,
+    search: '',
+    onSearchChange: () => undefined,
+  }
+
+  it('lists reportees with the mock row anatomy and staged actions', () => {
     const onOpen = vi.fn()
     render(
       <ReporteesBoard
@@ -104,44 +114,25 @@ describe('ReporteesBoard', () => {
         onOpen={onOpen}
         onSchedule={() => undefined}
         onSendReminder={sendReminderStub}
+        {...BOARD_DEFAULTS}
       />,
     )
 
     expect(screen.getByText('Asha Menon')).toBeInTheDocument()
     expect(screen.getByText('Olevia Fernandes')).toBeInTheDocument()
+    // The meta line reads ID · designation · org, per the mock.
+    expect(screen.getByText('EMP-A · Software Engineer · Delivery')).toBeInTheDocument()
     expect(screen.getByText('Ready for your review')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Start review' })).toBeEnabled()
+    // The stage verb: a submitted row opens the form, an unsubmitted row
+    // carries the reminder instead.
+    expect(screen.getByRole('button', { name: 'Open review' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Send reminder' })).toBeEnabled()
-    // Only the submitted row schedules a meeting; Olevia's form is still hers.
-    expect(screen.getAllByRole('button', { name: 'Schedule meeting' })).toHaveLength(1)
-    expect(screen.getByText("Hasn't submitted yet")).toBeInTheDocument()
+    // Details and Schedule ride every row, per the mock.
+    expect(screen.getAllByRole('button', { name: 'Details' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: 'Schedule' })).toHaveLength(2)
   })
 
-  it('searches the board by name (status filtering lives server-side)', async () => {
-    const user = userEvent.setup()
-    const DONE: ReviewStatusWire = {
-      employee: employee('EMP-C', 'Divya Iyer'),
-      status: 'manager_evaluation_completed',
-      submittedAt: '2026-11-20',
-    }
-    render(
-      <ReporteesBoard
-        reportees={[ASHA, PENDERS, DONE]}
-        coverage={null}
-        onOpen={() => undefined}
-        onSchedule={() => undefined}
-        onSendReminder={sendReminderStub}
-      />,
-    )
-
-    await user.type(screen.getByLabelText('Search team'), 'Asha')
-
-    expect(screen.getByText('Asha Menon')).toBeInTheDocument()
-    expect(screen.queryByText('Olevia Fernandes')).toBeNull()
-    expect(screen.queryByText('Divya Iyer')).toBeNull()
-  })
-
-  it('opens a submitted review on click', async () => {
+  it('opens a submitted review from its row', async () => {
     const user = userEvent.setup()
     const onOpen = vi.fn()
     render(
@@ -151,12 +142,31 @@ describe('ReporteesBoard', () => {
         onOpen={onOpen}
         onSchedule={() => undefined}
         onSendReminder={sendReminderStub}
+        {...BOARD_DEFAULTS}
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: 'Start review' }))
+    await user.click(screen.getByRole('button', { name: 'Open review' }))
 
     expect(onOpen).toHaveBeenCalledWith('EMP-A')
+  })
+
+  it('opens the roster record from Details', async () => {
+    const user = userEvent.setup()
+    render(
+      <ReporteesBoard
+        reportees={[ASHA]}
+        coverage={null}
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+        onSendReminder={sendReminderStub}
+        {...BOARD_DEFAULTS}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Details' }))
+
+    expect(await screen.findByRole('dialog', { name: 'More about Asha Menon' })).toBeInTheDocument()
   })
 
   it('navigates to scheduling from the card', async () => {
@@ -169,12 +179,48 @@ describe('ReporteesBoard', () => {
         onOpen={() => undefined}
         onSchedule={onSchedule}
         onSendReminder={sendReminderStub}
+        {...BOARD_DEFAULTS}
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: 'Schedule meeting' }))
+    await user.click(screen.getByRole('button', { name: 'Schedule' }))
 
     expect(onSchedule).toHaveBeenCalledWith('EMP-A')
+  })
+
+  it('pages the board through the server slice the page holds', async () => {
+    const user = userEvent.setup()
+    const onPageChange = vi.fn()
+    const onPageSizeChange = vi.fn()
+    const rows = [ASHA, PENDERS]
+    render(
+      <ReporteesBoard
+        reportees={rows}
+        total={25}
+        page={2}
+        pageSize={10}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+        coverage={null}
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+        onSendReminder={sendReminderStub}
+        search=""
+        onSearchChange={() => undefined}
+      />,
+    )
+
+    // The range and page chip read the server's total, never the slice.
+    expect(screen.getByText('11–20 of 25')).toBeInTheDocument()
+    expect(screen.getByText('2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '‹ Prev' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Next ›' })).toBeEnabled()
+
+    await user.click(screen.getByRole('button', { name: 'Next ›' }))
+    expect(onPageChange).toHaveBeenCalledWith(3)
+
+    await user.selectOptions(screen.getByLabelText('Rows per page'), '25')
+    expect(onPageSizeChange).toHaveBeenCalledWith(25)
   })
 
   it('sends the reminder and reads the outcome', async () => {
@@ -189,6 +235,7 @@ describe('ReporteesBoard', () => {
         onOpen={() => undefined}
         onSchedule={() => undefined}
         onSendReminder={onSendReminder}
+        {...BOARD_DEFAULTS}
       />,
     )
 
@@ -215,6 +262,7 @@ describe('ReporteesBoard', () => {
         onOpen={() => undefined}
         onSchedule={() => undefined}
         onSendReminder={onSendReminder}
+        {...BOARD_DEFAULTS}
       />,
     )
 
@@ -228,14 +276,46 @@ describe('ReporteesBoard', () => {
     render(
       <ReporteesBoard
         reportees={[]}
+        total={0}
+        page={1}
+        pageSize={10}
+        onPageChange={() => undefined}
+        onPageSizeChange={() => undefined}
         coverage={null}
         onOpen={() => undefined}
         onSchedule={() => undefined}
         onSendReminder={sendReminderStub}
+        search=""
+        onSearchChange={() => undefined}
       />,
     )
 
     expect(screen.getByText(/No direct reports/i)).toBeInTheDocument()
+  })
+
+  it('sits the team search between the caption and the rows', async () => {
+    const user = userEvent.setup()
+    const onSearchChange = vi.fn()
+    render(
+      <ReporteesBoard
+        reportees={[ASHA]}
+        coverage={null}
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+        onSendReminder={sendReminderStub}
+        {...BOARD_DEFAULTS}
+        search="asha"
+        onSearchChange={onSearchChange}
+      />,
+    )
+
+    const input = screen.getByLabelText('Search team')
+    expect(input).toHaveValue('asha')
+    // The search lives inside the board card, under its caption.
+    expect(input.closest('.card')).not.toBeNull()
+
+    await user.type(input, 'x')
+    expect(onSearchChange).toHaveBeenCalledWith('ashax')
   })
 })
 
