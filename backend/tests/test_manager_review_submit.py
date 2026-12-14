@@ -119,7 +119,7 @@ def test_first_save_opens_the_manager_stage() -> None:
 
 def test_submit_refused_without_the_promotion_answer() -> None:
     row = ready_row({"promotion_recommendation": None})
-    client, _ = make_client(cycle=CYCLE, evaluation_row=row)
+    client, _ = make_client(cycle=MANAGER_OPEN_CYCLE, evaluation_row=row)
 
     response = submit_review(client)
 
@@ -130,7 +130,7 @@ def test_submit_refused_without_the_promotion_answer() -> None:
 
 def test_submit_refused_on_a_yes_without_the_justification() -> None:
     row = ready_row({"promotion_recommendation": "YES", "promotion_justification": "   "})
-    client, _ = make_client(cycle=CYCLE, evaluation_row=row)
+    client, _ = make_client(cycle=MANAGER_OPEN_CYCLE, evaluation_row=row)
 
     response = submit_review(client)
 
@@ -146,7 +146,7 @@ def test_submit_accepts_a_justified_yes() -> None:
             "promotion_justification": "Consistently delivered beyond scope this cycle.",
         }
     )
-    client, repo = make_client(cycle=CYCLE, evaluation_row=row)
+    client, repo = make_client(cycle=MANAGER_OPEN_CYCLE, evaluation_row=row)
 
     response = submit_review(client)
 
