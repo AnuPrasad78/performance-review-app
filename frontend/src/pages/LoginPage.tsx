@@ -1,11 +1,13 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '../components/atoms/Button'
 import { Icon } from '../components/atoms/Icon'
 import { Input } from '../components/atoms/Input'
+import { Spinner } from '../components/atoms/Spinner'
 import { LoginTemplate } from '../components/templates/LoginTemplate'
 import { useAuth } from '../state/AuthContext'
 import { startSsoLogin } from '../lib/api'
+import { resolveEmployeeHome } from '../lib/managerHome'
 import type { AuthRole } from '../lib/authUsers'
 import type { AuthResult } from '../lib/authUsers'
 
@@ -29,6 +31,33 @@ function guardedFrom(locationState: unknown): string | null {
   return pathname
 }
 
+/** The signed-in arrival redirect: an explicit guarded destination wins;
+    otherwise the employee landing is awaited (an open-window manager goes to
+    the team board), while the console personas go straight to their home. */
+export function LandingRedirect({ role, from }: { role: AuthRole; from: string | null }): ReactNode {
+  const [home, setHome] = useState<string | null>(
+    from ?? (role === 'employee' ? null : ROLE_HOME[role]),
+  )
+  useEffect(() => {
+    if (home !== null) return
+    let cancelled = false
+    void resolveEmployeeHome().then((resolved) => {
+      if (!cancelled) setHome(resolved)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [home])
+  if (home === null) {
+    return (
+      <div className="app-boot" role="status" aria-label="Restoring your session">
+        <Spinner tone="teal" size={24} />
+      </div>
+    )
+  }
+  return <Navigate to={home} replace />
+}
+
 export function LoginPage() {
   const { session, signIn } = useAuth()
   const navigate = useNavigate()
@@ -44,19 +73,27 @@ export function LoginPage() {
     event.preventDefault()
     setError(null)
     setBusy(true)
-    void signIn(email, password).then((result: AuthResult) => {
+    void signIn(email, password).then(async (result: AuthResult) => {
       if (!result.ok) {
         setBusy(false)
         setError(result.error)
         return
       }
       const from = guardedFrom(location.state)
-      navigate(from ?? ROLE_HOME[result.account.role], { replace: true })
+      if (from !== null) {
+        navigate(from, { replace: true })
+        return
+      }
+      if (result.account.role === 'employee') {
+        navigate(await resolveEmployeeHome(), { replace: true })
+        return
+      }
+      navigate(ROLE_HOME[result.account.role], { replace: true })
     })
   }
 
   if (session !== null) {
-    return <Navigate to={guardedFrom(location.state) ?? ROLE_HOME[session.role]} replace />
+    return <LandingRedirect role={session.role} from={guardedFrom(location.state)} />
   }
 
   return (

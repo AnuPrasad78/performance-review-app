@@ -9,7 +9,7 @@ import { SessionProfileProvider, useSessionProfile } from './state/SessionProfil
 import { fetchCycleSettings, fetchSelfEvaluation } from './lib/api'
 import { formatIsoDate } from './lib/dates'
 import { managerWindowOpen } from './lib/managerWindow'
-import { LoginPage, ROLE_HOME } from './pages/LoginPage'
+import { LandingRedirect, LoginPage, ROLE_HOME } from './pages/LoginPage'
 import { NotifyPage } from './pages/NotifyPage'
 import { UsersPage } from './pages/UsersPage'
 import { UploadPage } from './pages/UploadPage'
@@ -271,6 +271,9 @@ function HomeRedirect() {
   const { session, booting } = useAuth()
   if (session === null) {
     return booting ? <BootSplash /> : <Navigate to="/login" replace />
+  }
+  if (session.role === 'employee') {
+    return <LandingRedirect role="employee" from={null} />
   }
   return <Navigate to={ROLE_HOME[session.role]} replace />
 }

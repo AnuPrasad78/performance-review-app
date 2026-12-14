@@ -13,6 +13,7 @@ const {
   fetchReviewBoardMock,
   fetchSelfEvaluationMock,
   fetchSessionMock,
+  fetchManagerStatusMock,
   startSsoLoginMock,
 } = vi.hoisted(() => ({
   fetchEmployeesMock: vi.fn(),
@@ -20,6 +21,7 @@ const {
   fetchReviewBoardMock: vi.fn(),
   fetchSelfEvaluationMock: vi.fn(),
   fetchSessionMock: vi.fn(),
+  fetchManagerStatusMock: vi.fn(),
   startSsoLoginMock: vi.fn(),
 }))
 vi.mock('../../src/lib/api', async (importOriginal) => ({
@@ -33,6 +35,10 @@ vi.mock('../../src/lib/api', async (importOriginal) => ({
   submitSelfEvaluation: vi.fn(),
   setApiIdentity: vi.fn(),
   startSsoLogin: startSsoLoginMock,
+}))
+vi.mock('../../src/lib/managerApi', async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetchManagerStatus: fetchManagerStatusMock,
 }))
 
 function session(employeeId: string, name: string, email: string, role: 'admin' | 'employee'): SessionApiResult {
@@ -91,6 +97,10 @@ beforeEach(() => {
   fetchEmployeesMock.mockReset()
   fetchEmployeeFacetsMock.mockReset()
   fetchReviewBoardMock.mockReset()
+  // The landing rule probes the roster before the dashboard; the sign-in
+  // tests read the plain-employee verdict unless a test says otherwise.
+  fetchManagerStatusMock.mockReset()
+  fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: false })
   fetchSelfEvaluationMock.mockResolvedValue({
     ok: true,
     data: openEvaluation('Asha Menon', 'asha_menon@emids.com'),

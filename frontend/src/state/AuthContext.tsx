@@ -84,6 +84,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             accessLevel: result.account.accessLevel,
           }
           saveSession(next)
+          // Synchronous, not effect-only: the sign-in handler's own follow-up
+          // fetches (the landing rule's roster probe) run before the provider
+          // effect would commit, and a missing identity header 401s them.
+          setApiIdentity(next.email)
           setSession(next)
         }
         return result

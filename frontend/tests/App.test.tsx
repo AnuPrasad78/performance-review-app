@@ -376,6 +376,40 @@ describe('App — the manager view is gated on the roster and the cycle window',
     expect(await screen.findByRole('button', { name: 'Open navigation' })).toBeInTheDocument()
   })
 
+  it('lands a signed-in manager on the team board once the window has begun', async () => {
+    fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: true })
+    fetchManagerReporteesMock.mockResolvedValue({ ok: true, reportees: [] })
+
+    render(renderSignedInAsEmployee(['/']))
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Open navigation' }))
+    const drawer = document.querySelector('.drawer')
+    if (!(drawer instanceof HTMLElement)) throw new Error('drawer not found')
+    expect(within(drawer).getByRole('link', { name: 'Team submission' })).toHaveClass('is-active')
+  })
+
+  it('lands a manager before the window on the employee dashboard', async () => {
+    fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: true })
+    fetchCycleSettingsMock.mockResolvedValue(CLOSED_CYCLE)
+
+    render(renderSignedInAsEmployee(['/']))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Annual Performance Review 2026', level: 1 }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open navigation' })).not.toBeInTheDocument()
+  })
+
+  it('lands an employee who is not a manager on their dashboard', async () => {
+    render(renderSignedInAsEmployee(['/']))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Annual Performance Review 2026', level: 1 }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open navigation' })).not.toBeInTheDocument()
+  })
+
   it('redirects the old /manager/self-evaluation URL onto /dashboard inside the manager shell', async () => {
     fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: true })
     fetchManagerReporteesMock.mockResolvedValue({ ok: true, reportees: [] })
