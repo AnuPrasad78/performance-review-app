@@ -364,15 +364,17 @@
   flex-wrap: wrap;
 }
 .theme-manager .reportees-board__name strong {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink);
 }
 .theme-manager .reportees-board__meta {
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 12px;
   margin: 2px 0 0;
 }
+/* the card's action buttons read at the board's compact 12px */
+.theme-manager .reportees-board__acts .btn { font-size: 12px; }
 .theme-manager .reportees-board__acts {
   display: flex;
   gap: 8px;
@@ -429,7 +431,7 @@
 /* §6 manager tags — grey / amber / blue / green pairs */
 .theme-manager .mtag {
   display: inline-flex;
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 700;
   padding: 2px 10px;
   border-radius: 99px;
@@ -494,8 +496,9 @@
 /* 16. Manager overview header — the dashboard band above the boards: the
    greeting with the glass progress card, three white donut cards, then the
    team board's filter zone (notice + search, status tiles, roster facet
-   chips). The donut segments keep the mock's own fills (#2F8F9C / #0F4D55 /
-   #3C8D5A / #6B7A80 / #C9821F), which ride the component's inline styles. */
+   chips). The donut segments and their thin warm-white wedges ride the
+   component's inline styles; the centre hole picks up the card's warm
+   white here. */
 .theme-manager .mgr-overview {
   display: flex;
   flex-direction: column;
@@ -551,7 +554,7 @@
 .theme-manager .mgr-overview__progress-fill {
   height: 100%;
   border-radius: 5px;
-  background: #f5b21b;
+  background:#47a2b0;
 }
 .theme-manager .mgr-overview__progress-note { font-size: 13px; font-weight: 600; }
 .theme-manager .mgr-overview__progress-due { font-size: 12.5px; color: rgba(255, 255, 255, 0.75); }
@@ -573,7 +576,7 @@
   gap: 14px;
   min-width: 0;
 }
-.theme-manager .mgr-overview__card-title { font-size: 16px; font-weight: 700; }
+.theme-manager .mgr-overview__card-title { font-size: 14px; font-weight: 700; }
 .theme-manager .mgr-overview__card-body {
   flex: 1;
   display: flex;
@@ -593,7 +596,7 @@
   width: 92px;
   height: 92px;
   border-radius: 50%;
-  background: var(--surface);
+  background: #f2f2f0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -612,7 +615,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 12px;
 }
 .theme-manager .mgr-overview__legend-row b { margin-left: auto; }
 .theme-manager .mgr-overview__legend-dot {
@@ -641,7 +644,7 @@
   padding: 18px 14px;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  justify-content: flex-start;
   align-items: flex-start;
   gap: 6px;
   font: inherit;
@@ -662,7 +665,7 @@
   line-height: 1;
 }
 .theme-manager .mgr-overview__tile-label {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   color: #33454c;
 }

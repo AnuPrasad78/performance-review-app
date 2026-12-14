@@ -371,6 +371,44 @@ def test_delegated_reviews_list_the_covered_team() -> None:
     ]
     assert payload["reviews"][0]["delegatedBy"] == MANAGER.employee_name
     assert payload["reviews"][0]["status"] == "self_evaluation_completed"
+    assert payload["total"] == 2
+
+
+def test_delegated_reviews_page_server_side() -> None:
+    third = roster_employee("EMP-M007", "Ravi Kumar")
+    third.reporting_manager = "Priya Raghavan"
+    paged_roster = [MANAGER, ASHA, OLEVIA, third, DELEGATE, DEEPA, VIKRAM]
+    rows = {
+        ASHA.employee_id: evaluation("SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id),
+        OLEVIA.employee_id: evaluation("NOT_STARTED", employee_id=OLEVIA.employee_id),
+        third.employee_id: evaluation("NOT_STARTED", employee_id=third.employee_id),
+    }
+    client, _ = make_client(paged_roster, rows=rows, delegations=[grant()])
+
+    first = client.get(
+        "/api/manager/delegated-reviews",
+        params={"page": 1, "pageSize": 2},
+        headers=DELEGATE_HEADERS,
+    )
+    assert first.status_code == 200
+    payload = first.json()
+    assert [one["employee"]["employeeId"] for one in payload["reviews"]] == [
+        ASHA.employee_id,
+        OLEVIA.employee_id,
+    ]
+    assert payload["total"] == 3
+
+    second = client.get(
+        "/api/manager/delegated-reviews",
+        params={"page": 2, "pageSize": 2},
+        headers=DELEGATE_HEADERS,
+    )
+    assert second.status_code == 200
+    second_payload = second.json()
+    assert [one["employee"]["employeeId"] for one in second_payload["reviews"]] == [
+        third.employee_id
+    ]
+    assert second_payload["total"] == 3
 
 
 def test_expired_grants_do_not_cover() -> None:

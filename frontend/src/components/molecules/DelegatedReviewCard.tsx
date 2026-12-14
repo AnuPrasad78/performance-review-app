@@ -1,6 +1,6 @@
 import { Button } from '../atoms/Button'
+import { ReviewRow } from './ReviewRow'
 import { formatIsoDate } from '../../lib/dates'
-import { initialsOf } from '../../lib/authUsers'
 import { managerStatusDescriptor } from '../../lib/managerStatus'
 import type { DelegatedReviewWire } from '../../lib/types'
 
@@ -11,42 +11,45 @@ export interface DelegatedReviewCardProps {
   onOpen: (employeeId: string, submitted: boolean) => void
 }
 
-/** One covered review in the team card's row style. Reads only the covered
-    shades of the shared status dictionary: the open action is wired to the
-    delegated-review read; scheduling stays the delegating manager's to book,
-    so the card carries no Schedule meeting action. */
+/** One covered review in the team list's row shape — the same avatar, name,
+    `ID · designation · org` meta and status tag, with the "Delegated by …"
+    note where the team row carries its cover note. The actions stay the
+    covered board's own: just the stage's review verb — no Details, no
+    Schedule, no reminder; the meeting calendar stays the delegating
+    manager's and the roster read is not a cover's to open. */
 export function DelegatedReviewCard({ review, onOpen }: DelegatedReviewCardProps) {
-  const { employee, status, submittedAt, delegatedBy, coveredUntil } = review
+  const { employee, status, delegatedBy, coveredUntil } = review
   const descriptor = managerStatusDescriptor(status)
-  const submittedDate = submittedAt === null ? null : formatIsoDate(submittedAt)
   const covered = coveredUntil === null ? null : `Delegated by ${delegatedBy} until ${formatIsoDate(coveredUntil)}`
-  const meta = covered === null ? [submittedDate ?? "Hasn't submitted yet"] : [submittedDate ?? "Hasn't submitted yet", covered]
+  const meta = [
+    employee.employeeId,
+    employee.designation,
+    employee.org,
+    ...(covered === null ? [] : [covered]),
+  ].filter((part) => part !== '')
 
   return (
-    <article className="reportees-board__row">
-      <div className="reportees-board__av" aria-hidden="true">{initialsOf(employee.name)}</div>
-      <div className="reportees-board__body">
-        <div className="reportees-board__name">
-          <strong title={employee.name}>{employee.name}</strong>
+    <ReviewRow
+      name={employee.name}
+      meta={meta.join(' · ')}
+      actions={
+        <>
           <span className={`mtag mtag--${descriptor.tone}`}>{descriptor.word}</span>
-        </div>
-        <p className="reportees-board__meta">{meta.join(' · ')}</p>
-      </div>
-      <div className="reportees-board__acts">
-        {descriptor.stage === 0 ? (
-          <Button variant="ghost" disabled onClick={() => onOpen(employee.employeeId, false)}>
-            Open review
-          </Button>
-        ) : descriptor.stage === 3 ? (
-          <Button variant="ghost" onClick={() => onOpen(employee.employeeId, true)}>
-            View review
-          </Button>
-        ) : (
-          <Button onClick={() => onOpen(employee.employeeId, true)}>
-            {descriptor.stage === 2 ? 'Continue review' : 'Start review'}
-          </Button>
-        )}
-      </div>
-    </article>
+          {descriptor.stage === 0 ? (
+            <Button variant="ghost" disabled onClick={() => onOpen(employee.employeeId, false)}>
+              Open review
+            </Button>
+          ) : descriptor.stage === 3 ? (
+            <Button variant="ghost" onClick={() => onOpen(employee.employeeId, true)}>
+              View review
+            </Button>
+          ) : (
+            <Button onClick={() => onOpen(employee.employeeId, true)}>
+              {descriptor.stage === 2 ? 'Continue review' : 'Start review'}
+            </Button>
+          )}
+        </>
+      }
+    />
   )
 }

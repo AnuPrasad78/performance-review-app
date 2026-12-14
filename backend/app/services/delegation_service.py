@@ -350,9 +350,16 @@ async def delegated_reviews(
     employee_repository: EmployeeRepository,
     cycle_repository: ReviewCycleRepository,
     delegation_repository: ManagerDelegationRepository,
+    page: int | None = None,
+    page_size: int | None = None,
 ) -> DelegatedReviewList:
     """The "Delegated to me" tab: the covered reviews beside each one's
-    source manager, board status words, and the reach of the grant."""
+    source manager, board status words, and the reach of the grant.
+
+    Like the direct-report board, the paging round is server-side: `total`
+    counts the covered reviews in full and only then does the page slice
+    cut the response. Omitting the page params keeps the whole list — the
+    overview header's delegated counts read it whole."""
     pairs_by_id, grants_by_id, sources = await _covered_bundles(
         user,
         employee_repository=employee_repository,
@@ -375,7 +382,11 @@ async def delegated_reviews(
                 covered_until=grant.ends_on,
             )
         )
-    return DelegatedReviewList(reviews=entries)
+    total = len(entries)
+    if page is not None and page_size is not None:
+        start = (page - 1) * page_size
+        entries = entries[start : start + page_size]
+    return DelegatedReviewList(reviews=entries, total=total)
 
 
 async def _covered_pair(

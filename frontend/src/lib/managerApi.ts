@@ -573,11 +573,19 @@ function delegatedReviewFrom(value: unknown): DelegatedReviewWire | null {
   return { employee, status, submittedAt, delegatedBy, assignedBy, coveredUntil }
 }
 
-/** GET /api/manager/delegated-reviews — the "Delegated to me" board. */
-export async function fetchDelegatedReviews(): Promise<DelegatedReviewsResult> {
+/** GET /api/manager/delegated-reviews — the "Delegated to me" board. With
+    page params the server slices like the direct-report board; without them
+    the whole covered list answers (the overview header's counts read it). */
+export async function fetchDelegatedReviews(
+  query: { page?: number; pageSize?: number } = {},
+): Promise<DelegatedReviewsResult> {
+  const params = new URLSearchParams()
+  if (query.page !== undefined) params.set('page', String(query.page))
+  if (query.pageSize !== undefined) params.set('pageSize', String(query.pageSize))
+  const queryString = params.size > 0 ? `?${params.toString()}` : ''
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/manager/delegated-reviews`, {
+    response = await fetch(`${API_BASE}/api/manager/delegated-reviews${queryString}`, {
       headers: identityHeaders(),
       credentials: CREDENTIALS,
     })
@@ -588,13 +596,12 @@ export async function fetchDelegatedReviews(): Promise<DelegatedReviewsResult> {
   if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
   if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
   if (!Array.isArray(parsed.reviews)) return { ok: false, ...MANAGER_UNAVAILABLE }
-  return {
-    ok: true,
-    reviews: parsed.reviews.flatMap((entry: unknown) => {
-      const one = delegatedReviewFrom(entry)
-      return one !== null ? [one] : []
-    }),
-  }
+  const reviews = parsed.reviews.flatMap((entry: unknown) => {
+    const one = delegatedReviewFrom(entry)
+    return one !== null ? [one] : []
+  }) as DelegatedReviewWire[]
+  const total = typeof parsed.total === 'number' ? parsed.total : reviews.length
+  return { ok: true, reviews, total }
 }
 
 /** GET /api/manager/delegated-reviews/{id}/evaluation — the covered read. */

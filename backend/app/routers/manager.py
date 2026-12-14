@@ -379,12 +379,16 @@ async def list_delegated_reviews(
         ManagerDelegationRepository,
         Depends(get_manager_delegation_repository),
     ],
+    page: Annotated[int | None, Query(ge=1)] = None,
+    page_size: Annotated[int | None, Query(alias="pageSize", ge=1, le=100)] = None,
 ) -> DelegatedReviewList:
     return await delegation_service.delegated_reviews(
         user,
         employee_repository=employee_repository,
         cycle_repository=cycle_repository,
         delegation_repository=delegation_repository,
+        page=page,
+        page_size=page_size,
     )
 
 

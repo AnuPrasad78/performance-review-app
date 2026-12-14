@@ -276,6 +276,42 @@ function ReviewsSection({
     })
   }, [])
 
+  // The covered board is served paged like the team board: the page slice
+  // and its server total ride their own read, while the unpaginated list
+  // above keeps the overview header's delegated counts whole.
+  const [delegatedPage, setDelegatedPage] = useState(1)
+  const [delegatedPageSize, setDelegatedPageSize] = useState(10)
+  const [delegatedBoard, setDelegatedBoard] = useState<{
+    reviews: readonly DelegatedReviewWire[]
+    total: number
+  }>({ reviews: [], total: 0 })
+  const [delegatedBoardBusy, setDelegatedBoardBusy] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    setDelegatedBoardBusy(true)
+    void fetchDelegatedReviews({ page: delegatedPage, pageSize: delegatedPageSize }).then((result) => {
+      if (cancelled) return
+      setDelegatedBoardBusy(false)
+      if (result.ok) {
+        setDelegatedBoard({ reviews: result.reviews, total: result.total })
+        setDelegatedError(null)
+      } else {
+        setDelegatedError(result.detail)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [delegatedPage, delegatedPageSize])
+
+  // The page slice shrank under this page: land on the last page the
+  // server still holds instead of showing an empty grid.
+  const delegatedPageCount = Math.max(1, Math.ceil(delegatedBoard.total / delegatedPageSize))
+  useEffect(() => {
+    if (delegatedPage > delegatedPageCount) setDelegatedPage(delegatedPageCount)
+  }, [delegatedPage, delegatedPageCount])
+
   useEffect(() => {
     if (openId === null) return undefined
     let cancelled = false
@@ -552,7 +588,13 @@ function ReviewsSection({
           </div>
         ) : (
           <DelegatedReviewsBoard
-            reviews={delegated}
+            reviews={delegatedBoard.reviews}
+            total={delegatedBoard.total}
+            page={delegatedPage}
+            pageSize={delegatedPageSize}
+            busy={delegatedBoardBusy}
+            onPageChange={setDelegatedPage}
+            onPageSizeChange={setDelegatedPageSize}
             onOpen={(employeeId, submitted) => {
               if (!submitted) return
               setDelegatedOpenId(employeeId)

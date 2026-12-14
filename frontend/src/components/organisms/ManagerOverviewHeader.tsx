@@ -41,14 +41,20 @@ interface OverviewDonutSegment {
   readonly color: string
 }
 
-/** The mock's segment colors — the donut trio reads on white cards over the
-    dark backdrop, so they keep the mock's own fills rather than the light
-    theme's tag washes. */
-const TEAL = '#2F8F9C'
-const TEAL_DEEP = '#0F4D55'
-const GREEN = '#3C8D5A'
-const GREY = '#6B7A80'
-const AMBER = '#C9821F'
+/** The donut segment colors — the teal ramp the design review settled on:
+    Emids Teal for "in flight", Teal Deep for "waiting on a person", Surgeon
+    Green for "done", Teal Light for "not started". They read on the white
+    cards, so they keep the mock's own fills rather than tag washes. */
+const TEAL = '#47A2B0'
+const TEAL_DEEP = '#2A7682'
+const GREEN = '#45BDA0'
+const TEAL_LIGHT = '#ABC7CA'
+/** The thin wedges between segments and the donut centre — warm white, the
+    card's paper tone, so the ring reads as cut out of the card. */
+const WARM_WHITE = '#F2F2F0'
+/** The wedge width as a share of the ring's sweep — one per segment
+    boundary, including the wrap back to twelve o'clock. */
+const DONUT_GAP_PCT = 0.9
 
 /** The dashboard header above the manager's boards: the greeting with the
     self-eval progress card, the three donut cards (your reviews, the
@@ -155,7 +161,7 @@ export function ManagerOverviewHeader({
       <div className="mgr-overview__top">
         <div className="mgr-overview__intro">
           <h1>{greeting}</h1>
-          <p>Review, follow up, and schedule conversations to keep every team review moving.</p>
+          <p>Track your team's reviews from submission to sign-off.</p>
         </div>
         <div className="mgr-overview__progress">
           <div className="mgr-overview__progress-head">
@@ -191,20 +197,20 @@ export function ManagerOverviewHeader({
           centerTop={`${counts.reviewed}/${submitted}`}
           centerSub="reviewed"
           segments={[
-            { name: 'Waiting for you', count: counts.waitingYou, color: TEAL },
-            { name: 'In your review', count: counts.inYourReview, color: TEAL_DEEP },
-            { name: 'Reviewed', count: counts.reviewed, color: GREEN },
+            { name: 'Awaiting your review', count: counts.waitingYou, color: TEAL_DEEP },
+            { name: 'Review in progress', count: counts.inYourReview, color: GREEN },
+            { name: 'Review completed', count: counts.reviewed, color: TEAL },
           ]}
         />
         <DonutCard
-          title="Employees by self-evaluation"
-          ariaLabel="Employees by self-evaluation"
+          title="Employees self-evaluation status"
+          ariaLabel="Employees self-evaluation status"
           centerTop={String(total)}
           centerSub="employees"
           segments={[
-            { name: 'Not started', count: counts.notStarted, color: GREY },
-            { name: 'In progress', count: counts.selfInProgress, color: AMBER },
-            { name: 'Submitted', count: submitted, color: TEAL },
+            { name: 'Yet to start', count: counts.notStarted, color: TEAL_LIGHT },
+            { name: 'In progress', count: counts.selfInProgress, color: TEAL },
+            { name: 'Submitted to you', count: submitted, color: TEAL_DEEP },
           ]}
         />
         {delegated.length > 0 ? (
@@ -214,9 +220,9 @@ export function ManagerOverviewHeader({
             centerTop={String(delegated.length)}
             centerSub="delegated"
             segments={[
-              { name: 'To review', count: delegatedCounts.toReview, color: TEAL },
-              { name: 'In review', count: delegatedCounts.inReview, color: TEAL_DEEP },
-              { name: 'Reviewed', count: delegatedCounts.reviewed, color: GREEN },
+              { name: 'Awaiting review', count: delegatedCounts.toReview, color: TEAL_DEEP },
+              { name: 'Review in progress', count: delegatedCounts.inReview, color: GREEN },
+              { name: 'Review completed', count: delegatedCounts.reviewed, color: TEAL },
             ]}
           />
         ) : null}
@@ -326,12 +332,20 @@ function DonutCard({
 }) {
   const filled = segments.reduce((sum, segment) => sum + segment.count, 0)
   const stops: string[] = []
-  let cursor = 0
-  for (const segment of segments) {
-    if (segment.count === 0) continue
-    const next = cursor + (segment.count / filled) * 100
-    stops.push(`${segment.color} ${cursor.toFixed(2)}% ${next.toFixed(2)}%`)
-    cursor = next
+  if (filled > 0) {
+    const gapHalf = DONUT_GAP_PCT / 2
+    // A warm-white wedge centered on every segment boundary, including the
+    // wrap at twelve o'clock — the leading stop and the final wedge meet
+    // there, and conic gradients clamp the overshoot past 100%.
+    stops.push(`${WARM_WHITE} 0% ${gapHalf.toFixed(2)}%`)
+    let cursor = gapHalf
+    for (const segment of segments) {
+      if (segment.count === 0) continue
+      const end = cursor + (segment.count / filled) * 100 - DONUT_GAP_PCT
+      stops.push(`${segment.color} ${cursor.toFixed(2)}% ${end.toFixed(2)}%`)
+      stops.push(`${WARM_WHITE} ${end.toFixed(2)}% ${(end + DONUT_GAP_PCT).toFixed(2)}%`)
+      cursor = end + DONUT_GAP_PCT
+    }
   }
   return (
     <div className="mgr-overview__card">
@@ -341,7 +355,7 @@ function DonutCard({
           role="img"
           aria-label={ariaLabel}
           className="mgr-overview__donut"
-          style={{ background: filled === 0 ? GREY : `conic-gradient(${stops.join(',')})` }}
+          style={{ background: filled === 0 ? TEAL_LIGHT : `conic-gradient(${stops.join(',')})` }}
         >
           <div className="mgr-overview__donut-hole">
             <b>{centerTop}</b>

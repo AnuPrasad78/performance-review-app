@@ -61,3 +61,7 @@ class DelegatedReviewEntry(ApiModel):
 
 class DelegatedReviewList(ApiModel):
     reviews: list[DelegatedReviewEntry]
+    #: The covered reviews in full, before the page slice — the board
+    #: footer's range and the page clamp read it. Equal to len(reviews)
+    #: when the read carried no page params.
+    total: int = 0

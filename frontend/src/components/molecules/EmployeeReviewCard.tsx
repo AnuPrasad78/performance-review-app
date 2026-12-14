@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button } from '../atoms/Button'
-import { initialsOf } from '../../lib/authUsers'
+import { ReviewRow } from './ReviewRow'
 import { managerStatusDescriptor } from '../../lib/managerStatus'
 import type { ManagerReminderResult, ReviewStatusWire } from '../../lib/types'
 
@@ -56,42 +56,41 @@ export function EmployeeReviewCard({
   ].filter((part) => part !== '')
 
   return (
-    <article className="reportees-board__row">
-      <div className="reportees-board__av" aria-hidden="true">{initialsOf(employee.name)}</div>
-      <div className="reportees-board__body">
-        <div className="reportees-board__name">
-          <strong title={employee.name}>{employee.name}</strong>
-        </div>
-        <p className="reportees-board__meta">{meta.join(' · ')}</p>
-      </div>
-      <div className="reportees-board__acts">
-        <span className={`mtag mtag--${descriptor.tone}`}>{descriptor.word}</span>
-        <Button variant="ghost" onClick={onDetails}>
-          Details
-        </Button>
-        {descriptor.stage === 0 ? (
-          <Button
-            variant="ghost"
-            busy={reminderState === 'busy'}
-            disabled={reminderState !== 'idle'}
-            onClick={() => void sendReminder()}
-          >
-            {reminderState === 'sent' ? 'Reminder sent' : 'Send reminder'}
+    <ReviewRow
+      name={employee.name}
+      meta={meta.join(' · ')}
+      actions={
+        <>
+          <span className={`mtag mtag--${descriptor.tone}`}>{descriptor.word}</span>
+          <Button variant="ghost" onClick={onDetails}>
+            Details
           </Button>
-        ) : (
-          <Button variant="ghost" onClick={() => onOpen(employee.employeeId)}>
-            {descriptor.stage === 3 ? 'View form' : 'Open review'}
+          {descriptor.stage === 0 ? (
+            <Button
+              variant="ghost"
+              busy={reminderState === 'busy'}
+              disabled={reminderState !== 'idle'}
+              onClick={() => void sendReminder()}
+            >
+              {reminderState === 'sent' ? 'Reminder sent' : 'Send reminder'}
+            </Button>
+          ) : (
+            <Button variant="ghost" onClick={() => onOpen(employee.employeeId)}>
+              {descriptor.stage === 3 ? 'View form' : 'Open review'}
+            </Button>
+          )}
+          <Button variant="ghost" onClick={() => onSchedule(employee.employeeId)}>
+            Schedule
           </Button>
-        )}
-        <Button variant="ghost" onClick={() => onSchedule(employee.employeeId)}>
-          Schedule
-        </Button>
-      </div>
-      {reminderError !== null ? (
-        <p className="reportees-board__reminder-error" role="alert">
-          {reminderError}
-        </p>
-      ) : null}
-    </article>
+        </>
+      }
+      trailing={
+        reminderError !== null ? (
+          <p className="reportees-board__reminder-error" role="alert">
+            {reminderError}
+          </p>
+        ) : undefined
+      }
+    />
   )
 }

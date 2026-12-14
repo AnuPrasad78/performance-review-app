@@ -689,7 +689,7 @@ export interface DelegatedReviewWire {
 }
 
 export type DelegatedReviewsResult =
-  | { ok: true; reviews: DelegatedReviewWire[] }
+  | { ok: true; reviews: DelegatedReviewWire[]; total: number }
   | { ok: false; detail: string; code: string }
 
 

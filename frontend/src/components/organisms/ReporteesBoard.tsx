@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Card } from '../atoms/Card'
-import { Button } from '../atoms/Button'
-import { Select } from '../atoms/Select'
+import { BoardFooter } from '../molecules/BoardFooter'
 import { EmployeeReviewCard } from '../molecules/EmployeeReviewCard'
 import { EmployeeDetailCard } from './EmployeeDetailCard'
 import { isPastSubmission } from '../../lib/reviewStatusStore'
@@ -36,9 +35,6 @@ export interface ReporteesBoardProps {
       card renders only the outcome. */
   onSendReminder: (employeeId: string) => Promise<ManagerReminderResult>
 }
-
-/** The mock's page footer options; the page size list stays small and fixed. */
-const PAGE_SIZE_OPTIONS: readonly number[] = [10, 25, 50]
 
 /** The "covered by Divya Menon from 22/12" tail of a card's meta line —
     day/month on the delegation's start date. */
@@ -81,9 +77,6 @@ export function ReporteesBoard({
       </Card>
     )
   }
-  const pageCount = Math.max(1, Math.ceil(total / pageSize))
-  const rangeStart = (page - 1) * pageSize + 1
-  const rangeEnd = Math.min(page * pageSize, total)
   return (
     <Card caption="Your direct reports" captionAccent>
       <input
@@ -107,32 +100,13 @@ export function ReporteesBoard({
           />
         ))}
       </div>
-      <nav className="reportees-board__footer" aria-label="Board pages">
-        <label className="reportees-board__rpp">
-          Rows per page
-          <Select
-            ariaLabel="Rows per page"
-            className="reportees-board__rpp-select"
-            value={String(pageSize)}
-            options={PAGE_SIZE_OPTIONS.map((size) => ({ value: String(size), label: String(size) }))}
-            onChange={(value) => onPageSizeChange(Number(value))}
-          />
-        </label>
-        <span className="reportees-board__range">
-          {rangeStart}–{rangeEnd} of {total}
-        </span>
-        <span className="reportees-board__pager">
-          <Button variant="ghost" size="sm" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
-            ‹ Prev
-          </Button>
-          <span className="reportees-board__page-chip" aria-current="page">
-            {page}
-          </span>
-          <Button variant="ghost" size="sm" disabled={page >= pageCount} onClick={() => onPageChange(page + 1)}>
-            Next ›
-          </Button>
-        </span>
-      </nav>
+      <BoardFooter
+        total={total}
+        page={page}
+        pageSize={pageSize}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+      />
       {selected !== null ? (
         <EmployeeDetailCard
           employee={selected.employee}
