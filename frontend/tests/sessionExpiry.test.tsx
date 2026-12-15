@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../src/App'
 import { fetchEmployeeFacets, onSessionExpired } from '../src/lib/api'
+import { fetchManagerStatus } from '../src/lib/managerApi'
 import { AdminStoreProvider } from '../src/state/AdminContext'
 import { AuthProvider } from '../src/state/AuthContext'
 
@@ -52,6 +53,9 @@ function evaluationWire(overrides: Record<string, unknown> = {}): Record<string,
     priorManagerReview: null,
     forwardCommitments: [],
     commitmentsEditable: true,
+    status: 'self_evaluation_in_progress',
+    managerRating: null,
+    managerOverallComments: '',
     lastSavedAt: SAVED_AT,
     ...overrides,
   }
@@ -218,6 +222,19 @@ describe('apiFetch', () => {
     await fetchEmployeeFacets()
 
     expect(calls[0]?.credentials).toBe('include')
+  })
+
+  it('covers the manager view calls too: cookie sent, expiry reported', async () => {
+    const listener = vi.fn()
+    const unsubscribe = onSessionExpired(listener)
+    const fetchStub = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => json(401, EXPIRED))
+    vi.stubGlobal('fetch', fetchStub)
+
+    await fetchManagerStatus()
+
+    expect(fetchStub.mock.calls[0]?.[1]?.credentials).toBe('include')
+    expect(listener).toHaveBeenCalledTimes(1)
+    unsubscribe()
   })
 
   it('reports expiry only for the auth_required refusal', async () => {

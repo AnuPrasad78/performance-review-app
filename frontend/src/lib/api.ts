@@ -54,14 +54,14 @@ import { REVIEW_STATUS_WORDS } from './reviewStatusStore'
 
 /** Same-origin /api by default (Vite dev proxy in dev); VITE_API_URL points at
     a direct, absolute API base where the frontend is served separately. */
-export const API_BASE = import.meta.env.VITE_API_URL !== undefined ? import.meta.env.VITE_API_URL : ''
+const API_BASE = import.meta.env.VITE_API_URL !== undefined ? import.meta.env.VITE_API_URL : ''
 
 /** Carries the acting user while the backend runs its stub-identity phase.
     Must match the backend's default stub header (app/core/config.py); with
     SSO enabled the server-side session cookie is what the backend reads,
     which 'include' makes the browser send on every call. */
 const STUB_IDENTITY_HEADER = 'X-Stub-User'
-export const CREDENTIALS: RequestCredentials = 'include'
+const CREDENTIALS: RequestCredentials = 'include'
 
 const UNSUPPORTED_ENV_ERROR = {
   ok: false as const,
@@ -97,7 +97,7 @@ export function setApiIdentity(email: string | null): void {
   identityEmail = email
 }
 
-export function identityHeaders(): Record<string, string> {
+function identityHeaders(): Record<string, string> {
   return identityEmail !== null ? { [STUB_IDENTITY_HEADER]: identityEmail } : {}
 }
 
@@ -134,7 +134,7 @@ interface ApiRequestInit extends Omit<RequestInit, 'credentials' | 'headers'> {
 /** The single door to the review API: every call carries the session cookie
     (cross-origin VITE_API_URL deployments drop it without 'include') and the
     stub identity, and every 401 is checked for session expiry. */
-async function apiFetch(path: string, init: ApiRequestInit = {}): Promise<Response> {
+export async function apiFetch(path: string, init: ApiRequestInit = {}): Promise<Response> {
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
     credentials: CREDENTIALS,

@@ -5,12 +5,10 @@
     the wire payload is only trusted field by field. */
 
 import {
-  API_BASE,
-  CREDENTIALS,
+  apiFetch,
   employeeFrom,
   envelopeFields,
   envelopeOf,
-  identityHeaders,
   isRecord,
   reviewStatusFrom,
   selfEvaluationFrom,
@@ -117,10 +115,7 @@ export async function fetchManagerReportees(
   const queryString = params.size > 0 ? `?${params.toString()}` : ''
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/manager/reportees${queryString}`, {
-      headers: identityHeaders(),
-      credentials: CREDENTIALS,
-    })
+    response = await apiFetch(`/api/manager/reportees${queryString}`)
   } catch {
     return { ok: false, ...NETWORK_UNAVAILABLE }
   }
@@ -170,10 +165,7 @@ export async function fetchReporteeExportForms(
 ): Promise<ReviewDocumentsResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/manager/reportees/export/forms${managerExportParams(query)}`,
-      { headers: identityHeaders(), credentials: CREDENTIALS },
-    )
+    response = await apiFetch(`/api/manager/reportees/export/forms${managerExportParams(query)}`)
   } catch {
     return { ok: false, ...NETWORK_UNAVAILABLE }
   }
@@ -198,10 +190,7 @@ export async function fetchReporteeStatusCsv(
 ): Promise<RosterCsvExportResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/manager/reportees/export/status${managerExportParams(query)}`,
-      { headers: identityHeaders(), credentials: CREDENTIALS },
-    )
+    response = await apiFetch(`/api/manager/reportees/export/status${managerExportParams(query)}`)
   } catch {
     return { ok: false, ...NETWORK_UNAVAILABLE }
   }
@@ -233,9 +222,9 @@ export async function sendReporteeReminder(
 ): Promise<ManagerReminderResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/reminder`,
-      { method: 'POST', credentials: CREDENTIALS, headers: identityHeaders() },
+    response = await apiFetch(
+      `/api/manager/reportees/${encodeURIComponent(employeeId)}/reminder`,
+      { method: 'POST' },
     )
   } catch {
     return { ok: false, ...NETWORK_UNAVAILABLE }
@@ -259,10 +248,7 @@ export async function sendReporteeReminder(
 export async function fetchManagerStatus(): Promise<ManagerStatusResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/manager/status`, {
-      headers: identityHeaders(),
-      credentials: CREDENTIALS,
-    })
+    response = await apiFetch('/api/manager/status')
   } catch {
     return { ok: false, ...NETWORK_UNAVAILABLE }
   }
@@ -278,10 +264,7 @@ export async function fetchReporteeEvaluation(
 ): Promise<SelfEvaluationApiResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/evaluation`,
-      { headers: identityHeaders(), credentials: CREDENTIALS },
-    )
+    response = await apiFetch(`/api/manager/reportees/${encodeURIComponent(employeeId)}/evaluation`)
   } catch {
     return { ok: false, ...NETWORK_UNAVAILABLE }
   }
@@ -297,10 +280,7 @@ export async function fetchReporteeDocuments(
 ): Promise<SupportingDocumentListResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/documents`,
-      { headers: identityHeaders(), credentials: CREDENTIALS },
-    )
+    response = await apiFetch(`/api/manager/reportees/${encodeURIComponent(employeeId)}/documents`)
   } catch {
     return { ok: false, ...NETWORK_UNAVAILABLE }
   }
@@ -326,10 +306,7 @@ export async function downloadReporteeDocument(
 ): Promise<SupportingDocumentDownloadResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/documents/${documentId}/content`,
-      { credentials: CREDENTIALS, headers: identityHeaders() },
-    )
+    response = await apiFetch(`/api/manager/reportees/${encodeURIComponent(employeeId)}/documents/${documentId}/content`)
   } catch {
     return { ok: false, ...NETWORK_UNAVAILABLE }
   }
@@ -373,10 +350,7 @@ export async function fetchReporteeDocumentSummary(
 ): Promise<ReporteeDocumentSummaryResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/documents/summary`,
-      { headers: identityHeaders(), credentials: CREDENTIALS },
-    )
+    response = await apiFetch(`/api/manager/reportees/${encodeURIComponent(employeeId)}/documents/summary`)
   } catch {
     return { ok: false, ...NETWORK_UNAVAILABLE }
   }
@@ -405,12 +379,11 @@ export async function fetchConsolidatedSummary(
 ): Promise<ConsolidatedSummaryResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/documents/consolidated-summary`,
+    response = await apiFetch(
+      `/api/manager/reportees/${encodeURIComponent(employeeId)}/documents/consolidated-summary`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...identityHeaders() },
-        credentials: CREDENTIALS,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ summaries }),
       },
     )
@@ -432,12 +405,11 @@ export async function saveManagerComments(
 ): Promise<SelfEvaluationApiResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/manager-comments`,
+    response = await apiFetch(
+      `/api/manager/reportees/${encodeURIComponent(employeeId)}/manager-comments`,
       {
         method: 'PATCH',
-        credentials: CREDENTIALS,
-        headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
       },
     )
@@ -455,12 +427,11 @@ export async function submitReporteeReview(
 ): Promise<SelfEvaluationApiResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/manager/reportees/${encodeURIComponent(employeeId)}/submit-review`,
+    response = await apiFetch(
+      `/api/manager/reportees/${encodeURIComponent(employeeId)}/submit-review`,
       {
         method: 'POST',
-        credentials: CREDENTIALS,
-        headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+        headers: { 'Content-Type': 'application/json' },
       },
     )
   } catch {
@@ -473,10 +444,7 @@ export async function submitReporteeReview(
 export async function fetchManagerMeetings(): Promise<ManagerMeetingsResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/manager/meetings`, {
-      headers: identityHeaders(),
-      credentials: CREDENTIALS,
-    })
+    response = await apiFetch('/api/manager/meetings')
   } catch {
     return { ok: false, ...NETWORK_UNAVAILABLE }
   }
@@ -501,10 +469,9 @@ export async function createManagerMeeting(draft: {
 }): Promise<ManagerMeetingCreateResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/manager/meetings`, {
+    response = await apiFetch('/api/manager/meetings', {
       method: 'POST',
-      credentials: CREDENTIALS,
-      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(draft),
     })
   } catch {
@@ -525,10 +492,8 @@ export async function cancelManagerMeeting(
 ): Promise<ManagerMeetingCreateResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/manager/meetings/${meetingId}/cancel`, {
+    response = await apiFetch(`/api/manager/meetings/${meetingId}/cancel`, {
       method: 'POST',
-      credentials: CREDENTIALS,
-      headers: identityHeaders(),
     })
   } catch {
     return { ok: false, ...NETWORK_UNAVAILABLE }
@@ -572,10 +537,7 @@ function delegationFrom(value: unknown): DelegationWire | null {
 export async function fetchMyCoverage(): Promise<DelegationsResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/manager/delegations`, {
-      headers: identityHeaders(),
-      credentials: CREDENTIALS,
-    })
+    response = await apiFetch('/api/manager/delegations')
   } catch {
     return { ok: false, ...NETWORK_UNAVAILABLE }
   }
@@ -605,10 +567,9 @@ export async function assignCoverage(
 ): Promise<DelegationAssignResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/manager/delegations`, {
+    response = await apiFetch('/api/manager/delegations', {
       method: 'POST',
-      credentials: CREDENTIALS,
-      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(draft),
     })
   } catch {
@@ -626,10 +587,8 @@ export async function assignCoverage(
 export async function endManagerCoverage(delegationId: number): Promise<DelegationAssignResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/manager/delegations/${delegationId}/end`, {
+    response = await apiFetch(`/api/manager/delegations/${delegationId}/end`, {
       method: 'POST',
-      credentials: CREDENTIALS,
-      headers: identityHeaders(),
     })
   } catch {
     return { ok: false, ...NETWORK_UNAVAILABLE }
@@ -669,10 +628,7 @@ export async function fetchDelegatedReviews(
   const queryString = params.size > 0 ? `?${params.toString()}` : ''
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/manager/delegated-reviews${queryString}`, {
-      headers: identityHeaders(),
-      credentials: CREDENTIALS,
-    })
+    response = await apiFetch(`/api/manager/delegated-reviews${queryString}`)
   } catch {
     return { ok: false, ...NETWORK_UNAVAILABLE }
   }
@@ -694,10 +650,7 @@ export async function fetchDelegatedEvaluation(
 ): Promise<SelfEvaluationApiResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/manager/delegated-reviews/${encodeURIComponent(employeeId)}/evaluation`,
-      { headers: identityHeaders(), credentials: CREDENTIALS },
-    )
+    response = await apiFetch(`/api/manager/delegated-reviews/${encodeURIComponent(employeeId)}/evaluation`)
   } catch {
     return { ok: false, ...NETWORK_UNAVAILABLE }
   }
@@ -712,12 +665,11 @@ export async function saveDelegatedComments(
 ): Promise<SelfEvaluationApiResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/manager/delegated-reviews/${encodeURIComponent(employeeId)}/manager-comments`,
+    response = await apiFetch(
+      `/api/manager/delegated-reviews/${encodeURIComponent(employeeId)}/manager-comments`,
       {
         method: 'PATCH',
-        credentials: CREDENTIALS,
-        headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
       },
     )
