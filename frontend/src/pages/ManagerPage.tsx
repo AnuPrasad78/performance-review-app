@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import iconInfoDelegation from '../assets/icon-info-delegation.svg'
 import { Button } from '../components/atoms/Button'
 import { useAuth } from '../state/AuthContext'
 import { ReporteesBoard } from '../components/organisms/ReporteesBoard'
@@ -13,6 +14,7 @@ import { MeetingScheduler } from '../components/organisms/MeetingScheduler'
 import { MeetingList } from '../components/organisms/MeetingList'
 import { useManagerReportees } from '../hooks/useManagerReportees'
 import { fetchCycleSettings } from '../lib/api'
+import { formatIsoDate } from '../lib/dates'
 import { saveTableExport, EXPORT_FORMATS, type ExportFormat } from '../lib/tableExport'
 import type { AppliedFilter } from '../lib/exportFilters'
 import { saveReviewsZip } from '../lib/reviewDownloads'
@@ -650,20 +652,38 @@ function ReviewsSection({
   const coverageStrip =
     activeCoverage !== null ? (
       <div className="coverage-strip" role="status">
-        <strong>Away cover planned</strong>
-        <span>
-          {activeCoverage.delegate.name} will review{' '}
-          {activeCoverage.teamWide
-            ? 'your whole team'
-            : `${activeCoverage.coveringEmployees.length} member(s)`}{' '}
-          {activeCoverage.startsOn !== null ? `from ${formatSlashDate(activeCoverage.startsOn)} ` : ''}
-          {activeCoverage.endsOn !== null ? `until ${formatSlashDate(activeCoverage.endsOn)}` : ''}.
-        </span>
+        <img className="coverage-strip__icon" src={iconInfoDelegation} alt="" width={36} height={36} />
+        <div className="coverage-strip__body">
+          <strong>You set up Delegation for your team members.</strong>
+          <span>
+            <strong>{activeCoverage.delegate.name}</strong> will review{' '}
+            {activeCoverage.teamWide
+              ? 'your whole team'
+              : `${activeCoverage.coveringEmployees.length} member(s)`}{' '}
+            {activeCoverage.startsOn !== null ? (
+              <>
+                from <strong>{formatIsoDate(activeCoverage.startsOn)}</strong>{' '}
+              </>
+            ) : null}
+            {activeCoverage.endsOn !== null ? (
+              <>
+                until <strong>{formatIsoDate(activeCoverage.endsOn)}</strong>
+              </>
+            ) : null}
+            .
+          </span>
+        </div>
         <div className="coverage-strip__actions">
           <Button size="sm" variant="ghost" onClick={() => setCoverageModalOpen(true)}>
             Change
           </Button>
-          <Button size="sm" variant="ghost" busy={coverageBusy} onClick={() => endCoverage(activeCoverage.delegationId)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="coverage-strip__end"
+            busy={coverageBusy}
+            onClick={() => endCoverage(activeCoverage.delegationId)}
+          >
             End cover
           </Button>
         </div>
@@ -888,15 +908,6 @@ function ReviewsSection({
       ) : null}
     </div>
   )
-}
-
-/** The cover strip shows its dates as "12-22-2026", not the company's
-    spelled-out standard — this strip is the one spot the raw numeric form
-    is wanted. */
-function formatSlashDate(isoDate: string): string {
-  const [year, month, day] = isoDate.split('-')
-  if (year === undefined || month === undefined || day === undefined) return isoDate
-  return `${month}-${day}-${year}`
 }
 
 // Meetings tab ---------------------------------------------------------------
