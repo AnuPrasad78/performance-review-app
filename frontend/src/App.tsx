@@ -132,7 +132,11 @@ function ManagerShell({ children }: { children: ReactNode }): ReactNode {
   return (
     <SessionProfileProvider>
       <ManagerProfileBridge />
-      <AppShell brandLabel="MyPerformance Hub" navSections={MANAGER_NAV_SECTIONS}>
+      <AppShell
+        brandLabel="MyPerformance Hub"
+        navSections={MANAGER_NAV_SECTIONS}
+        navClassName="header-nav--manager"
+      >
         {children}
       </AppShell>
     </SessionProfileProvider>

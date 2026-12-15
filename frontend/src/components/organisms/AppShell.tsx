@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '../atoms/Icon'
 import { BrandBar } from './BrandBar'
@@ -26,10 +26,14 @@ export interface AppShellProps {
   brandLabel?: string
   /** Single-page shells render without the drawer; nav sections opt the shell back in. */
   navSections?: readonly NavSection[]
+  /** An extra class on the header nav — the persona layer's own styling
+      (the manager theme) rides here rather than on the page wrapper, so it
+      holds wherever the shell renders, the /dashboard wrap included. */
+  navClassName?: string
   children: ReactNode
 }
 
-export function AppShell({ brandLabel, navSections, children }: AppShellProps) {
+export function AppShell({ brandLabel, navSections, navClassName, children }: AppShellProps) {
   const hasDrawer = navSections !== undefined && navSections.length > 0
   const [navOpen, setNavOpen] = useState(false)
   const { session } = useAuth()
@@ -47,7 +51,11 @@ export function AppShell({ brandLabel, navSections, children }: AppShellProps) {
 
   return (
     <div className="admin-scale">
-      <BrandBar label={brandLabel ?? 'MyPerformance Hub'} leading={drawerOpener} />
+      <BrandBar
+        label={brandLabel ?? 'MyPerformance Hub'}
+        leading={drawerOpener}
+        nav={hasDrawer ? <HeaderNav sections={navSections} className={navClassName} /> : undefined}
+      />
       <main className="content">{children}</main>
       {hasDrawer && navOpen ? (
         <>
@@ -101,6 +109,82 @@ export function AppShell({ brandLabel, navSections, children }: AppShellProps) {
             </nav>
           </div>
         </>
+      ) : null}
+    </div>
+  )
+}
+
+/** The desktop half of the navigation: the drawer's sections inline across
+    the header, one link per section. A grouped section (Notify → Nudge ·
+    Logs) renders a toggle that opens onto its children; the route change
+    the child link causes closes the menu. Below 900px the stylesheet hides
+    this nav and the drawer owns the wayfinding again. */
+function HeaderNav({ sections, className }: { sections: readonly NavSection[]; className?: string }): ReactNode {
+  return (
+    <nav className={className === undefined ? 'header-nav' : `header-nav ${className}`} aria-label="Primary">
+      {sections.map((section) =>
+        section.children === undefined || section.children.length === 0 ? (
+          <NavLink
+            key={section.to}
+            to={section.to}
+            className={({ isActive }) => `header-nav__item${isActive ? ' is-active' : ''}`}
+          >
+            <Icon name={section.icon} size={16} />
+            <span className="nav-item__label">{section.label}</span>
+          </NavLink>
+        ) : (
+          <HeaderGroup key={section.to} section={section} items={section.children} />
+        ),
+      )}
+    </nav>
+  )
+}
+
+function HeaderGroup({
+  section,
+  items,
+}: {
+  section: NavSection
+  items: readonly NavSubItem[]
+}): ReactNode {
+  const { pathname } = useLocation()
+  const [open, setOpen] = useState(false)
+  // The navigation itself closes the menu: whichever child answers the read
+  // moves the route, and the route is the one thing a click always changes.
+  useEffect(() => {
+    setOpen(false)
+  }, [pathname])
+  const activeChild = items.some((child) => pathname.startsWith(child.to))
+  const firstChild = items[0]
+  if (firstChild === undefined) return null
+  return (
+    <div className="header-nav__group">
+      <button
+        type="button"
+        className={`header-nav__item${activeChild ? ' is-active' : ''}`}
+        aria-expanded={open}
+        onClick={() => setOpen((previous) => !previous)}
+      >
+        <Icon name={section.icon} size={16} />
+        <span className="nav-item__label">{section.label}</span>
+        <span className="nav-item__caret" aria-hidden="true">
+          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={12} />
+        </span>
+      </button>
+      {open ? (
+        <div className="header-nav__menu">
+          {items.map((child) => (
+            <NavLink
+              key={child.to}
+              to={child.to}
+              end
+              className={({ isActive }) => `header-nav__item${isActive ? ' is-active' : ''}`}
+              onClick={() => setOpen(false)}
+            >
+              <span className="nav-item__label">{child.label}</span>
+            </NavLink>
+          ))}
+        </div>
       ) : null}
     </div>
   )

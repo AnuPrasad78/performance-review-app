@@ -662,6 +662,62 @@
 
 .page-stack { display: flex; flex-direction: column; gap: 14.4px; }
 
+/* header nav — the drawer's sections inline across the brand bar at desktop
+   widths; below 900px it yields to the drawer, and the drawer opener yields
+   above it. Narrow windows scroll the row instead of wrapping it. */
+.header-nav {
+  display: flex;
+  align-items: center;
+  gap: 2.4px;
+  margin-left: 19.2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.header-nav::-webkit-scrollbar { display: none; }
+.header-nav__item {
+  display: flex;
+  align-items: center;
+  gap: 7.2px;
+  flex: none;
+  padding: 7.2px 11.2px;
+  font-size: 12.8px;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.header-nav__item:hover { background: var(--teal-wash); color: var(--teal-deep); }
+.header-nav__item.is-active { background: var(--teal-wash); color: var(--teal-deep); }
+.header-nav__group { position: relative; flex: none; }
+.header-nav__menu {
+  position: absolute;
+  top: calc(100% + 4.8px);
+  left: 0;
+  z-index: 46;
+  min-width: 176px;
+  display: flex;
+  flex-direction: column;
+  gap: 2.4px;
+  padding: 4.8px;
+  background: var(--surface);
+  border: 0.8px solid var(--hairline-2);
+  border-radius: 8px;
+  box-shadow: 0 8px 22px rgba(8, 24, 32, 0.14);
+}
+.header-nav__menu .header-nav__item { width: 100%; }
+.header-nav__item .nav-item__caret { color: var(--ink-3); }
+
+@media (max-width: 899.98px) {
+  .header-nav { display: none; }
+}
+@media (min-width: 900px) {
+  .brand-bar .icon-btn[aria-label='Open navigation'] { display: none; }
+}
+
 @media (max-width: 860px) {
   .header__user { display: none; }
   .page { padding: 16px 12.8px 38.4px; }

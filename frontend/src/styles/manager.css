@@ -76,6 +76,26 @@
 .theme-manager .drawer__group .nav-item--group { border-left: none; }
 .theme-manager .drawer__submenu .nav-item--sub.is-active { color: var(--teal-deep); background: var(--wash); border-radius: 10px; }
 
+/* the same spec treatment carries into the header nav — pill rounds on the
+   wash, no ui.md left border. The rules hang off the nav's own class, not
+   the page's theme wrapper: the dashboard wrap renders the manager shell
+   outside .theme-manager, and its chrome must read the same. */
+.header-nav--manager .header-nav__item {
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-size: 14px;
+  /* every item carries the 1px so the hover/active states never resize it */
+  border: 1px solid transparent;
+}
+.header-nav--manager .header-nav__item:hover {
+  background: var(--surface);
+  color: var(--teal-deep);
+}
+.header-nav--manager .header-nav__item.is-active {
+  background: var(--surface);
+  color: var(--teal-deep);
+}
+
 /* avatar — circle on the wash, teal initials (spec: 42px panels, round) */
 .theme-manager .avatar {
   background: var(--wash);
