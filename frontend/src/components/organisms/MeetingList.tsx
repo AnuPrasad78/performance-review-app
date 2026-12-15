@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Button } from '../atoms/Button'
 import { Card } from '../atoms/Card'
 import { Modal } from '../molecules/Modal'
+import { TableSkeleton } from '../molecules/TableSkeleton'
+import { useDelaySkeleton } from '../../hooks/useDelaySkeleton'
 import { formatInstant } from '../../lib/dates'
 import type { ManagerMeeting } from '../../lib/types'
 
@@ -29,12 +31,19 @@ const when = (meeting: ManagerMeeting): string => {
     order, each with its cancel confirm. Empty state names the next move. */
 export function MeetingList({ meetings, loaded, busy, onCancel }: MeetingListProps) {
   const [pendingCancel, setPendingCancel] = useState<number | null>(null)
+  /** Placeholder bands wait 180ms before showing — fast answers never flash. */
+  const skeletonVisible = useDelaySkeleton(!loaded)
   return (
     <>
       <Card caption="Upcoming meetings" captionAccent>
         {!loaded ? (
-          <div className="table__empty" role="status">
-            <span aria-hidden="true">Loading your schedule …</span>
+          <div role="status">
+            <span className="sr-only">Loading your schedule.</span>
+            {skeletonVisible ? (
+              <TableSkeleton
+                columns={[{ weight: 1.8 }, { weight: 1.6 }, { weight: 2 }, { weight: 1 }, { weight: 0.8 }]}
+              />
+            ) : null}
           </div>
         ) : meetings.length === 0 ? (
           <div className="table__empty">

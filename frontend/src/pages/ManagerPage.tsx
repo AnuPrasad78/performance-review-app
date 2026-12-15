@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import iconInfoDelegation from '../assets/icon-info-delegation.svg'
 import { Button } from '../components/atoms/Button'
+import { Card } from '../components/atoms/Card'
+import { Skeleton } from '../components/atoms/Skeleton'
+import { ReviewRowSkeleton } from '../components/molecules/ReviewRowSkeleton'
+import { useDelaySkeleton } from '../hooks/useDelaySkeleton'
 import { useAuth } from '../state/AuthContext'
 import { ReporteesBoard } from '../components/organisms/ReporteesBoard'
 import { DelegatedReviewsBoard } from '../components/organisms/DelegatedReviewsBoard'
@@ -171,6 +175,27 @@ function ReviewsSection({
   })
   const [boardBusy, setBoardBusy] = useState(false)
   const [boardError, setBoardError] = useState<string | null>(null)
+  /** Placeholder bands wait 180ms before showing — fast answers never flash;
+      the board's own first read counts too (a filter narrowing to an empty
+      first page travels the same road). */
+  const boardSkeletonVisible = useDelaySkeleton(!loaded || (boardBusy && boardPage.reportees.length === 0))
+  /** The team card as it loads: the caption, the search band and the row
+      shells — the exact shape the real board renders once it answers. */
+  const teamBoardSkeleton = (
+    <Card caption="Your direct reports" captionAccent role="status">
+      <span className="sr-only">Loading your team.</span>
+      {boardSkeletonVisible ? (
+        <>
+          <Skeleton height="38.4px" />
+          <div>
+            {Array.from({ length: 6 }).map((_, index) => (
+              <ReviewRowSkeleton key={index} />
+            ))}
+          </div>
+        </>
+      ) : null}
+    </Card>
+  )
 
   // The board read keys off the query's content, not its identity: a facet
   // select that re-sets the same word must re-fetch exactly nothing.
@@ -334,6 +359,31 @@ function ReviewsSection({
   const [openId, setOpenId] = useState<string | null>(initialOpenId)
   const [document, setDocument] = useState<SelfEvaluationWire | null>(null)
   const [docError, setDocError] = useState<string | null>(null)
+  /** The open review's placeholder: the submission view's own shape — the
+      back action, then the question cards with their response and comments
+      bands — while the document read travels. */
+  const reviewSkeletonVisible = useDelaySkeleton(openId !== null && document === null && docError === null)
+  const openingReviewSkeleton = (
+    <div className="page-stack" role="status">
+      <span className="sr-only">Opening the review.</span>
+      {reviewSkeletonVisible ? (
+        <>
+          <div className="skeleton-row">
+            <Skeleton height="32px" width="104px" />
+          </div>
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div className="card card--padded" key={index}>
+              <Skeleton height="11.2px" width="34%" />
+              <div className="dashboard-skeleton__question">
+                <Skeleton height="9.6px" width="62%" />
+                <Skeleton height="96px" />
+              </div>
+            </div>
+          ))}
+        </>
+      ) : null}
+    </div>
+  )
   const [busy, setBusy] = useState(false)
   const [documents, setDocuments] = useState<readonly SupportingDocument[]>([])
   const [docsLoading, setDocsLoading] = useState(false)
@@ -365,6 +415,24 @@ function ReviewsSection({
   const [delegatedError, setDelegatedError] = useState<string | null>(null)
   const [delegatedOpenId, setDelegatedOpenId] = useState<string | null>(null)
   const [delegatedDocument, setDelegatedDocument] = useState<SelfEvaluationWire | null>(null)
+  /** Placeholder bands for the covered board's first read — the same row
+      shells, minus the search band and with the covered row's lone verb. */
+  const delegatedSkeletonVisible = useDelaySkeleton(!delegatedLoaded)
+  const delegatedBoardSkeleton = (
+    <Card caption="Delegated to me" captionAccent role="status">
+      <span className="sr-only">Loading covered reviews.</span>
+      {delegatedSkeletonVisible ? (
+        <>
+          <Skeleton height="9.6px" width="55%" />
+          <div>
+            {Array.from({ length: 5 }).map((_, index) => (
+              <ReviewRowSkeleton key={index} buttons={1} />
+            ))}
+          </div>
+        </>
+      ) : null}
+    </Card>
+  )
 
   useEffect(() => {
     void fetchMyCoverage().then((result) => {
@@ -758,9 +826,7 @@ function ReviewsSection({
       <div className="page-stack">
         {tabsHeader}
         {!delegatedLoaded ? (
-          <div className="table__empty" role="status">
-            <span aria-hidden="true">Loading covered reviews …</span>
-          </div>
+          delegatedBoardSkeleton
         ) : (
           <DelegatedReviewsBoard
             reviews={delegatedBoard.reviews}
@@ -815,18 +881,10 @@ function ReviewsSection({
   // The review was asked for but its document is still in flight — hold the
   // board back so a Back-navigation never flashes the team list first.
   if (openId !== null && document === null && docError === null) {
-    return (
-      <div className="table__empty" role="status">
-        <span aria-hidden="true">Opening the review …</span>
-      </div>
-    )
+    return openingReviewSkeleton
   }
   if (!loaded) {
-    return (
-      <div className="table__empty" role="status">
-        <span aria-hidden="true">Loading your team …</span>
-      </div>
-    )
+    return teamBoardSkeleton
   }
   return (
     <div className="page-stack">
@@ -842,9 +900,7 @@ function ReviewsSection({
         </p>
       ) : null}
       {boardBusy && boardPage.reportees.length === 0 ? (
-        <div className="table__empty" role="status">
-          <span aria-hidden="true">Loading your team …</span>
-        </div>
+        teamBoardSkeleton
       ) : boardPage.reportees.length === 0 && reportees.length > 0 ? (
         <div className="table__empty">No one matches. Try another filter.</div>
       ) : (
