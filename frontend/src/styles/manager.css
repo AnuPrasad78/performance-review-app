@@ -151,6 +151,7 @@
    manager pages read as white cards floating over the backdrop: the dark
    digital-city gradient the employee dashboard's band uses */
 .theme-manager .card { background: var(--surface); border: 1px solid var(--line-grey); border-radius: 14px; }
+.theme-manager .manager-submission > .card + .card { margin-top: 22px; }
 .theme-manager {
   background: linear-gradient(180deg, rgba(8, 24, 32, 0.86) 0%, rgba(8, 24, 32, 0.92) 46.36%, rgba(8, 24, 32, 0.91) 103.03%),
     url('../assets/manager-backdrop.jpg') center 35% / cover no-repeat fixed;
@@ -321,20 +322,50 @@
 /* the away-cover strip (§3.1.4): wash band, bold lead, actions right */
 .theme-manager .coverage-strip {
   display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 16px;
   align-items: center;
-  background: var(--wash);
-  border-radius: 12px;
-  padding: 12px 16px;
+  background: #eaf4fd;
+  border-style: solid;
+  border-color: #3b82c4;
+  border-width: 1px 1px 1px 4px;
+  border-radius: 16px;
+  padding: 14px 16px;
   font-size: 14px;
 }
-.theme-manager .coverage-strip > span { flex: 1 1 auto; }
+.theme-manager .coverage-strip__icon { flex: none; }
+.theme-manager .coverage-strip__body { flex: 1 1 auto; display: grid; gap: 4px; }
+.theme-manager .coverage-strip__body > strong { font-size: 13px; line-height: 19.5px; font-weight: 700; color: #1d4a75; }
+.theme-manager .coverage-strip__body > span {
+  font-size: 12px;
+  line-height: 16.5px;
+  font-weight: 400;
+  color: #263e3e;
+}
+.theme-manager .coverage-strip__body > span > strong { font-weight: 600; }
 .theme-manager .coverage-strip__actions {
   display: flex;
   gap: 8px;
-  flex-wrap: wrap;
+  align-items: center;
+  flex: none;
 }
+.theme-manager .coverage-strip__actions .btn--ghost {
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  line-height: 16px;
+  background: #ffffff;
+  border-color: #9cc3e6;
+  color: #1d4a75;
+}
+.theme-manager .coverage-strip__actions .btn--ghost:hover:not(:disabled) { background: #ffffff; border-color: #9cc3e6; color: #1d4a75; }
+.theme-manager .coverage-strip__actions .coverage-strip__end {
+  border-color: transparent;
+  background: transparent;
+  color: #b4483e;
+  font-weight: 600;
+}
+.theme-manager .coverage-strip__actions .coverage-strip__end:hover:not(:disabled) { border-color: transparent; background: transparent; color: #b4483e; }
+.theme-manager .coverage-strip__actions .coverage-strip__end:disabled { border-color: transparent; background: transparent; color: #b4483e; }
 
 /* the team list: one white card of divider rows (the mock), each row an
    avatar–body–actions grid; the delegated board shares the anatomy */

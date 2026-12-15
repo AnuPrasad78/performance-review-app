@@ -349,7 +349,7 @@ export function ManagerSubmissionView({
   const hasDocuments = !docsLoading && documents.length > 0
 
   return (
-    <div onBlur={() => autoSave.settle()}>
+    <div className="manager-submission" onBlur={() => autoSave.settle()}>
       <div className="form-actions wizard-actions">
         <Button variant="ghost" onClick={onBack}>
           Back to team

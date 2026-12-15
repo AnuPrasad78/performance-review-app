@@ -20,6 +20,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Identity,
+    Index,
     Text,
     UniqueConstraint,
     func,
@@ -33,6 +34,7 @@ from app.models.base import Base
 class DocumentSummaryRecord(Base):
     __tablename__ = "document_summaries"
     __table_args__ = (
+        Index("idx_document_summaries_evaluation", "evaluation_id"),
         UniqueConstraint("evaluation_id", name="document_summaries_evaluation_key"),
     )
 

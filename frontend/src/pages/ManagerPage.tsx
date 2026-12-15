@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import iconInfoDelegation from '../assets/icon-info-delegation.svg'
 import { Button } from '../components/atoms/Button'
 import { useAuth } from '../state/AuthContext'
 import { ReporteesBoard } from '../components/organisms/ReporteesBoard'
@@ -13,6 +14,7 @@ import { MeetingScheduler } from '../components/organisms/MeetingScheduler'
 import { MeetingList } from '../components/organisms/MeetingList'
 import { useManagerReportees } from '../hooks/useManagerReportees'
 import { fetchCycleSettings } from '../lib/api'
+import { formatIsoDate } from '../lib/dates'
 import { saveTableExport, EXPORT_FORMATS, type ExportFormat } from '../lib/tableExport'
 import type { AppliedFilter } from '../lib/exportFilters'
 import { saveReviewsZip } from '../lib/reviewDownloads'
@@ -159,7 +161,7 @@ function ReviewsSection({
   // whole team from the unpaginated hook read.
   const [statusFilter, setStatusFilter] = useState<readonly ReviewStatus[] | null>(null)
   const [query, setQuery] = useState('')
-  const [facets, setFacets] = useState<ManagerBoardFacets>({ account: '', project: '', businessUnit: '' })
+  const [facets, setFacets] = useState<ManagerBoardFacets>({ account: '', project: '', businessUnit: '', location: '' })
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const debouncedQuery = useDebouncedValue(query, 300)
@@ -183,6 +185,7 @@ function ReviewsSection({
       account: facets.account,
       project: facets.project,
       businessUnit: facets.businessUnit,
+      location: facets.location,
     }).then((result) => {
       if (cancelled) return
       setBoardBusy(false)
@@ -239,6 +242,7 @@ function ReviewsSection({
     account: facets.account,
     project: facets.project,
     businessUnit: facets.businessUnit,
+    location: facets.location,
   }
   const pickedIds = selectedIds.size > 0 ? [...selectedIds] : undefined
 
@@ -308,6 +312,7 @@ function ReviewsSection({
         if (facets.account !== '') filters.push({ key: 'currentAccount', label: 'Current account', value: facets.account })
         if (facets.project !== '') filters.push({ key: 'project', label: 'Project', value: facets.project })
         if (facets.businessUnit !== '') filters.push({ key: 'businessUnit', label: 'Business unit', value: facets.businessUnit })
+        if (facets.location !== '') filters.push({ key: 'location', label: 'Location', value: facets.location })
         if (statusFilter !== null) filters.push({ key: 'status', label: 'Form status', value: statusFilter.join(', ') })
         // The key is unread on this path — only the file name and PDF heading consume it.
         if (pickedIds !== undefined) filters.push({ key: 'status', label: 'Selected employees', value: `${pickedIds.length}` })
@@ -644,8 +649,49 @@ function ReviewsSection({
     return { ok: false, detail: result.detail }
   }
 
+  const coverageStrip =
+    activeCoverage !== null ? (
+      <div className="coverage-strip" role="status">
+        <img className="coverage-strip__icon" src={iconInfoDelegation} alt="" width={36} height={36} />
+        <div className="coverage-strip__body">
+          <strong>You set up Delegation for your team members.</strong>
+          <span>
+            <strong>{activeCoverage.delegate.name}</strong> will review{' '}
+            {activeCoverage.teamWide
+              ? 'your whole team'
+              : `${activeCoverage.coveringEmployees.length} member(s)`}{' '}
+            {activeCoverage.startsOn !== null ? (
+              <>
+                from <strong>{formatIsoDate(activeCoverage.startsOn)}</strong>{' '}
+              </>
+            ) : null}
+            {activeCoverage.endsOn !== null ? (
+              <>
+                until <strong>{formatIsoDate(activeCoverage.endsOn)}</strong>
+              </>
+            ) : null}
+            .
+          </span>
+        </div>
+        <div className="coverage-strip__actions">
+          <Button size="sm" variant="ghost" onClick={() => setCoverageModalOpen(true)}>
+            Change
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="coverage-strip__end"
+            busy={coverageBusy}
+            onClick={() => endCoverage(activeCoverage.delegationId)}
+          >
+            End cover
+          </Button>
+        </div>
+      </div>
+    ) : null
+
   const tabsRow = (
-    <div style={{ display: 'flex', gap: 8, paddingTop: 20, alignContent: 'flex-start', justifyContent: 'space-between' }}>
+    <div style={{ display: 'flex', gap: 8, paddingTop: 30, alignContent: 'flex-start', justifyContent: 'space-between' }}>
       <div style={{ display: 'flex', gap: 8 }}>
         <Button
           variant={tab === 'team' ? 'primary' : 'ghost'}
@@ -661,7 +707,9 @@ function ReviewsSection({
         </Button>
       </div>
       <Button variant="ghost" onClick={() => setCoverageModalOpen(true)}>
-        {activeCoverage === null ? 'Coverage & Delegation' : 'Away cover planned'}
+        {activeCoverage !== null && activeCoverage.coveringEmployees.length > 0
+          ? `Set up delegation (${activeCoverage.coveringEmployees.length})`
+          : 'Set up delegation'}
       </Button>
     </div>
   )
@@ -671,7 +719,12 @@ function ReviewsSection({
       <ManagerOverviewHeader
         managerName={session?.name ?? null}
         reportees={reportees}
-        toolbar={tabsRow}
+        toolbar={
+          <>
+            {coverageStrip}
+            {tabsRow}
+          </>
+        }
         delegated={delegated}
         dueDate={dueDate}
         filtersShown={tab === 'team'}
@@ -778,27 +831,6 @@ function ReviewsSection({
   return (
     <div className="page-stack">
       {tabsHeader}
-      {activeCoverage !== null ? (
-        <div className="coverage-strip" role="status">
-          <strong>Away cover planned</strong>
-          <span>
-            {activeCoverage.delegate.name} will review{' '}
-            {activeCoverage.teamWide
-              ? 'your whole team'
-              : `${activeCoverage.coveringEmployees.length} member(s)`}{' '}
-            {activeCoverage.startsOn !== null ? `from ${activeCoverage.startsOn} ` : ''}
-            {activeCoverage.endsOn !== null ? `until ${activeCoverage.endsOn}` : ''}.
-          </span>
-          <div className="coverage-strip__actions">
-            <Button size="sm" variant="ghost" onClick={() => setCoverageModalOpen(true)}>
-              Change
-            </Button>
-            <Button size="sm" variant="ghost" busy={coverageBusy} onClick={() => endCoverage(activeCoverage.delegationId)}>
-              End cover
-            </Button>
-          </div>
-        </div>
-      ) : null}
       {coverageError !== null && coverageLoaded ? (
         <p className="muted" role="status">
           {coverageError}

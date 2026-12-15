@@ -17,8 +17,13 @@ const MODE_LABELS: Record<ManagerMeeting['mode'], string> = {
   IN_PERSON: 'In person',
 }
 
-const when = (meeting: ManagerMeeting): string =>
-  `${formatInstant(meeting.startsAt)} – ${new Date(meeting.endsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+const when = (meeting: ManagerMeeting): string => {
+  const ends = new Date(meeting.endsAt)
+  const endClock = Number.isNaN(ends.getTime())
+    ? meeting.endsAt
+    : ends.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase()
+  return `${formatInstant(meeting.startsAt)} – ${endClock}`
+}
 
 /** The upcoming half of the meetings tab: the scheduled discussions in
     order, each with its cancel confirm. Empty state names the next move. */
@@ -42,8 +47,8 @@ export function MeetingList({ meetings, loaded, busy, onCancel }: MeetingListPro
               <tr>
                 <th scope="col">Employee</th>
                 <th scope="col">When</th>
-                <th scope="col">Mode</th>
                 <th scope="col">Title</th>
+                <th scope="col">Mode</th>
                 <th scope="col">
                   <span className="sr-only">Actions</span>
                 </th>
@@ -56,8 +61,8 @@ export function MeetingList({ meetings, loaded, busy, onCancel }: MeetingListPro
                     <strong>{meeting.employee.name}</strong>
                   </td>
                   <td>{when(meeting)}</td>
-                  <td>{MODE_LABELS[meeting.mode]}</td>
                   <td>{meeting.title === '' ? '—' : meeting.title}</td>
+                  <td>{MODE_LABELS[meeting.mode]}</td>
                   <td>
                     <Button size="sm" variant="ghost" busy={busy} onClick={() => setPendingCancel(meeting.meetingId)}>
                       Cancel
