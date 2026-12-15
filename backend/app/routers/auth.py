@@ -29,7 +29,7 @@ from app.core.auth import (
 )
 from app.core.config import Settings, get_settings
 from app.core.errors import SsoError
-from app.core.sessions import SessionClaims, issue_session
+from app.core.sessions import SESSION_TTL_SECONDS, SessionClaims, issue_session
 from app.repositories.admin_account_repository import (
     AdminAccountRepository,
     get_admin_account_repository,
@@ -168,6 +168,10 @@ def _set_session_cookie(response: Response, claims: SessionClaims, settings: Set
     response.set_cookie(
         key=settings.session_cookie_name,
         value=issue_session(claims.email, claims.name, settings.session_secret),
+        # The cookie lives exactly as long as the token inside it: without
+        # max_age it is a browser-session cookie, dropped on restart while the
+        # SPA still remembers the user — the split session of issue #54.
+        max_age=SESSION_TTL_SECONDS,
         secure=settings.environment == "prod",
         samesite="lax",
         httponly=True,

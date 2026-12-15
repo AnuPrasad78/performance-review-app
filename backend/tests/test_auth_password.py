@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.core.config import Settings, get_settings
+from app.core.sessions import SESSION_TTL_SECONDS
 from app.main import create_app
 from app.models.employee import Employee
 from app.repositories.employee_repository import get_employee_repository
@@ -107,6 +108,20 @@ def test_correct_password_signs_in_and_sets_the_session_cookie() -> None:
     adopted = client.get("/api/auth/session")
     assert adopted.status_code == 200
     assert adopted.json()["email"] == "asha_menon@emids.com"
+
+
+def test_session_cookie_outlives_a_browser_restart_for_the_token_lifetime() -> None:
+    # Issue #54: a cookie without Max-Age is dropped when the browser quits
+    # while the SPA still remembers the user — the split signed-in state.
+    client = make_client(_settings())
+    response = client.post(
+        "/api/auth/session",
+        json={"email": "asha_menon@emids.com", "password": PROVISION_PASSWORD},
+    )
+    assert response.status_code == 200
+    cookie = response.headers["set-cookie"]
+    assert cookie.startswith("pr_session=")
+    assert f"Max-Age={SESSION_TTL_SECONDS}" in cookie
 
 
 def test_off_roster_admin_signs_in_with_the_password() -> None:
