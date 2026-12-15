@@ -18,6 +18,7 @@ const {
   deactivateAdminUserMock,
   reactivateAdminUserMock,
   setAdminUserAccessMock,
+  setAdminUserScopeMock,
   fetchAdminActivityMock,
   downloadAdminActivityCsvMock,
   fetchEmployeesMock,
@@ -32,6 +33,7 @@ const {
   deactivateAdminUserMock: vi.fn(),
   reactivateAdminUserMock: vi.fn(),
   setAdminUserAccessMock: vi.fn(),
+  setAdminUserScopeMock: vi.fn(),
   fetchAdminActivityMock: vi.fn(),
   downloadAdminActivityCsvMock: vi.fn(),
   fetchEmployeesMock: vi.fn(),
@@ -49,6 +51,7 @@ vi.mock('../src/lib/api', async (importOriginal) => ({
   deactivateAdminUser: deactivateAdminUserMock,
   reactivateAdminUser: reactivateAdminUserMock,
   setAdminUserAccess: setAdminUserAccessMock,
+  setAdminUserScope: setAdminUserScopeMock,
   fetchAdminActivity: fetchAdminActivityMock,
   downloadAdminActivityCsv: downloadAdminActivityCsvMock,
   fetchEmployees: fetchEmployeesMock,
@@ -73,6 +76,9 @@ const ADMIN_ROWS: AdminUserRecord[] = [
     source: 'config',
     status: 'ACTIVE',
     accessLevel: 'full',
+    businessUnit: null,
+    businessPartner: null,
+    deliveryHead: null,
     createdBy: null,
     createdAt: null,
     deactivatedAt: null,
@@ -85,6 +91,9 @@ const ADMIN_ROWS: AdminUserRecord[] = [
     source: 'database',
     status: 'ACTIVE',
     accessLevel: 'edit',
+    businessUnit: null,
+    businessPartner: null,
+    deliveryHead: null,
     createdBy: 'boss@emids.com',
     createdAt: '2026-12-11T09:00:00Z',
     deactivatedAt: null,
@@ -243,6 +252,10 @@ beforeEach(() => {
     ok: true,
     admin: { ...ADMIN_ROWS[1], accessLevel: 'view_only' },
   })
+  setAdminUserScopeMock.mockResolvedValue({
+    ok: true,
+    admin: { ...ADMIN_ROWS[1], businessUnit: 'Claims', deliveryHead: 'Ramesh Gupta' },
+  })
   fetchAdminActivityMock.mockResolvedValue({
     ok: true,
     entries: LOG_ROWS,
@@ -254,7 +267,7 @@ beforeEach(() => {
   fetchEmployeesMock.mockResolvedValue({ ok: true, employees: [], total: 0, page: 1, pageSize: 10 })
   fetchEmployeeFacetsMock.mockResolvedValue({
     ok: true,
-    facets: { designations: [], locations: [], orgs: [], businessUnits: [], reportingManagers: [], employmentStatuses: [], currentAccounts: [], projects: [], deliveryHeads: [], deliveryManagers: [] },
+    facets: { designations: [], locations: [], orgs: [], businessUnits: ['Claims'], businessPartners: ['Priya Nair'], reportingManagers: [], employmentStatuses: [], currentAccounts: [], projects: [], deliveryHeads: ['Ramesh Gupta'], deliveryManagers: [] },
   })
   fetchReviewBoardMock.mockResolvedValue({
     ok: true,
@@ -328,6 +341,9 @@ describe('master admin — the Admin users page', () => {
       source: 'database' as const,
       status: 'ACTIVE' as const,
       accessLevel: 'full' as const,
+      businessUnit: null,
+      businessPartner: null,
+      deliveryHead: null,
       createdBy: 'boss@emids.com',
       createdAt: '2026-12-11T09:00:00Z',
       deactivatedAt: null,
@@ -361,8 +377,8 @@ describe('master admin — the Admin users page', () => {
     await user.selectOptions(within(dialog).getByLabelText('USERS ACCESS'), 'view_only')
     await user.click(within(dialog).getByRole('button', { name: 'Add admin' }))
 
-    expect(createAdminUserMock).toHaveBeenCalledWith('new.admin@emids.com', 'view_only')
-    expect(await screen.findByText('new.admin@emids.com can use the review console now.')).toBeInTheDocument()
+    expect(createAdminUserMock).toHaveBeenCalledWith('new.admin@emids.com', 'view_only', undefined, undefined, undefined)
+    expect(await screen.findByText('new.admin@emids.com can use the review console now, on All business units.')).toBeInTheDocument()
   })
 
   it('changes an access level through the dialog and reloads', async () => {
@@ -379,6 +395,29 @@ describe('master admin — the Admin users page', () => {
     expect(setAdminUserAccessMock).toHaveBeenCalledWith(1, 'view_only')
     expect(
       await screen.findByText('team.admin@emids.com now reads: View only. The change applies at their next action.'),
+    ).toBeInTheDocument()
+  })
+
+  it('changes the whole scope through the dialog and reloads', async () => {
+    render(renderSignedInAs(MASTER_SESSION, ['/admin-users']))
+    const user = userEvent.setup()
+    await screen.findByText('Admin · managed')
+
+    await user.click(screen.getByRole('button', { name: 'Scope' }))
+    const dialog = screen.getByRole('dialog', { name: 'Change scope' })
+    await user.selectOptions(within(dialog).getByLabelText('BUSINESS UNIT'), 'Claims')
+    await user.selectOptions(within(dialog).getByLabelText('DELIVERY HEAD'), 'Ramesh Gupta')
+    await user.click(within(dialog).getByRole('button', { name: 'Update scope' }))
+
+    expect(setAdminUserScopeMock).toHaveBeenCalledWith(1, {
+      businessUnit: 'Claims',
+      businessPartner: null,
+      deliveryHead: 'Ramesh Gupta',
+    })
+    expect(
+      await screen.findByText(
+        'team.admin@emids.com now works on business unit Claims · delivery head Ramesh Gupta. The change applies at their next action.',
+      ),
     ).toBeInTheDocument()
   })
 

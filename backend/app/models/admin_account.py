@@ -15,6 +15,15 @@ access_level (pr_0022) is the admin's Users-surface capability word:
 'view_only' reads the roster, 'edit' adds single-row writes, 'full' adds
 the CSV import. Masters never consult it — their level is full by
 definition. Config masters are untouchable from the app.
+
+business_unit (pr_0023) is the admin's data scope: one nullable word
+narrowing every employee-data surface to that business unit (matched as a
+comma-token, the roster cells being ", "-joined lists). business_partner
+and delivery_head (pr_0024) are the same contract on the other two
+narrowing axes — the dimensions AND together, each NULL meaning "no
+constraint on that dimension", and all three NULL the unscoped admin (the
+create-time default, every pre-existing admin's state, masters by
+definition).
 """
 
 import datetime
@@ -62,6 +71,20 @@ class AdminAccount(Base):
     access_level: Mapped[str] = mapped_column(
         String(20), default=ACCESS_LEVEL_FULL, server_default=ACCESS_LEVEL_FULL
     )
+    #: The data scope (pr_0023): the business unit this admin's console is
+    #: narrowed to, or NULL for "every business unit" — the create-time
+    #: default and every pre-existing admin's state. No CHECK and no
+    #: default on purpose: the valid words are the roster's own business
+    #: units, discovered through the facets read, so a new one must not
+    #: cost a migration; the service layer normalizes instead (blank →
+    #: NULL, over-long → admin_scope_invalid).
+    business_unit: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    #: The other two scope dimensions (pr_0024), same contract as
+    #: business_unit above but String(500): the roster's BP/DH cells are
+    #: ", "-joined multi-name lists (pr_0017) whose single names can run
+    #: long, and a scope must be able to hold any token the roster can.
+    business_partner: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    delivery_head: Mapped[str | None] = mapped_column(String(500), nullable=True)
     #: The master admin who ran the create — the ledger's "who did this".
     created_by_email: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime.datetime | None] = mapped_column(

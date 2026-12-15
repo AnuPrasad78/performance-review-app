@@ -4,6 +4,7 @@ Repositories are stubbed, so no database is involved."""
 
 from fastapi.testclient import TestClient
 
+from app.core.auth import EmployeeScope
 from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.models.employee import Employee
@@ -41,7 +42,7 @@ class _FacetStub:
         employee.email = email
         return employee
 
-    async def facet_values(self) -> RosterFacetColumns:
+    async def facet_values(self, scope: EmployeeScope | None = None) -> RosterFacetColumns:
         return self._facets
 
 

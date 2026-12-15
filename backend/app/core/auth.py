@@ -42,10 +42,25 @@ head, so resolve_role never needs to re-litigate it.
 
 Capabilities (pr_0022): console_access_for turns a console persona into
 what it may do on the Users surface — masters are always full, an
-admin_accounts row carries its own access_level word. The two gate
-dependencies below stack on get_admin_user; note they need no degrade
-rule of their own — a capability query only runs AFTER the role check has
-already proven the database reachable within the same request.
+admin_accounts row carries its own access_level word. pr_0023 added the
+persona's data scope to the same read; pr_0024 widens the scope from one
+business-unit word to the EmployeeScope record — business unit, business
+partner and delivery head, each None meaning "no constraint on that
+dimension" and all three None meaning unscoped. The two gate dependencies
+below stack on get_admin_user; note they need no degrade rule of their own
+— a capability query only runs AFTER the role check has already proven the
+database reachable within the same request.
+
+Scope enforcement (pr_0023/pr_0024, three shapes, one record): composed
+roster/board reads carry the scope INSIDE the query — routers write its set
+dimensions into the matching TableQuery fields with dataclasses.replace, so
+the joint WHERE narrows exactly as if the admin had filtered by their own
+scope (employee_repository's _roster_conditions). Single-employee
+reads/writes and the CSV row filters use assert_employee_in_scope /
+employee_in_scope — the Python mirror of the SQL token rule, so every
+shape accepts exactly the same rows. The dimensions AND together: a scope
+of BU "Healthcare" and delivery head "Ramesh" answers only rows answering
+both.
 """
 
 import logging
@@ -57,6 +72,7 @@ from fastapi import Depends, Request
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
+from app.core.scope import EmployeeScope
 from app.core.sessions import read_session
 from app.models.admin_account import (
     ACCESS_LEVEL_FULL,
@@ -81,6 +97,14 @@ class AuthUser:
     name: str
     email: str
     role: AuthRole
+
+
+# EmployeeScope lives in app/core/scope.py — the scope vocabulary's leaf
+# module. Import direction decides placement: the repositories import it,
+# and this module imports the repositories, so the definition cannot live
+# here without forming a circular import (employee_repository →
+# app.core.auth → employee_repository). Re-exported above, so every
+# consumer keeps importing it from app.core.auth as before.
 
 
 async def resolve_role(
@@ -314,24 +338,46 @@ class ConsoleAccess:
     level: str
     can_edit_users: bool
     can_upload_users: bool
+    #: pr_0023/pr_0024: the persona's data scope — the three words every
+    #: employee-data surface narrows to, matched as comma-tokens (the roster
+    #: cells are ", "-joined lists). None = no constraint on that dimension;
+    #: all three None = every employee (the create-time default, every
+    #: pre-existing admin, and masters by definition — configuration
+    #: outranks the table). Rides the row the capability read already
+    #: fetched — the scope costs no extra query — and re-binds at every
+    #: request, like the level word.
+    business_unit: str | None
+    business_partner: str | None
+    delivery_head: str | None
 
 
 async def console_access_for(
     user: AuthUser,
     admin_accounts: AdminAccountRepository,
 ) -> ConsoleAccess:
-    """The persona's capability word: masters are full by definition (their
-    row, if any exists, never constrains them); a DB admin reads their own
-    column. Only reached after the role check — the database is proven
-    reachable in this request — so no degrade rule is needed here."""
+    """The persona's capability word and data scope: masters are full and
+    unscoped by definition (their row, if any exists, never constrains
+    them); a DB admin reads their own columns. Only reached after the role
+    check — the database is proven reachable in this request — so no
+    degrade rule is needed here."""
     if user.role != "admin":
-        return ConsoleAccess(ACCESS_LEVEL_FULL, True, True)
+        return ConsoleAccess(
+            level=ACCESS_LEVEL_FULL,
+            can_edit_users=True,
+            can_upload_users=True,
+            business_unit=None,
+            business_partner=None,
+            delivery_head=None,
+        )
     account: AdminAccount | None = await admin_accounts.get_by_email(user.email)
     level = account.access_level if account is not None else ACCESS_LEVEL_FULL
     return ConsoleAccess(
         level=level,
         can_edit_users=level != ACCESS_LEVEL_VIEW_ONLY,
         can_upload_users=level == ACCESS_LEVEL_FULL,
+        business_unit=account.business_unit if account is not None else None,
+        business_partner=account.business_partner if account is not None else None,
+        delivery_head=account.delivery_head if account is not None else None,
     )
 
 
@@ -365,3 +411,100 @@ async def get_upload_users_access(
             status_code=403,
         )
     return user
+
+
+async def get_employee_scope(
+    user: Annotated[AuthUser, Depends(get_admin_user)],
+    admin_accounts: Annotated[AdminAccountRepository, Depends(get_admin_account_repository)],
+) -> EmployeeScope:
+    """The acting admin's data scope as the EmployeeScope record — all three
+    dimensions None means unscoped (masters and All-dimensions admins). The
+    same per-request read console_access_for performs, so a scope change
+    binds at the next request like the capability ladder; no degrade rule is
+    needed because the role gate has already proven the database reachable
+    in-request. Stacks get_admin_user, so a route taking only this
+    dependency keeps the console gate."""
+    access = await console_access_for(user, admin_accounts)
+    return EmployeeScope(
+        business_unit=access.business_unit,
+        business_partner=access.business_partner,
+        delivery_head=access.delivery_head,
+    )
+
+
+def employee_matches_scope(stored: str | None, word: str) -> bool:
+    """One scope dimension's token rule — the Python mirror of the
+    repository's _token_condition: the stored cell answers when the word
+    equals any comma-separated token after each token is trimmed. The
+    facets read offers exactly these trimmed tokens (it splits on the
+    comma and trims), so a dropdown option always matches the rows that
+    offered it — "A,B" and "A, B" read the same to both. Keep the pair in
+    step — the CSV row filters and the per-employee guards must accept
+    exactly the rows the scoped composed reads show."""
+    if stored is None:
+        return False
+    return word in (token.strip() for token in stored.strip().split(","))
+
+
+def employee_in_scope(employee: Employee, scope: EmployeeScope | None) -> bool:
+    """The row-level scope rule (pr_0024): the employee answers when every
+    dimension the scope sets matches their own cell's token rule — the
+    dimensions AND together. None (unscoped) and the all-None record both
+    pass everything. Reads the three columns off whatever row object it is
+    handed (the stored model, the roster wire render, the CSV payload rows),
+    so one rule serves the per-employee guards and the CSV row filters
+    alike."""
+    if scope is None or scope.is_unscoped:
+        return True
+    return all(
+        employee_matches_scope(getattr(employee, dimension), word)
+        for dimension, word in (
+            ("business_unit", scope.business_unit),
+            ("business_partner", scope.business_partner),
+            ("delivery_head", scope.delivery_head),
+        )
+        if word is not None
+    )
+
+
+def assert_employee_in_scope(
+    employee: Employee, scope: EmployeeScope | None
+) -> None:
+    """The single-employee read/write gate (pr_0023/pr_0024): a scoped
+    admin's target must answer their scope's token rules, else the one 403
+    word — the guard that stops an id guessed past a filtered list from
+    being read or written either. Unscoped admins pass untouched; the check
+    needs no degrade rule because it runs after the role gate already
+    proved the database reachable in this request."""
+    if not employee_in_scope(employee, scope):
+        raise AppError(
+            "This employee is outside your data scope.",
+            code="employee_out_of_scope",
+            status_code=403,
+        )
+
+
+def changes_scoped_dimensions(
+    row: object, stored: object, scope: EmployeeScope | None
+) -> bool:
+    """The fence-post rule: True when `row` would move any dimension the
+    scope pins. A scoped admin may not change the values that bound them —
+    in either direction — so an upload can neither push a row out of the
+    boundary nor pull one in through it. Compared as whole cells (stripped,
+    blank-equals-blank): the stored cell may be a ", "-joined list, and
+    dropping one token moves the fence just the same. Unscoped admins
+    change anything. Reads the columns off whatever row objects it is
+    handed (the stored model and the CSV wire rows), so one rule serves the
+    import preview, the apply and the edit-form lock alike."""
+    if scope is None or scope.is_unscoped:
+        return False
+    return any(
+        (getattr(row, dimension) or "").strip()
+        != (getattr(stored, dimension) or "").strip()
+        for dimension, word in (
+            ("business_unit", scope.business_unit),
+            ("business_partner", scope.business_partner),
+            ("delivery_head", scope.delivery_head),
+        )
+        if word is not None
+    )

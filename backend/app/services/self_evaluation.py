@@ -29,7 +29,7 @@ the admin board:
 import datetime
 from typing import cast
 
-from app.core.auth import AuthUser
+from app.core.auth import AuthUser, EmployeeScope, assert_employee_in_scope
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.models.employee import Employee
@@ -603,6 +603,7 @@ async def list_review_statuses(
 async def employee_form_status(
     employee_id: str,
     *,
+    scope: EmployeeScope | None = None,
     employee_repository: EmployeeRepository,
     cycle_repository: ReviewCycleRepository,
     evaluation_repository: EvaluationRepository,
@@ -611,12 +612,16 @@ async def employee_form_status(
     open review answers `pending`, not an error (the document read's 409 is
     the download seam's business, never this probe's). "Completed" is the
     past-submission bucket (PAST_SUBMISSION_WORDS): the probe states whether
-    the review left the employee's hands, not which stage reached it."""
+    the review left the employee's hands, not which stage reached it.
+
+    A scoped admin's probe refuses an out-of-scope target with the one 403
+    word (employee_out_of_scope) before any status is resolved (pr_0023)."""
     employee = await employee_repository.get(employee_id)
     if employee is None:
         raise AppError(
             "Employee not found in the roster.", code="employee_missing", status_code=404
         )
+    assert_employee_in_scope(employee, scope)
     cycle = await current_cycle(cycle_repository)
     evaluation = await evaluation_repository.get_for_employee(employee_id, cycle.review_year)
     completed = evaluation is not None and evaluation.status.lower() in PAST_SUBMISSION_WORDS

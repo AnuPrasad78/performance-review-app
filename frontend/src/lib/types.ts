@@ -88,6 +88,13 @@ export type RosterImportReport = {
   /** Every validated row; the client echoes the new ones back in the apply
       call (rows the admin decided to keep simply stay out). */
   employees: Employee[]
+  /** Rows parsed, then set aside: their BU/BP/DH answer no token of the
+      signed-in admin's data scope. Absent in copies that predate the
+      field — reads as 0 when missing. */
+  outOfScopeCount?: number
+  /** Update rows the fence-post lock refused: they would move a dimension
+      the admin's scope pins. Absent in copies that predate the field. */
+  boundaryChangedCount?: number
 }
 
 export type RosterImportResult =
@@ -95,7 +102,16 @@ export type RosterImportResult =
   | { ok: false; detail: string; code: string; rowErrors: RosterRowError[] }
 
 export type RosterApplyResult =
-  | { ok: true; importedCount: number; updatedCount: number }
+  | {
+      ok: true
+      importedCount: number
+      updatedCount: number
+      /** The apply-side scope counts: rows set aside because they answer
+          no token of the admin's scope, and update rows the fence-post
+          lock refused. Absent in copies that predate the fields. */
+      outOfScopeCount?: number
+      boundaryChangedCount?: number
+    }
   | { ok: false; detail: string; code: string }
 
 export type EmployeeListResult =
@@ -303,6 +319,13 @@ export interface SessionWire {
       the backend omits it for employees, and a session remembered before
       it landed reads as full. */
   accessLevel?: AdminAccessLevel | null
+  /** The admin's data scope (pr_0023/pr_0024): the business unit, business
+      partner and delivery head every employee-data surface narrows to
+      (AND-composed). The backend omits them for employees AND for unscoped
+      admins — absent/null means "no constraint on that dimension". */
+  businessUnit?: string | null
+  businessPartner?: string | null
+  deliveryHead?: string | null
 }
 
 export type SessionApiResult =
@@ -570,6 +593,11 @@ export interface AdminUserRecord {
   source: 'database' | 'config'
   status: 'ACTIVE' | 'INACTIVE'
   accessLevel: AdminAccessLevel
+  /** pr_0023/pr_0024 — null = no constraint on that dimension (unscoped;
+      every config row). */
+  businessUnit: string | null
+  businessPartner: string | null
+  deliveryHead: string | null
   createdBy: string | null
   createdAt: string | null
   deactivatedAt: string | null

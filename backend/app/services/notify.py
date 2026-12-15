@@ -4,9 +4,9 @@ self-evaluation.
 The selection arrives as explicit ids (the recipient table's checkboxes);
 "all" is the frontend checking every row it showed, never a second backend
 semantics: one code path, one skip rule. That rule is the service's job:
-already-submitted, unknown, and inactive rows are skipped with a reason, and
-only live, unfinished forms get mail — so a nudge can never arrive after the
-work is done.
+already-submitted, unknown, out-of-scope (pr_0023), and inactive rows are
+skipped with a reason, and only live, unfinished forms get mail — so a
+nudge can never arrive after the work is done.
 
 Recipients are read and evaluated in batches (get_many / get_many_for_year,
 never per id), and the sends go out ten at a time — enough parallelism for a
@@ -18,7 +18,7 @@ import asyncio
 import datetime
 from collections.abc import Sequence
 
-from app.core.auth import is_inactive
+from app.core.auth import EmployeeScope, employee_in_scope, is_inactive
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.models.employee import Employee
@@ -93,15 +93,22 @@ def _reminder_candidates(
     employees: dict[str, Employee],
     evaluations: dict[str, Evaluation],
     ids: list[str],
+    scope: EmployeeScope | None = None,
 ) -> tuple[list[tuple[Employee, int]], list[ReminderSkipOut]]:
     """Split the selection into (employee, progress) senders and skips —
-    the single place the skip rule lives."""
+    the single place the skip rule lives. A scoped admin's selection is
+    filtered by their data scope with the same token rule every other
+    surface applies; the skip lands before the status checks, so an
+    out-of-scope row never leaks its activity status either."""
     candidates: list[tuple[Employee, int]] = []
     skipped: list[ReminderSkipOut] = []
     for employee_id in ids:
         employee = employees.get(employee_id)
         if employee is None:
             skipped.append(_skip(employee_id, None, "not_found"))
+            continue
+        if not employee_in_scope(employee, scope):
+            skipped.append(_skip(employee_id, employee, "out_of_scope"))
             continue
         if is_inactive(employee):
             skipped.append(_skip(employee_id, employee, "inactive"))
@@ -133,6 +140,7 @@ async def send_self_eval_reminders(
     reminder_receipt_repository: ReminderReceiptRepository | None = None,
     notification_kind: str = KIND_IMMEDIATE,
     scheduled_reminder_id: int | None = None,
+    scope: EmployeeScope | None = None,
 ) -> SelfEvalReminderSummary:
     ids = _normalized_selection(employee_ids)
     cycle = await current_cycle(cycle_repository)
@@ -141,7 +149,9 @@ async def send_self_eval_reminders(
     evaluations = await evaluation_repository.get_many_for_year(
         [id_ for id_ in ids if id_ in employees], cycle.review_year
     )
-    candidates, skipped = _reminder_candidates(employees, evaluations, ids)
+    candidates, skipped = _reminder_candidates(
+        employees, evaluations, ids, scope
+    )
 
     days_left, _passed = submission_deadline_facts(cycle)
     sent = 0
@@ -220,12 +230,39 @@ async def schedule_self_eval_reminders(
     *,
     cycle_repository: ReviewCycleRepository,
     scheduled_reminder_repository: ScheduledReminderRepository,
+    employee_repository: EmployeeRepository | None = None,
+    scope: EmployeeScope | None = None,
 ) -> ScheduledReminderOut:
     """Promise one send: a moment in the future, the selection as given. The
     skip rule plays at the send's own turn — a scheduled promise names who
     to try, not who will get mail; validating recipients now would lie about
-    a roster that still changes before the moment arrives."""
+    a roster that still changes before the moment arrives.
+
+    The scope, though, is not a roster fact that changes — it is the
+    actor's own boundary, and it is checked NOW (pr_0023): a scoped admin
+    may only promise reminders for employees their scope answers for. An
+    out-of-scope id in the selection is a stale page or a hand-built
+    request, and it answers the one 403 word instead of being silently
+    dropped into a promise the admin cannot see."""
     ids = _normalized_selection(request.employee_ids)
+    if (
+        employee_repository is not None
+        and scope is not None
+        and not scope.is_unscoped
+    ):
+        employees = await employee_repository.get_many(ids)
+        outside = [
+            employee_id
+            for employee_id in ids
+            if employee_id in employees
+            and not employee_in_scope(employees[employee_id], scope)
+        ]
+        if outside:
+            raise AppError(
+                "Your selection includes employees outside your data scope.",
+                code="employee_out_of_scope",
+                status_code=403,
+            )
     moment = request.scheduled_at
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=datetime.UTC)
@@ -246,6 +283,18 @@ async def schedule_self_eval_reminders(
             # inserts, but an in-memory stub (and any same-flush read) sees
             # the creation's own value, not the database's.
             status=STATUS_PENDING,
+            # The maker's boundary rides the promise (pr_0025): the cron
+            # has no admin to ask at send time, so the send runs under
+            # exactly the scope its maker saw when scheduling. NULL for
+            # masters' promises and every pre-stamp row — those send
+            # unscoped, as they always did.
+            admin_scope=None
+            if scope is None or scope.is_unscoped
+            else {
+                "businessUnit": scope.business_unit,
+                "businessPartner": scope.business_partner,
+                "deliveryHead": scope.delivery_head,
+            },
         )
     )
     return ScheduledReminderOut(
@@ -260,8 +309,18 @@ async def schedule_self_eval_reminders(
 
 async def pending_scheduled_reminders(
     scheduled_reminder_repository: ScheduledReminderRepository,
+    admin_email: str | None = None,
 ) -> ScheduledReminderList:
-    pending = await scheduled_reminder_repository.list_pending()
+    """The page's pending strip: every promise still coming, oldest moment
+    last. A promise is its maker's own choice, not shared state — a plain
+    admin sees only the promises they made (their email rides the row), a
+    master (admin_email None) sees every admin's, so stale ones stay
+    reachable for a master to cancel."""
+    pending = [
+        reminder
+        for reminder in await scheduled_reminder_repository.list_pending()
+        if admin_email is None or reminder.admin_email == admin_email
+    ]
     return ScheduledReminderList(
         reminders=[_schedule_out(reminder) for reminder in pending]
     )
@@ -271,7 +330,24 @@ async def cancel_scheduled_reminder(
     reminder_id: int,
     *,
     scheduled_reminder_repository: ScheduledReminderRepository,
+    admin_email: str | None = None,
 ) -> ScheduledReminderOut:
+    """Take a pending promise back — but only your own, unless you are a
+    master (admin_email None). The ownership read rides the pending list,
+    so the refusal for someone else's promise is the same 404 an unknown
+    id answers: nobody learns that the id exists."""
+    pending = await scheduled_reminder_repository.list_pending()
+    if any(
+        one.id == reminder_id
+        and admin_email is not None
+        and one.admin_email != admin_email
+        for one in pending
+    ):
+        raise AppError(
+            "No such scheduled reminder.",
+            code="schedule_not_found",
+            status_code=404,
+        )
     reminder = await scheduled_reminder_repository.cancel(reminder_id)
     if reminder is None:
         raise AppError(
@@ -285,6 +361,24 @@ async def cancel_scheduled_reminder(
 #: The dispatch wave: one cron pass emits at most this many batches, each
 #: bounded by the regular send's own 500 cap and its wave-of-10 transport.
 _DISPATCH_BATCH_LIMIT = 20
+
+
+def _stamped_scope(reminder: ScheduledReminder) -> EmployeeScope | None:
+    """The boundary stamped on the promise when its maker scheduled it
+    (pr_0025). NULL — masters' promises and every pre-stamp row — reads as
+    unscoped, sending exactly as it always did; a stamp governs the send:
+    the cron has no admin to ask, so the promise itself speaks, and rows
+    that drifted out of the maker's boundary skip like any other
+    out-of-scope selection (recorded in the send's summary, never
+    silently mailed)."""
+    stamp = reminder.admin_scope
+    if not stamp:
+        return None
+    return EmployeeScope(
+        business_unit=stamp.get("businessUnit"),
+        business_partner=stamp.get("businessPartner"),
+        delivery_head=stamp.get("deliveryHead"),
+    )
 
 
 async def dispatch_due_reminders(
@@ -310,6 +404,7 @@ async def dispatch_due_reminders(
         try:
             summary = await send_self_eval_reminders(
                 reminder.employee_ids,
+                scope=_stamped_scope(reminder),
                 employee_repository=employee_repository,
                 evaluation_repository=evaluation_repository,
                 cycle_repository=cycle_repository,
@@ -341,13 +436,23 @@ async def notified_entries(
     reminder_receipt_repository: ReminderReceiptRepository,
     scheduled_reminder_repository: ScheduledReminderRepository,
     employee_repository: EmployeeRepository,
+    scope: EmployeeScope | None = None,
+    admin_email: str | None = None,
 ) -> NotifiedList:
     """The tab's read: every triggered notification, one entry per event —
     up-and-coming moments first (the timers), mail history after them,
     newest moment first. Employees long gone from the roster or receipts
-    whose ids no longer resolve drop out, silently."""
+    whose ids no longer resolve drop out, silently — and a scoped admin's
+    tab drops the entries whose employees answer no token of their scope
+    (pr_0023), by the same token rule every other surface applies."""
     receipts = await reminder_receipt_repository.latest(_NOTIFIED_LIMIT)
-    pending = await scheduled_reminder_repository.list_pending()
+    # A promise is its maker's own choice, not shared state: a plain
+    # admin's tab lists only the promises they made (masters see all).
+    pending = [
+        promise
+        for promise in await scheduled_reminder_repository.list_pending()
+        if admin_email is None or promise.admin_email == admin_email
+    ]
 
     wanted: list[str] = []
     for receipt in receipts:
@@ -356,11 +461,16 @@ async def notified_entries(
         wanted.extend(promise.employee_ids or [])
     employees = await employee_repository.get_many(list(dict.fromkeys(wanted)))
 
+    def _in_scope(employee: Employee) -> bool:
+        return employee_in_scope(employee, scope)
+
     entries: list[NotifiedEntryOut] = []
     for promise in pending:
         for employee_id in promise.employee_ids or []:
             employee = employees.get(employee_id)
             if employee is None:
+                continue
+            if not _in_scope(employee):
                 continue
             entries.append(
                 NotifiedEntryOut(
@@ -375,6 +485,8 @@ async def notified_entries(
     for receipt in receipts:
         employee = employees.get(receipt.employee_id)
         if employee is None:
+            continue
+        if not _in_scope(employee):
             continue
         entries.append(
             NotifiedEntryOut(

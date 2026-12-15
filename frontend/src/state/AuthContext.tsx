@@ -36,6 +36,9 @@ function sessionFromWire(wire: SessionWire): AuthSession {
     name: wire.name,
     role: wire.role,
     accessLevel: wire.accessLevel ?? undefined,
+    businessUnit: wire.businessUnit ?? undefined,
+    businessPartner: wire.businessPartner ?? undefined,
+    deliveryHead: wire.deliveryHead ?? undefined,
   }
 }
 
@@ -45,7 +48,10 @@ function sameSession(a: AuthSession | null, b: AuthSession): boolean {
     a.email === b.email &&
     a.name === b.name &&
     a.role === b.role &&
-    a.accessLevel === b.accessLevel
+    a.accessLevel === b.accessLevel &&
+    a.businessUnit === b.businessUnit &&
+    a.businessPartner === b.businessPartner &&
+    a.deliveryHead === b.deliveryHead
   )
 }
 
@@ -140,6 +146,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             name: result.account.name,
             role: result.account.role,
             accessLevel: result.account.accessLevel,
+            businessUnit: result.account.businessUnit,
+            businessPartner: result.account.businessPartner,
+            deliveryHead: result.account.deliveryHead,
           }
           saveSession(next)
           setSession(next)
