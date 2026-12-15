@@ -151,6 +151,7 @@
    manager pages read as white cards floating over the backdrop: the dark
    digital-city gradient the employee dashboard's band uses */
 .theme-manager .card { background: var(--surface); border: 1px solid var(--line-grey); border-radius: 14px; }
+.theme-manager .manager-submission > .card + .card { margin-top: 22px; }
 .theme-manager {
   background: linear-gradient(180deg, rgba(8, 24, 32, 0.86) 0%, rgba(8, 24, 32, 0.92) 46.36%, rgba(8, 24, 32, 0.91) 103.03%),
     url('../assets/manager-backdrop.jpg') center 35% / cover no-repeat fixed;
