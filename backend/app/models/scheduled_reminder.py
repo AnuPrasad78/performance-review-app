@@ -46,6 +46,11 @@ class ScheduledReminder(Base):
     #: The send's read-back (review_year / sent / failed / skipped counts)
     #: kept for the page's strip and any later asking-around.
     sent_summary: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    #: The maker's data scope, stamped when the promise was scheduled
+    #: (pr_0025): the cron applies it at send time, so a promise sends
+    #: under exactly the boundary its maker saw. NULL — masters' promises
+    #: and every pre-stamp row — sends unscoped, as it always did.
+    admin_scope: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

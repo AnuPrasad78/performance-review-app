@@ -14,6 +14,15 @@ CSV import's analyze and apply demand the ladder's top level
 (get_upload_users_access — a bulk write is worth more than any single
 edit). The reads — list, export, facets — stay open to every admin.
 
+Data scope (pr_0023/pr_0024): the acting admin's EmployeeScope rides the
+composed query itself — get_employee_scope resolves the record, and the
+read routes write its set dimensions into the matching TableQuery fields
+with dataclasses.replace, so the joint WHERE (count and slice alike)
+narrows exactly as if the admin had filtered by their own scope. The
+facets read and the per-employee PATCH carry the scope explicitly; the
+CSV's analyze and apply set aside rows outside the scope and report how
+many.
+
 The upload and the apply also write the master admin's activity ledger
 (services/admin_activity) — the analyzed row carries the exact uploaded
 bytes for the master's download, the applied row the change counts. The
@@ -21,14 +30,16 @@ record shares this request's transaction, so a failed apply leaves no
 ledger row behind.
 """
 
+from dataclasses import replace
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Response, UploadFile
 
 from app.core.auth import (
     AuthUser,
-    get_admin_user,
+    EmployeeScope,
     get_edit_users_access,
+    get_employee_scope,
     get_upload_users_access,
 )
 from app.core.config import Settings, get_settings
@@ -75,10 +86,44 @@ from app.services.roster_status import patch_employee
 router = APIRouter(tags=["employees"])
 
 
+def _scoped_query(query: TableQuery, scope: EmployeeScope) -> TableQuery:
+    """The composed query with the acting admin's data scope written in:
+    each set dimension replaces the same-named filter field, so the joint
+    WHERE narrows exactly as if the admin had filtered by their own scope.
+    An unscoped scope (all dimensions None) leaves the query untouched —
+    the unscoped read is letter-identical to every pre-pr_0023 request.
+
+    The scope wins over a same-dimension filter the admin chose themselves:
+    a scoped admin's conflicting filter is ignored, never widened past
+    their boundary — their view can only ever be the intersection the
+    master assigned, and a filter inside it behaves like before."""
+    if scope.is_unscoped:
+        return query
+    return replace(
+        query,
+        business_unit=(
+            scope.business_unit
+            if scope.business_unit is not None
+            else query.business_unit
+        ),
+        business_partner=(
+            scope.business_partner
+            if scope.business_partner is not None
+            else query.business_partner
+        ),
+        delivery_head=(
+            scope.delivery_head
+            if scope.delivery_head is not None
+            else query.delivery_head
+        ),
+    )
+
+
 @router.post("/employees/import", response_model=RosterImportReport)
 async def analyze_roster_import(
     file: Annotated[UploadFile, File()],
     uploader: Annotated[AuthUser, Depends(get_upload_users_access)],
+    scope: Annotated[EmployeeScope, Depends(get_employee_scope)],
     repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
     activity_repository: Annotated[
         AdminActivityRepository, Depends(get_admin_activity_repository)
@@ -87,7 +132,7 @@ async def analyze_roster_import(
 ) -> RosterImportReport:
     # Transport bytes only — decoding, validation and shaping live in the service.
     data = await file.read()
-    report = await diff_roster(parse_roster_csv(data), repository)
+    report = await diff_roster(parse_roster_csv(data), repository, scope=scope)
 
     csv = csv_attachment(file.filename, data, settings=settings)
     detail: dict = {
@@ -95,6 +140,8 @@ async def analyze_roster_import(
         "imported": report.imported_count,
         "duplicatesSkipped": report.duplicates_skipped,
         "conflicts": len(report.conflicts),
+        "outOfScope": report.out_of_scope_count,
+        "boundaryChanged": report.boundary_changed_count,
     }
     if csv is None:
         # Over the storage cap: the name stays on the row, the bytes do not —
@@ -114,6 +161,7 @@ async def analyze_roster_import(
 async def confirm_roster_import(
     payload: RosterApplyPayload,
     uploader: Annotated[AuthUser, Depends(get_upload_users_access)],
+    scope: Annotated[EmployeeScope, Depends(get_employee_scope)],
     repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
     evaluation_repository: Annotated[
         EvaluationRepository, Depends(get_evaluation_repository)
@@ -122,26 +170,37 @@ async def confirm_roster_import(
         AdminActivityRepository, Depends(get_admin_activity_repository)
     ],
 ) -> RosterApplyReport:
-    report = await apply_roster(payload, repository, evaluation_repository)
+    report = await apply_roster(
+        payload, repository, evaluation_repository, scope=scope
+    )
     await record(
         activity_repository,
         uploader,
         ACTION_ROSTER_IMPORT_APPLIED,
-        detail={"inserted": report.imported_count, "updated": report.updated_count},
+        detail={
+            "inserted": report.imported_count,
+            "updated": report.updated_count,
+            "outOfScope": report.out_of_scope_count,
+            "boundaryChanged": report.boundary_changed_count,
+        },
     )
     return report
 
 
 @router.get("/employees", response_model=EmployeeList)
 async def list_employees(
-    _admin: Annotated[AuthUser, Depends(get_admin_user)],
+    scope: Annotated[EmployeeScope, Depends(get_employee_scope)],
     repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
     cycle_repository: Annotated[ReviewCycleRepository, Depends(get_review_cycle_repository)],
     bounds: Annotated[Paging, Depends(paging)],
     query: Annotated[TableQuery, Depends(roster_query)],
 ) -> EmployeeList:
     stored, total = await employees_page(
-        repository, cycle_repository, query, bounds.page, bounds.page_size
+        repository,
+        cycle_repository,
+        _scoped_query(query, scope),
+        bounds.page,
+        bounds.page_size,
     )
     return EmployeeList(
         employees=[to_row(one) for one in stored],
@@ -153,12 +212,14 @@ async def list_employees(
 
 @router.get("/employees/export")
 async def export_employees(
-    _admin: Annotated[AuthUser, Depends(get_admin_user)],
+    scope: Annotated[EmployeeScope, Depends(get_employee_scope)],
     repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
     cycle_repository: Annotated[ReviewCycleRepository, Depends(get_review_cycle_repository)],
     query: Annotated[TableQuery, Depends(roster_query)],
 ) -> Response:
-    content = await employees_to_export(repository, cycle_repository, query)
+    content = await employees_to_export(
+        repository, cycle_repository, _scoped_query(query, scope)
+    )
     return Response(
         content=content,
         media_type="application/csv;charset=utf-8",
@@ -171,6 +232,7 @@ async def patch_employee_record(
     employee_id: str,
     patch: EmployeePatch,
     editor: Annotated[AuthUser, Depends(get_edit_users_access)],
+    scope: Annotated[EmployeeScope, Depends(get_employee_scope)],
     repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
     activity_repository: Annotated[
         AdminActivityRepository, Depends(get_admin_activity_repository)
@@ -181,7 +243,7 @@ async def patch_employee_record(
     service validates, and the stored row's roster render comes back. The
     edit rides the master admin's ledger too: who edited whom, and which
     members the patch carried (the presence-shaped set, wire-cased)."""
-    employee = await patch_employee(employee_id, patch, repository)
+    employee = await patch_employee(employee_id, patch, repository, scope=scope)
     await record(
         activity_repository,
         editor,
@@ -196,10 +258,10 @@ async def patch_employee_record(
 
 @router.get("/employees/facets", response_model=RosterFacets)
 async def list_employee_facets(
-    _admin: Annotated[AuthUser, Depends(get_admin_user)],
+    scope: Annotated[EmployeeScope, Depends(get_employee_scope)],
     repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
 ) -> RosterFacets:
-    facets = await repository.facet_values()
+    facets = await repository.facet_values(scope=scope)
     return RosterFacets(
         designations=facets.designations,
         locations=facets.locations,

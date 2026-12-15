@@ -80,11 +80,13 @@ export function UploadPage() {
       unchanged > 0
         ? ` ${unchanged} row(s) already match the roster — nothing to change.`
         : ''
+    const scopeSentence = scopeSentences(report, result)
     notify(
       'success',
       describeImport(result.importedCount, result.updatedCount, report.duplicatesSkipped) +
         pairingSentence +
-        unchangedSentence,
+        unchangedSentence +
+        scopeSentence,
     )
   }
 
@@ -131,6 +133,39 @@ export function UploadPage() {
   )
 }
 
+/** The scope sentences the success toast carries when the signed-in
+    admin's data scope set rows aside: foreign rows (their BU/BP/DH answer
+    no token of the scope) and fence-post refusals (rows that would move a
+    pinned dimension) never reach the roster — a scoped admin's 20-row
+    file that adds 5 must not read as 15 lost rows. The analyze read is
+    where the file's rows were measured, so it is the primary source; the
+    apply's own counts are defense-in-depth over the payload and add on
+    when non-zero — the two populations are disjoint, since rows the
+    analyze set aside never ride the payload. */
+function scopeSentences(
+  analyze: {
+    outOfScopeCount?: number
+    boundaryChangedCount?: number
+  },
+  applied: {
+    outOfScopeCount?: number
+    boundaryChangedCount?: number
+  },
+): string {
+  const outOfScope = (analyze.outOfScopeCount ?? 0) + (applied.outOfScopeCount ?? 0)
+  const boundary = (analyze.boundaryChangedCount ?? 0) + (applied.boundaryChangedCount ?? 0)
+  const parts: string[] = []
+  if (outOfScope > 0) {
+    parts.push(` ${outOfScope} row(s) lie outside your data scope — set aside, not applied.`)
+  }
+  if (boundary > 0) {
+    parts.push(
+      ` ${boundary} row(s) would move a dimension your scope pins — set aside, not applied.`,
+    )
+  }
+  return parts.join('')
+}
+
 function describeImport(imported: number, updated: number, duplicates: number): string {
   const parts: string[] = []
   if (imported > 0) {
@@ -150,5 +185,14 @@ function describeImport(imported: number, updated: number, duplicates: number): 
 function describeAnalysis(report: RosterImportReport): string {
   const newEmployees = report.importedCount
   const collided = report.conflicts.length
-  return `${newEmployees} new ${newEmployees === 1 ? 'employee will be added' : 'employees will be added'} and ${collided} ${collided === 1 ? 'employee already exists' : 'employees already exist'} — choose per employee whether to update or keep the stored record.`
+  const scopeParts: string[] = []
+  if ((report.outOfScopeCount ?? 0) > 0) {
+    scopeParts.push(`${report.outOfScopeCount} outside your data scope`)
+  }
+  if ((report.boundaryChangedCount ?? 0) > 0) {
+    scopeParts.push(`${report.boundaryChangedCount} that would move a dimension your scope pins`)
+  }
+  const scopeClause =
+    scopeParts.length > 0 ? ` Another ${scopeParts.join(' and ')} — set aside, not applied.` : ''
+  return `${newEmployees} new ${newEmployees === 1 ? 'employee will be added' : 'employees will be added'} and ${collided} ${collided === 1 ? 'employee already exists' : 'employees already exist'} — choose per employee whether to update or keep the stored record.${scopeClause}`
 }

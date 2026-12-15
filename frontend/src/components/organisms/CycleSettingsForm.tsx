@@ -17,9 +17,15 @@ export interface CycleSettingsFormProps {
       validation and the server's verdict inline (the context toast then
       confirms the accepted save). */
   onSave: (settings: CycleSettings) => Promise<{ ok: true } | { ok: false; detail: string }>
+  /** The master-only write gate (the backend's PUT answers 403
+      master_admin_required to a plain admin): a plain admin's form renders
+      read-only — every field visible, none editable, no save button — so
+      the dates are the console's shared facts, not a form they can half
+      fill and lose. */
+  readOnly?: boolean
 }
 
-export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
+export function CycleSettingsForm({ initial, onSave, readOnly = false }: CycleSettingsFormProps) {
   const [draft, setDraft] = useState(() =>
     initial === null ? emptyCycleDraft() : cycleSettingsToDraft(initial),
   )
@@ -32,6 +38,7 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
   }
 
   function openDatePicker(event: MouseEvent<HTMLInputElement>) {
+    if (readOnly) return
     const input = event.currentTarget
     if (typeof input.showPicker === 'function') {
       input.showPicker()
@@ -40,7 +47,7 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!validation.isValid) return
+    if (readOnly || !validation.isValid) return
     setServerError(null)
     setSaving(true)
     const outcome = await onSave(draftToCycleSettings(draft))
@@ -65,6 +72,7 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
                 id="review-year"
                 type="number"
                 value={draft.reviewYear}
+                disabled={readOnly}
                 onChange={(event) => update('reviewYear', event.target.value)}
               />
             </FormField>
@@ -80,6 +88,7 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
                 id="submission-deadline-date"
                 type="date"
                 value={draft.deadlineDate}
+                disabled={readOnly}
                 onChange={(event) => update('deadlineDate', event.target.value)}
                 onClick={openDatePicker}
               />
@@ -94,6 +103,7 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
                 id="submission-deadline-time"
                 type="time"
                 value={draft.deadlineTime}
+                disabled={readOnly}
                 onChange={(event) => update('deadlineTime', event.target.value)}
                 onClick={openDatePicker}
               />
@@ -110,6 +120,7 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
                 id="goal-submission-deadline"
                 type="date"
                 value={draft.goalDeadline}
+                disabled={readOnly}
                 onChange={(event) => update('goalDeadline', event.target.value)}
                 onClick={openDatePicker}
               />
@@ -124,6 +135,7 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
                 id="manager-review-start"
                 type="date"
                 value={draft.managerReviewStart}
+                disabled={readOnly}
                 onChange={(event) => update('managerReviewStart', event.target.value)}
                 onClick={openDatePicker}
               />
@@ -144,6 +156,7 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
                 id="manager-review-end"
                 type="date"
                 value={draft.managerReviewEnd}
+                disabled={readOnly}
                 onChange={(event) => update('managerReviewEnd', event.target.value)}
                 onClick={openDatePicker}
               />
@@ -158,6 +171,7 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
                 id="hr-approval-release-by"
                 type="date"
                 value={draft.hrApprovalReleaseBy}
+                disabled={readOnly}
                 onChange={(event) => update('hrApprovalReleaseBy', event.target.value)}
                 onClick={openDatePicker}
               />
@@ -179,6 +193,7 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
                 id="employee-eligibility-date"
                 type="date"
                 value={draft.eligibilityDate}
+                disabled={readOnly}
                 onChange={(event) => update('eligibilityDate', event.target.value)}
                 onClick={openDatePicker}
               />
@@ -193,12 +208,20 @@ export function CycleSettingsForm({ initial, onSave }: CycleSettingsFormProps) {
               {serverError}
             </p>
           ) : null}
+          {readOnly ? (
+            <p className="muted" style={{ marginBottom: 0 }}>
+              Viewing read-only — only master administrators can change these settings. Ask a
+              master administrator to adjust a deadline.
+            </p>
+          ) : null}
         </div>
-        <div className="form-actions">
-          <Button type="submit" disabled={!validation.isValid || saving} busy={saving}>
-            Save cycle settings
-          </Button>
-        </div>
+        {!readOnly ? (
+          <div className="form-actions">
+            <Button type="submit" disabled={!validation.isValid || saving} busy={saving}>
+              Save cycle settings
+            </Button>
+          </div>
+        ) : null}
       </form>
     </Card>
   )

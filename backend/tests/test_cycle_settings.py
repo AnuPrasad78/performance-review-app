@@ -9,7 +9,11 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings, get_settings
 from app.main import create_app
+from app.models.admin_account import STATUS_ACTIVE, AdminAccount
 from app.models.review_cycle import ReviewCycle
+from app.repositories.admin_account_repository import (
+    get_admin_account_repository,
+)
 from app.repositories.admin_activity_repository import (
     get_admin_activity_repository,
 )
@@ -249,3 +253,45 @@ def test_read_is_open_but_the_save_stays_admin_only() -> None:
     assert get_response.json()["managerReviewEnd"] == "2027-02-14"
     assert put_response.status_code == 403
     assert put_response.json()["code"] == "admin_required"
+
+
+def test_put_refuses_a_plain_admin_while_the_get_stays_open() -> None:
+    """The follow-up rule: the settings are everyone's to read, the master's
+    to change. A plain DB admin (an admin_accounts row, not the env master
+    list) reads the cycle and is refused the PUT with the master gate's own
+    word — while every pre-existing PUT test above still rides the
+    master-listed ADMIN identity through unchanged."""
+    client, _ = make_client(
+        [stored_cycle(2026, datetime.datetime(2027, 1, 15, 10, 0, tzinfo=UTC))]
+    )
+    plain = "plain.admin@emids.com"
+
+    class _OneAdminAccount:
+        async def is_active_admin(self, email: str) -> bool:
+            return email == plain
+
+        async def get_by_email(self, email: str) -> AdminAccount | None:
+            if email != plain:
+                return None
+            return AdminAccount(
+                email=email,
+                display_name=None,
+                status=STATUS_ACTIVE,
+                access_level="full",
+                business_unit=None,
+                created_by_email="boss@emids.com",
+            )
+
+    client.app.dependency_overrides[get_admin_account_repository] = (
+        lambda: _OneAdminAccount()
+    )
+
+    headers = {"X-Stub-User": plain}
+    get_response = client.get("/api/cycle-settings", headers=headers)
+    put_response = client.put(
+        "/api/cycle-settings", json=VALID_SETTINGS, headers=headers
+    )
+
+    assert get_response.status_code == 200
+    assert put_response.status_code == 403
+    assert put_response.json()["code"] == "master_admin_required"

@@ -10,12 +10,23 @@ export interface AuthSession {
   name: string
   role: AuthRole
   accessLevel?: SessionAccessLevel
+  /** The admin's data scope (pr_0023/pr_0024); undefined = no constraint
+      on that dimension (the backend omits them for employees AND for
+      unscoped admins — and sessions remembered before pr_0024 landed). */
+  businessUnit?: string
+  businessPartner?: string
+  deliveryHead?: string
 }
 
 const STORAGE_KEY = 'performance-review.session.v1'
 
 function sessionAccessLevel(value: unknown): SessionAccessLevel | undefined {
   if (value === 'view_only' || value === 'edit' || value === 'full') return value
+  return undefined
+}
+
+function sessionBusinessUnit(value: unknown): string | undefined {
+  if (typeof value === 'string' && value !== '') return value
   return undefined
 }
 
@@ -35,6 +46,9 @@ function sessionShape(value: unknown): AuthSession | null {
     name: candidate.name,
     role: candidate.role,
     accessLevel: sessionAccessLevel(candidate.accessLevel),
+    businessUnit: sessionBusinessUnit(candidate.businessUnit),
+    businessPartner: sessionBusinessUnit(candidate.businessPartner),
+    deliveryHead: sessionBusinessUnit(candidate.deliveryHead),
   }
 }
 

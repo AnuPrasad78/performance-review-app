@@ -1,10 +1,13 @@
 """The roster read's list-carrier columns filter per token (pr_0017).
 
 The SQLite-free pin: `_roster_conditions` compiled to SQL text. A token
-filter must search `= ANY(string_to_array(...))` — a row holding
-"Patient Portal, Claims X" answers the Project filter "Patient Portal" —
-while single-value columns keep their plain equality, and the whole-cell
-equality stays beside every token array so pre-template rows match too.
+filter must match any comma-separated token of the cell, every token
+trimmed (`regexp_split_to_array(trim(cell), '\\s*,\\s*')`) — a row holding
+"Patient Portal, Claims X" answers the Project filter "Patient Portal",
+and a sloppily written "A,B" cell reads the same to the filter as to the
+facets read that offered the option — while single-value columns keep
+their plain equality. The trimmed whole cell is itself one token, so
+pre-template rows match without a separate OR branch.
 """
 
 from sqlalchemy import select
@@ -27,18 +30,19 @@ def _where_sql(**filters: str) -> str:
 
 def test_a_list_column_filter_matches_any_comma_token() -> None:
     sql = _where_sql(project="Patient Portal")
-    assert "string_to_array" in sql
+    assert "regexp_split_to_array" in sql
     # PostgreSQL renders ARRAY containment as the @> operator, not ANY().
     assert "@>" in sql
     assert "ARRAY['Patient Portal']" in sql
 
 
-def test_a_list_filter_keeps_the_whole_cell_equality_beside_the_tokens() -> None:
-    # `employees.project = 'Patient Portal' OR ...` — legacy rows (a single
-    # value as stored, no ", "-normalization) keep matching without the
-    # array round trip.
+def test_a_list_filter_splits_the_trimmed_cell_so_both_sides_agree() -> None:
+    # The whole (trimmed) cell counts as one token: legacy rows written
+    # before the importer's ", " normalization keep matching, the trim
+    # keeps a sloppily spaced cell's tokens clean, and there is no
+    # separate OR branch to fall out of — one rule serves both sides.
     sql = _where_sql(project="Patient Portal")
-    assert "=" in sql and "OR" in sql
+    assert "trim(employees.project)" in sql
 
 
 def test_a_single_value_column_filter_stays_plain_equality() -> None:

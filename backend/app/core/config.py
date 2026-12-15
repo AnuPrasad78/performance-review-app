@@ -87,13 +87,24 @@ class Settings(DatabaseSettings):
     session_secret: str = ""
     session_cookie_name: str = "pr_session"
 
-    # Shared sign-in password for every roster employee and allow-listed
-    # admin on the email form (Key Vault secret `provision-password`, the same
-    # scheme as the Apex portal). Empty keeps the form email-only in dev and
-    # closed in prod. When set it is the form's only credential: a correct
-    # pair earns the same session cookie as SSO, and the stub header stops
-    # being honored, so knowing an address is no longer enough.
+    # The roster employees' shared sign-in password on the email form
+    # (Key Vault secret `provision-password`, the same scheme as the Apex
+    # portal) — and every role's fallback when its own password is unset.
+    # Empty keeps the form email-only in dev and closed in prod. When any
+    # form password is set, a correct pair earns the same session cookie
+    # as SSO, and the stub header stops being honored, so knowing an
+    # address is no longer enough.
     provision_password: str = ""
+
+    # The console personas' own form passwords (the lead's split of the
+    # shared one): masters answer PR_MASTER_ADMIN_PASSWORD, ordinary
+    # admins PR_ADMIN_PASSWORD, roster employees the shared
+    # PR_PROVISION_PASSWORD. A role whose own password is unset falls
+    # back to the shared one; a role with no credential at all cannot use
+    # the form (its persona signs in through SSO, or through the
+    # address-only dev regime when no password exists anywhere).
+    master_admin_password: str = ""
+    admin_password: str = ""
 
     # Submission-receipt mail: the no-reply mailbox Microsoft Graph sends the
     # self-evaluation acknowledgment from (the Entra app registration needs
@@ -210,7 +221,11 @@ class Settings(DatabaseSettings):
         # A password sign-in is only as good as the cookie it issues; without
         # a signing key every correct password would bounce at the next call.
         if self.password_sign_in_enabled and self.session_secret.strip() == "":
-            raise ValueError("PR_PROVISION_PASSWORD requires PR_SESSION_SECRET")
+            raise ValueError(
+                "a form password (PR_PROVISION_PASSWORD / "
+                "PR_MASTER_ADMIN_PASSWORD / PR_ADMIN_PASSWORD) requires "
+                "PR_SESSION_SECRET"
+            )
         return self
 
     @model_validator(mode="after")
@@ -237,7 +252,27 @@ class Settings(DatabaseSettings):
 
     @property
     def password_sign_in_enabled(self) -> bool:
-        return self.provision_password.strip() != ""
+        # Any of the three form passwords turns the check on.
+        return (
+            self.provision_password.strip() != ""
+            or self.master_admin_password.strip() != ""
+            or self.admin_password.strip() != ""
+        )
+
+    def password_for_role(self, role: str) -> str | None:
+        """The form credential the persona must answer: their own role's
+        password when one is configured, else the shared provision
+        password (the fallback ops asked for), else None — the form holds
+        no credential for that persona and cannot authenticate it."""
+        own = {
+            "master_admin": self.master_admin_password,
+            "admin": self.admin_password,
+            "employee": self.provision_password,
+        }.get(role, "").strip()
+        if own != "":
+            return own
+        shared = self.provision_password.strip()
+        return shared if shared != "" else None
 
     @property
     def email_only_sign_in(self) -> bool:

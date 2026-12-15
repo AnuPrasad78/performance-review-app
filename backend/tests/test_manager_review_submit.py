@@ -5,7 +5,6 @@ required slots (manager rating + overall comment + the promotion verdict,
 justified on a YES) and every refusal shape ride the same stubbed client
 the commitment tests build."""
 
-import datetime
 
 from tests.evaluation_fixtures import MANAGER_OPEN_CYCLE, PASSED_CYCLE
 from tests.test_commitment_comments import (

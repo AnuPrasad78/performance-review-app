@@ -27,6 +27,12 @@ export interface LoginAccount {
   /** The Users-surface capability word (module D); console personas only —
       the backend omits it for employees and it reads as full when absent. */
   accessLevel?: 'view_only' | 'edit' | 'full'
+  /** The admin's data scope (pr_0023/pr_0024); undefined = no constraint
+      on that dimension (the backend omits them for employees AND for
+      unscoped admins). */
+  businessUnit?: string
+  businessPartner?: string
+  deliveryHead?: string
 }
 
 export type AuthResult = { ok: true; account: LoginAccount } | { ok: false; error: string }
@@ -50,6 +56,9 @@ export async function authenticate(email: string, password: string): Promise<Aut
       name: result.session.name,
       role: result.session.role,
       accessLevel: result.session.accessLevel ?? undefined,
+      businessUnit: result.session.businessUnit ?? undefined,
+      businessPartner: result.session.businessPartner ?? undefined,
+      deliveryHead: result.session.deliveryHead ?? undefined,
     },
   }
 }

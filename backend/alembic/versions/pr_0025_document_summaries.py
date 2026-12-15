@@ -9,9 +9,9 @@ regenerates.
 """
 
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 from alembic import op
-from sqlalchemy.dialects import postgresql
 
 revision = "pr_0025_document_summaries"
 down_revision = "pr_0024_promotion_recommendation"

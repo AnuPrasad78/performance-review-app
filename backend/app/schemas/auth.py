@@ -11,7 +11,11 @@ and `master_admin` is the wire spelling of the former.
 `access_level` (pr_0022) rides along for the console personas only — the
 Users-surface ladder the master admin set on their row ("view_only" /
 "edit" / "full") — so the browser can hide what the backend would refuse.
-Employees carry it as null; it says nothing about them.
+The scope words (pr_0023/pr_0024) ride the same way — business_unit,
+business_partner and delivery_head, the data scope the master set on the
+admin's row. Employees carry them all as null; the keys say nothing about
+them. An unscoped admin's words are null too — over the wire, absent
+means "no constraint on that dimension".
 """
 
 from typing import Literal
@@ -33,3 +37,9 @@ class SessionOut(ApiModel):
     role: Literal["master_admin", "admin", "employee"]
     #: Only meaningful for the console personas; null for employees.
     access_level: Literal["view_only", "edit", "full"] | None = None
+    #: pr_0023/pr_0024 — only meaningful for the console personas; null
+    #: for employees AND for unscoped admins (absent on the wire = no
+    #: constraint on that dimension).
+    business_unit: str | None = None
+    business_partner: str | None = None
+    delivery_head: str | None = None

@@ -33,6 +33,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by, array
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
+from app.core.scope import EmployeeScope
 from app.models.employee import Employee
 from app.models.evaluation import Evaluation
 from app.schemas.employee import ROSTER_ATTRIBUTES
@@ -136,19 +137,45 @@ def _search_conditions(search: str) -> list[ColumnElement[bool]]:
 
 
 def _token_condition(column: ColumnElement, term: str) -> ColumnElement[bool]:
-    """One list column's filter: the term equals any ", "-separated token of
-    the stored cell (or the cell equals the term outright, for rows written
-    before the template's normalization)."""
-    tokens = cast(func.string_to_array(column, ", "), ARRAY(String()))
-    return or_(
-        column == term,
-        tokens.contains(array([term])),
+    """One list column's filter: the term equals any comma-separated token
+    of the stored cell, every token trimmed — the exact tokens the facets
+    read offers (which splits on the comma and trims), so a dropdown option
+    always matches the rows that offered it: "A,B" and "A, B" read the same
+    to both. The trimmed whole cell counts as one token, which keeps rows
+    written before the importer's ", " normalization matching."""
+    tokens = cast(
+        func.regexp_split_to_array(func.trim(column), r"\s*,\s*"),
+        ARRAY(String()),
     )
+    return tokens.contains(array([term]))
+
+
+def _scope_conditions(scope: EmployeeScope | None) -> list[ColumnElement[bool]]:
+    """The acting admin's data scope as WHERE conditions
+    (pr_0023/pr_0024): the same token rule _token_condition applies, once
+    per dimension the scope sets (cells are ", "-joined lists). The
+    dimensions AND together; a None scope — an unscoped admin — contributes
+    nothing."""
+    if scope is None:
+        return []
+    return [
+        _token_condition(column, word)
+        for column, word in (
+            (Employee.business_unit, scope.business_unit),
+            (Employee.business_partner, scope.business_partner),
+            (Employee.delivery_head, scope.delivery_head),
+        )
+        if word is not None
+    ]
 
 
 def _roster_conditions(query: TableQuery) -> list[ColumnElement[bool]]:
     """The joint WHERE for a roster read: one touchpoint so the page's count
-    and slice always agree. Blank terms mean "any" and contribute nothing."""
+    and slice always agree. Blank terms mean "any" and contribute nothing.
+    The acting admin's data scope (pr_0023) rides IN the composed query
+    itself — routers write it into query.business_unit with
+    dataclasses.replace — so a scoped read is exactly this WHERE with their
+    BU pre-filtered, and count and slice cannot disagree about it."""
     conditions: list[ColumnElement[bool]] = []
     if query.search:
         conditions.extend(_search_conditions(query.search))
@@ -461,14 +488,16 @@ class EmployeeRepository:
             status_counts=status_counts,
         )
 
-    async def facet_values(self) -> RosterFacetColumns:
+    async def facet_values(self, scope: EmployeeScope | None = None) -> RosterFacetColumns:
         """Distinct non-blank values per filterable column, sorted — the
         filter dropdowns' option lists. Whole-roster, independent of any
         current filter. All columns ride one statement (parallel sessions are
         unsafe, and each list is otherwise its own round trip to the hosted
         database, which hosts the tables continents away). List-carrier
         columns (pr_0017) contribute per token: the dropdown never offers an
-        "A, B" blob, only the same ideals the token filter matches."""
+        "A, B" blob, only the same ideals the token filter matches. A scope
+        (pr_0023/pr_0024) narrows every pool to the acting admin's own
+        slice — their dropdowns describe only the employees they may see."""
         columns = (
             (Employee.designation, False),
             (Employee.location, False),
@@ -487,7 +516,11 @@ class EmployeeRepository:
             if split:
                 tokens_sub = (
                     select(func.unnest(func.string_to_array(column, ",")).label("raw"))
-                    .where(column.is_not(None), func.trim(column) != "")
+                    .where(
+                        column.is_not(None),
+                        func.trim(column) != "",
+                        *_scope_conditions(scope),
+                    )
                 ).subquery()
                 values_sub = (
                     select(distinct(func.trim(tokens_sub.c.raw)).label("v"))
@@ -495,7 +528,11 @@ class EmployeeRepository:
             else:
                 values_sub = (
                     select(distinct(column).label("v"))
-                    .where(column.is_not(None), func.trim(column) != "")
+                    .where(
+                        column.is_not(None),
+                        func.trim(column) != "",
+                        *_scope_conditions(scope),
+                    )
                 ).subquery()
             return select(
                 func.array_agg(aggregate_order_by(values_sub.c.v, values_sub.c.v))

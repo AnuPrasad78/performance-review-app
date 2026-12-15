@@ -14,13 +14,13 @@ from app.core.ai import get_ai_client
 from app.core.ai.base import LlmProvider
 from app.core.auth import AuthUser, get_manager_user, get_roster_user
 from app.core.config import Settings, get_settings
-from app.repositories.document_summary_repository import (
-    DocumentSummaryRepository,
-    get_document_summary_repository,
-)
 from app.repositories.document_repository import (
     DocumentRepository,
     get_document_repository,
+)
+from app.repositories.document_summary_repository import (
+    DocumentSummaryRepository,
+    get_document_summary_repository,
 )
 from app.repositories.employee_repository import (
     EmployeeRepository,
@@ -67,6 +67,7 @@ from app.schemas.self_evaluation import BoardStatus, ReviewDocumentList, SelfEva
 from app.services import delegation_service, manager_view, meeting_service
 from app.services.manager_access import ensure_manager_window, is_manager
 from app.services.self_evaluation import current_cycle
+
 
 async def require_manager_window(
     cycle_repository: Annotated[

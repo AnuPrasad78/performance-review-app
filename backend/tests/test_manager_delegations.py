@@ -9,6 +9,7 @@ import urllib.parse
 
 from fastapi.testclient import TestClient
 
+import app.services.mail as mail
 from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.models.employee import Employee
@@ -22,8 +23,6 @@ from app.repositories.manager_delegation_repository import (
     get_manager_delegation_repository,
 )
 from app.repositories.review_cycle_repository import get_review_cycle_repository
-from app.services import delegation_service
-import app.services.mail as mail
 from tests.evaluation_fixtures import MANAGER_OPEN_CYCLE, evaluation, roster_employee
 
 MANAGER = roster_employee("EMP-M001", "Priya Raghavan")

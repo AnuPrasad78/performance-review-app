@@ -89,6 +89,28 @@ afterEach(() => {
 // field beside them.
 
 describe('CycleSettingsPage — client validation', () => {
+  it('a plain admin sees the settings read-only', async () => {
+    vi.stubGlobal('fetch', apiReturning(SETTINGS_WIRE))
+    window.localStorage.setItem(
+      'performance-review.session.v1',
+      JSON.stringify({ email: 'plain.admin@emids.com', name: 'Plain Admin', role: 'admin' }),
+    )
+
+    try {
+      render(page())
+      await screen.findByText('Self-evaluation submission deadline (UTC)')
+
+      const yearInput = document.querySelector<HTMLInputElement>('input[type="number"]')
+      expect(yearInput?.disabled).toBe(true)
+      expect(screen.queryByRole('button', { name: 'Save cycle settings' })).not.toBeInTheDocument()
+      expect(
+        screen.getByText(/master administrators can change these settings/),
+      ).toBeInTheDocument()
+    } finally {
+      window.localStorage.removeItem('performance-review.session.v1')
+    }
+  })
+
   it('blocks save while the HR release date is missing', async () => {
     vi.stubGlobal('fetch', apiReturning(SETTINGS_WIRE))
 

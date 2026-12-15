@@ -4,9 +4,9 @@ Every route stacks get_master_admin_user — this is the masters' surface
 over the admins; a plain DB admin sees the console but never this. The
 write routes also record the master's activity ledger rows
 (admin_created / admin_deactivated / admin_reactivated /
-admin_access_updated) in the same request transaction, so the Logs page
-and the action commit or fail together (services/admin_activity's strict
-pairing).
+admin_access_updated / admin_scope_updated) in the same request
+transaction, so the Logs page and the action commit or fail together
+(services/admin_activity's strict pairing).
 """
 
 from typing import Annotated
@@ -20,6 +20,7 @@ from app.models.admin_activity import (
     ACTION_ADMIN_CREATED,
     ACTION_ADMIN_DEACTIVATED,
     ACTION_ADMIN_REACTIVATED,
+    ACTION_ADMIN_SCOPE_UPDATED,
 )
 from app.repositories.admin_account_repository import (
     AdminAccountRepository,
@@ -38,6 +39,7 @@ from app.schemas.admin_users import (
     AdminUserCreateRequest,
     AdminUserList,
     AdminUserOut,
+    AdminUserScopeRequest,
 )
 from app.services.admin_activity import record
 from app.services.admin_users import (
@@ -47,6 +49,7 @@ from app.services.admin_users import (
     list_admins,
     reactivate_admin,
     set_admin_access,
+    set_admin_scope,
 )
 
 router = APIRouter(tags=["admin-users"])
@@ -61,7 +64,7 @@ async def list_admin_users(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AdminUserList:
     """The merged view: env master admins as read-only config rows (full by
-    definition), then the managed admin_accounts rows."""
+    definition, unscoped), then the managed admin_accounts rows."""
     return await list_admins(admin_accounts, settings)
 
 
@@ -81,6 +84,9 @@ async def create_admin_user(
     account = await create_admin(
         payload.email,
         payload.access_level,
+        payload.business_unit,
+        payload.business_partner,
+        payload.delivery_head,
         master,
         admin_accounts,
         employees,
@@ -94,6 +100,9 @@ async def create_admin_user(
             "email": account.email,
             "displayName": account.display_name,
             "accessLevel": account.access_level,
+            "businessUnit": account.business_unit,
+            "businessPartner": account.business_partner,
+            "deliveryHead": account.delivery_head,
         },
     )
     return admin_row(account)
@@ -122,6 +131,47 @@ async def set_admin_user_access(
         master,
         ACTION_ADMIN_ACCESS_UPDATED,
         detail={"email": account.email, "accessLevel": account.access_level},
+    )
+    return admin_row(account)
+
+
+@router.post(
+    "/admin-users/{admin_account_id}/scope",
+    response_model=AdminUserOut,
+)
+async def set_admin_user_scope(
+    admin_account_id: int,
+    payload: AdminUserScopeRequest,
+    master: Annotated[AuthUser, Depends(get_master_admin_user)],
+    admin_accounts: Annotated[
+        AdminAccountRepository, Depends(get_admin_account_repository)
+    ],
+    activity_repository: Annotated[
+        AdminActivityRepository, Depends(get_admin_activity_repository)
+    ],
+) -> AdminUserOut:
+    """Set (or clear — null means no constraint on that dimension) the
+    admin's scope on any of the three dimensions (pr_0024). The change
+    applies at the admin's next request — every scope read re-queries the
+    row, exactly like the access ladder above."""
+    account = await set_admin_scope(
+        admin_account_id,
+        payload.business_unit,
+        payload.business_partner,
+        payload.delivery_head,
+        master,
+        admin_accounts,
+    )
+    await record(
+        activity_repository,
+        master,
+        ACTION_ADMIN_SCOPE_UPDATED,
+        detail={
+            "email": account.email,
+            "businessUnit": account.business_unit,
+            "businessPartner": account.business_partner,
+            "deliveryHead": account.delivery_head,
+        },
     )
     return admin_row(account)
 

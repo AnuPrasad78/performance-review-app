@@ -111,6 +111,26 @@ beforeEach(() => {
 })
 
 describe('UploadPage', () => {
+  it('names the rows a scoped admin had set aside on the success toast', async () => {
+    importRosterCsvMock.mockResolvedValue(
+      importResult({
+        importedCount: 5,
+        duplicatesSkipped: 0,
+        employees: [PRIYA],
+        outOfScopeCount: 14,
+        boundaryChangedCount: 1,
+      }),
+    )
+    applyRosterImportMock.mockResolvedValue({ ok: true, importedCount: 5, updatedCount: 0 })
+    render(page())
+    await uploadCsv()
+    expect(
+      await screen.findByText(
+        'Roster updated: 5 employees added. 14 row(s) lie outside your data scope — set aside, not applied. 1 row(s) would move a dimension your scope pins — set aside, not applied.',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('adds the pairing notes to the success message, whichever way the counts differ', async () => {
     importRosterCsvMock.mockResolvedValue(
       importResult({

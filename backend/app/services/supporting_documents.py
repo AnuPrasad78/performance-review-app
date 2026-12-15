@@ -8,6 +8,12 @@ add one admin bypass (the profile-card read seam) but no roster cross-read:
 an employee fetching someone else's document id gets the same 404 as one
 that does not exist.
 
+The admin bypass is a per-employee read, so it carries the per-employee
+scope guard (pr_0023/pr_0024): the document's evaluation names the employee
+it belongs to, and a scoped admin passes only when that employee answers
+their scope's token rules — the same 403 word every other per-employee
+surface answers.
+
 Immutability borrows the self-evaluation's exact envelopes: once the row
 leaves _SELF_EVAL_ACTIVE the upload and delete uses are gated by the same
 review_frozen 409; while the row is open past the submission deadline the
@@ -22,7 +28,7 @@ import posixpath
 
 from sqlalchemy.exc import IntegrityError
 
-from app.core.auth import AuthUser
+from app.core.auth import AuthUser, EmployeeScope, employee_in_scope
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.models.document import SupportingDocument
@@ -238,6 +244,34 @@ async def _admin_document(
     return document
 
 
+async def _assert_admin_document_in_scope(
+    document: SupportingDocument,
+    scope: EmployeeScope | None,
+    *,
+    evaluation_repository: EvaluationRepository,
+    employee_repository: EmployeeRepository,
+) -> None:
+    """The bypass path's scope guard: the document's evaluation names the
+    employee it belongs to, and a scoped admin passes only when that
+    employee answers the scope's token rules — the one 403 word every other
+    per-employee read answers. An employee row the roster no longer holds
+    matches nothing, so it refuses too."""
+    if scope is None or scope.is_unscoped:
+        return
+    evaluation = await evaluation_repository.get(document.evaluation_id)
+    employee = (
+        await employee_repository.get(evaluation.employee_id)
+        if evaluation is not None
+        else None
+    )
+    if employee is None or not employee_in_scope(employee, scope):
+        raise AppError(
+            "This employee is outside your data scope.",
+            code="employee_out_of_scope",
+            status_code=403,
+        )
+
+
 async def read_supporting_content(
     document_id: int,
     user: AuthUser,
@@ -247,6 +281,7 @@ async def read_supporting_content(
     cycle_repository: ReviewCycleRepository,
     document_repository: DocumentRepository,
     admin_bypass: bool,
+    scope: EmployeeScope | None = None,
 ) -> tuple[str, str, bytes]:
     _cycle, evaluation = await _scoped(user, evaluation_repository, cycle_repository)
     document = None
@@ -262,6 +297,12 @@ async def read_supporting_content(
         )
     if document is None:
         document = await _admin_document(document_id, document_repository)
+        await _assert_admin_document_in_scope(
+            document,
+            scope,
+            evaluation_repository=evaluation_repository,
+            employee_repository=employee_repository,
+        )
     data = await document_repository.load_data(document)
     return download_headers(document, data)
 

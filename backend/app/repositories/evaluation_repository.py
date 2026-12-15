@@ -13,6 +13,10 @@ relationships are never traversed and no N+1 exists to suppress.
 The email display mirror's maintenance lives here too (sync_emails): the
 column is owned by this table, so its only rewrite path is this repository,
 not the write path that happened to change the source value.
+
+get(evaluation_id) (pr_0023) is the admin document download's scope-guard
+read: the bypass path starts from a document, and the employee it belongs to
+is reachable only through its evaluation row.
 """
 
 from collections.abc import AsyncIterator, Sequence
@@ -30,6 +34,12 @@ from app.models.evaluation import Evaluation
 class EvaluationRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def get(self, evaluation_id: int) -> Evaluation | None:
+        result = await self._session.execute(
+            select(Evaluation).where(Evaluation.evaluation_id == evaluation_id)
+        )
+        return result.scalar_one_or_none()
 
     async def get_for_employee(
         self, employee_id: str, review_year: int
