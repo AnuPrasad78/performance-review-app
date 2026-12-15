@@ -562,6 +562,9 @@ def make_board_client(
     )
     app.dependency_overrides[get_evaluation_repository] = lambda: BoardEvaluationRepository(rows)
     app.dependency_overrides[get_review_cycle_repository] = lambda: _StubCycleRepository(cycle)
+    # The board client serves the roster PATCH route, whose user_edited
+    # weave (strict pairing) must never reach a real database in tests.
+    app.dependency_overrides[get_admin_activity_repository] = lambda: NO_ACTIVITY_LEDGER
     return TestClient(app)
 
 

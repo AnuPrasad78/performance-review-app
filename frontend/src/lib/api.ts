@@ -54,14 +54,14 @@ import { REVIEW_STATUS_WORDS } from './reviewStatusStore'
 
 /** Same-origin /api by default (Vite dev proxy in dev); VITE_API_URL points at
     a direct, absolute API base where the frontend is served separately. */
-export const API_BASE = import.meta.env.VITE_API_URL !== undefined ? import.meta.env.VITE_API_URL : ''
+const API_BASE = import.meta.env.VITE_API_URL !== undefined ? import.meta.env.VITE_API_URL : ''
 
 /** Carries the acting user while the backend runs its stub-identity phase.
     Must match the backend's default stub header (app/core/config.py); with
     SSO enabled the server-side session cookie is what the backend reads,
     which 'include' makes the browser send on every call. */
 const STUB_IDENTITY_HEADER = 'X-Stub-User'
-export const CREDENTIALS: RequestCredentials = 'include'
+const CREDENTIALS: RequestCredentials = 'include'
 
 const UNSUPPORTED_ENV_ERROR = {
   ok: false as const,
@@ -97,8 +97,51 @@ export function setApiIdentity(email: string | null): void {
   identityEmail = email
 }
 
-export function identityHeaders(): Record<string, string> {
+function identityHeaders(): Record<string, string> {
   return identityEmail !== null ? { [STUB_IDENTITY_HEADER]: identityEmail } : {}
+}
+
+/** The backend's one "no valid session" answer (app/core/auth.py
+    get_current_user): the cookie is missing, expired, or unsigned. Form
+    sign-in refusals carry their own codes, so they never read as expiry. */
+export const SESSION_EXPIRED_CODE = 'auth_required'
+
+type SessionExpiredListener = () => void
+const sessionExpiredListeners = new Set<SessionExpiredListener>()
+
+/** Subscribe to "the server no longer recognises this browser's session";
+    returns the unsubscribe. Every call goes through apiFetch, so a page
+    never has to recognise expiry itself. */
+export function onSessionExpired(listener: SessionExpiredListener): () => void {
+  sessionExpiredListeners.add(listener)
+  return () => {
+    sessionExpiredListeners.delete(listener)
+  }
+}
+
+async function announceIfSessionExpired(response: Response): Promise<void> {
+  if (response.status !== 401) return
+  // A clone, so the caller still reads the envelope from the original body.
+  const parsed = await envelopeOf(response.clone())
+  if (parsed?.code !== SESSION_EXPIRED_CODE) return
+  for (const listener of sessionExpiredListeners) listener()
+}
+
+interface ApiRequestInit extends Omit<RequestInit, 'credentials' | 'headers'> {
+  headers?: Record<string, string>
+}
+
+/** The single door to the review API: every call carries the session cookie
+    (cross-origin VITE_API_URL deployments drop it without 'include') and the
+    stub identity, and every 401 is checked for session expiry. */
+export async function apiFetch(path: string, init: ApiRequestInit = {}): Promise<Response> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    credentials: CREDENTIALS,
+    headers: { ...identityHeaders(), ...init.headers },
+  })
+  await announceIfSessionExpired(response)
+  return response
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -330,11 +373,9 @@ export async function importRosterCsv(file: File): Promise<RosterImportResult> {
   body.append('file', file, file.name)
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/employees/import`, {
+    response = await apiFetch('/api/employees/import', {
       method: 'POST',
       body,
-      credentials: CREDENTIALS,
-      headers: identityHeaders(),
     })
   } catch {
     return {
@@ -409,10 +450,9 @@ export async function applyRosterImport(payload: {
 }): Promise<RosterApplyResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/employees/import/apply`, {
+    response = await apiFetch('/api/employees/import/apply', {
       method: 'POST',
-      credentials: CREDENTIALS,
-      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         inserts: payload.inserts.map(employeeToWire),
         updates: payload.updates.map(employeeToWire),
@@ -495,10 +535,7 @@ function boardPageFrom(parsed: Record<string, unknown>): ReviewBoardPage | null 
 
 export async function fetchReviewBoard(query: ReviewBoardQuery): Promise<ReviewBoardResult> {  let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/evaluations?${tableQueryParams(query)}`,
-      { headers: identityHeaders() },
-    )
+    response = await apiFetch(`/api/evaluations?${tableQueryParams(query)}`)
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -532,10 +569,9 @@ export async function sendSelfEvalReminders(payload: {
 }): Promise<NotifyRemindersResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/notifications/self-eval-reminders`, {
+    response = await apiFetch('/api/notifications/self-eval-reminders', {
       method: 'POST',
-      credentials: CREDENTIALS,
-      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ employeeIds: payload.employeeIds }),
     })
   } catch {
@@ -643,10 +679,7 @@ function scheduledReminderFrom(value: unknown): ScheduledReminder | null {
 export async function fetchScheduledReminders(): Promise<ScheduledReminderListResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/notifications/self-eval-reminders/scheduled`, {
-      credentials: CREDENTIALS,
-      headers: identityHeaders(),
-    })
+    response = await apiFetch('/api/notifications/self-eval-reminders/scheduled')
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -674,10 +707,9 @@ export async function scheduleSelfEvalReminders(payload: {
 }): Promise<ScheduleRemindersResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/notifications/self-eval-reminders/schedule`, {
+    response = await apiFetch('/api/notifications/self-eval-reminders/schedule', {
       method: 'POST',
-      credentials: CREDENTIALS,
-      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ employeeIds: payload.employeeIds, scheduledAt: payload.scheduledAt }),
     })
   } catch {
@@ -698,10 +730,8 @@ export async function scheduleSelfEvalReminders(payload: {
 /** Take a pending promise back. */
 export async function cancelScheduledReminder(reminderId: number): Promise<CancelScheduledResult> {  let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/notifications/self-eval-reminders/scheduled/${reminderId}`, {
+    response = await apiFetch(`/api/notifications/self-eval-reminders/scheduled/${reminderId}`, {
       method: 'DELETE',
-      credentials: CREDENTIALS,
-      headers: identityHeaders(),
     })
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
@@ -725,10 +755,7 @@ export async function cancelScheduledReminder(reminderId: number): Promise<Cance
 export async function fetchNotifiedReminders(): Promise<NotifiedListResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/notifications/reminders/notified`, {
-      credentials: CREDENTIALS,
-      headers: identityHeaders(),
-    })
+    response = await apiFetch('/api/notifications/reminders/notified')
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -764,10 +791,7 @@ export async function fetchNotifiedReminders(): Promise<NotifiedListResult> {
 export async function fetchEmployees(query: RosterQuery & { page: number }): Promise<EmployeeListResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/employees?${tableQueryParams(query)}`, {
-      headers: identityHeaders(),
-      credentials: CREDENTIALS,
-    })
+    response = await apiFetch(`/api/employees?${tableQueryParams(query)}`)
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -804,9 +828,7 @@ async function csvBlob(path: string, query: RosterQuery): Promise<RosterCsvExpor
   let response: Response
   try {
     // The export covers the whole matched set — the page slice never rides it.
-    response = await fetch(`${API_BASE}${path}?${tableQueryParams(wholesetQuery(query))}`, {
-      headers: identityHeaders(),
-    })
+    response = await apiFetch(`${path}?${tableQueryParams(wholesetQuery(query))}`)
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -848,10 +870,7 @@ const REVIEW_EXPORT_UNAVAILABLE = {
 export async function fetchCompletedCount(query: RosterQuery): Promise<ReviewCountResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/evaluations/export/count?${tableQueryParams(wholesetQuery(query, { dropStatus: true }))}`,
-      { headers: identityHeaders() },
-    )
+    response = await apiFetch(`/api/evaluations/export/count?${tableQueryParams(wholesetQuery(query, { dropStatus: true }))}`)
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -883,10 +902,7 @@ function reviewDocumentsFrom(parsed: Record<string, unknown>): SelfEvaluationWir
 export async function fetchCompletedReviews(query: RosterQuery): Promise<ReviewDocumentsResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/evaluations/export?${tableQueryParams(wholesetQuery(query, { dropStatus: true }))}`,
-      { headers: identityHeaders() },
-    )
+    response = await apiFetch(`/api/evaluations/export?${tableQueryParams(wholesetQuery(query, { dropStatus: true }))}`)
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -910,9 +926,7 @@ export async function fetchEmployeeEvaluation(
 ): Promise<SelfEvaluationApiResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/evaluations/${encodeURIComponent(employeeId)}`, {
-      headers: identityHeaders(),
-    })
+    response = await apiFetch(`/api/evaluations/${encodeURIComponent(employeeId)}`)
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -927,10 +941,7 @@ export async function fetchEmployeeFormStatus(
 ): Promise<FormStatusResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/evaluations/${encodeURIComponent(employeeId)}/status`,
-      { headers: identityHeaders() },
-    )
+    response = await apiFetch(`/api/evaluations/${encodeURIComponent(employeeId)}/status`)
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -954,10 +965,9 @@ export async function patchEmployee(
 ): Promise<EmployeePatchResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/employees/${encodeURIComponent(employeeId)}`, {
+    response = await apiFetch(`/api/employees/${encodeURIComponent(employeeId)}`, {
       method: 'PATCH',
-      credentials: CREDENTIALS,
-      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     })
   } catch {
@@ -1025,7 +1035,7 @@ function facetsFrom(parsed: Record<string, unknown>): RosterFacets | null {
 export async function fetchEmployeeFacets(): Promise<RosterFacetsResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/employees/facets`, { headers: identityHeaders() })
+    response = await apiFetch('/api/employees/facets')
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -1044,9 +1054,8 @@ export async function fetchEmployeeFacets(): Promise<RosterFacetsResult> {
 export async function fetchSession(email: string, password: string): Promise<SessionApiResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/auth/session`, {
+    response = await apiFetch('/api/auth/session', {
       method: 'POST',
-      credentials: CREDENTIALS,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
     })
@@ -1070,7 +1079,7 @@ export async function fetchSession(email: string, password: string): Promise<Ses
 export async function fetchCookieSession(): Promise<SessionApiResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/auth/session`, { credentials: CREDENTIALS })
+    response = await apiFetch('/api/auth/session')
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -1089,9 +1098,8 @@ export async function fetchCookieSession(): Promise<SessionApiResult> {
 /** Tell the backend to drop its session cookie (backend POST /api/auth/logout). */
 export async function closeServerSession(): Promise<void> {
   try {
-    await fetch(`${API_BASE}/api/auth/logout`, {
+    await apiFetch('/api/auth/logout', {
       method: 'POST',
-      credentials: CREDENTIALS,
     })
   } catch {
     // Sign-out succeeds for the local session regardless; the cookie drop is
@@ -1109,7 +1117,7 @@ export function startSsoLogin(): void {
 export async function fetchSelfEvaluation(): Promise<SelfEvaluationApiResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/evaluations/me`, { headers: identityHeaders(), credentials: CREDENTIALS })
+    response = await apiFetch('/api/evaluations/me')
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -1121,10 +1129,9 @@ export async function saveSelfEvaluation(
 ): Promise<SelfEvaluationApiResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/evaluations/me`, {
+    response = await apiFetch('/api/evaluations/me', {
       method: 'PATCH',
-      credentials: CREDENTIALS,
-      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     })
   } catch {
@@ -1136,10 +1143,9 @@ export async function saveSelfEvaluation(
 export async function submitSelfEvaluation(): Promise<SelfEvaluationApiResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/evaluations/me/submit`, {
+    response = await apiFetch('/api/evaluations/me/submit', {
       method: 'POST',
-      credentials: CREDENTIALS,
-      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         clientTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       }),
@@ -1184,7 +1190,7 @@ function cycleSettingsFrom(value: unknown): CycleSettings | null {
 export async function fetchCycleSettings(): Promise<CycleSettingsResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/cycle-settings`, { headers: identityHeaders(), credentials: CREDENTIALS })
+    response = await apiFetch('/api/cycle-settings')
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -1205,10 +1211,9 @@ export async function saveCycleSettings(
 ): Promise<CycleSettingsResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/cycle-settings`, {
+    response = await apiFetch('/api/cycle-settings', {
       method: 'PUT',
-      credentials: CREDENTIALS,
-      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(settings),
     })
   } catch {
@@ -1261,10 +1266,7 @@ const DOCUMENT_TOO_LARGE_AT_PROXY = {
 export async function fetchSupportingDocuments(): Promise<SupportingDocumentListResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/evaluations/me/documents`, {
-      headers: identityHeaders(),
-      credentials: CREDENTIALS,
-    })
+    response = await apiFetch('/api/evaluations/me/documents')
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -1292,11 +1294,9 @@ export async function uploadSupportingDocument(file: File): Promise<SupportingDo
   body.append('file', file, file.name)
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/evaluations/me/documents`, {
+    response = await apiFetch('/api/evaluations/me/documents', {
       method: 'POST',
       body,
-      credentials: CREDENTIALS,
-      headers: identityHeaders(),
     })
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
@@ -1319,12 +1319,10 @@ export async function deleteSupportingDocument(
 ): Promise<SupportingDocumentDeleteResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/evaluations/me/documents/${documentId}`,
+    response = await apiFetch(
+      `/api/evaluations/me/documents/${documentId}`,
       {
         method: 'DELETE',
-        credentials: CREDENTIALS,
-        headers: identityHeaders(),
       },
     )
   } catch {
@@ -1345,13 +1343,7 @@ export async function downloadSupportingDocument(
 ): Promise<SupportingDocumentDownloadResult> {
   let response: Response
   try {
-    response = await fetch(
-      `${API_BASE}/api/evaluations/me/documents/${documentId}/content`,
-      {
-        credentials: CREDENTIALS,
-        headers: identityHeaders(),
-      },
-    )
+    response = await apiFetch(`/api/evaluations/me/documents/${documentId}/content`)
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -1429,10 +1421,7 @@ function adminActivityFrom(value: unknown): AdminActivityEntry | null {
 export async function fetchAdminUsers(): Promise<AdminUsersResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/admin-users`, {
-      credentials: CREDENTIALS,
-      headers: identityHeaders(),
-    })
+    response = await apiFetch('/api/admin-users')
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -1461,10 +1450,9 @@ export async function createAdminUser(
 ): Promise<AdminUserActionResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/admin-users`, {
+    response = await apiFetch('/api/admin-users', {
       method: 'POST',
-      credentials: CREDENTIALS,
-      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, accessLevel }),
     })
   } catch {
@@ -1488,10 +1476,8 @@ async function setAdminUserStatus(
 ): Promise<AdminUserActionResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/admin-users/${adminAccountId}/${action}`, {
+    response = await apiFetch(`/api/admin-users/${adminAccountId}/${action}`, {
       method: 'POST',
-      credentials: CREDENTIALS,
-      headers: identityHeaders(),
     })
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
@@ -1537,10 +1523,7 @@ export async function fetchAdminActivity(query: {
     if (query.since !== undefined && query.since !== null && query.since !== '') {
       params.set('since', query.since)
     }
-    response = await fetch(`${API_BASE}/api/admin-activity?${params}`, {
-      credentials: CREDENTIALS,
-      headers: identityHeaders(),
-    })
+    response = await apiFetch(`/api/admin-activity?${params}`)
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -1571,10 +1554,7 @@ export async function downloadAdminActivityCsv(
 ): Promise<AdminActivityCsvResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/admin-activity/${logId}/csv`, {
-      credentials: CREDENTIALS,
-      headers: identityHeaders(),
-    })
+    response = await apiFetch(`/api/admin-activity/${logId}/csv`)
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
   }
@@ -1596,10 +1576,9 @@ export async function setAdminUserAccess(
 ): Promise<AdminUserActionResult> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/api/admin-users/${adminAccountId}/access`, {
+    response = await apiFetch(`/api/admin-users/${adminAccountId}/access`, {
       method: 'POST',
-      credentials: CREDENTIALS,
-      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ accessLevel }),
     })
   } catch {

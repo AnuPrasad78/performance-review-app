@@ -13,7 +13,13 @@ import { Button } from '../components/atoms/Button'
 import { Skeleton } from '../components/atoms/Skeleton'
 import { Card } from '../components/atoms/Card'
 import { Modal } from '../components/molecules/Modal'
-import { saveSelfEvaluation, submitSelfEvaluation, fetchSelfEvaluation } from '../lib/api'
+import {
+  SESSION_EXPIRED_CODE,
+  fetchSelfEvaluation,
+  saveSelfEvaluation,
+  submitSelfEvaluation,
+} from '../lib/api'
+import { holdUnsavedDraft, takeUnsavedDraft } from '../lib/unsavedDraftStore'
 import { daysUntilDeadlineUtc, formatInstant } from '../lib/dates'
 import { downloadSelfEvaluationPdf } from '../lib/selfEvaluationPdf'
 import { useDeadlineClock } from '../hooks/useDeadlineClock'
@@ -36,6 +42,9 @@ import { useAuth } from '../state/AuthContext'
 import { greetingFor } from '../lib/greeting'
 import clockExclamationUrl from '../assets/clock-exclamation.svg'
 import type {
+  SelfEvaluationApiResult,
+  SelfEvaluationPartial,
+  SelfEvaluationWire,
   AssessmentQuestionId,
   ForwardCommitment,
   RatingValue,
@@ -169,7 +178,21 @@ function EmployeeDashboardBody() {
         ? payloadFromDraft(current.draft)
         : commitmentsPayloadFromDraft(current.draft)
     },
-    perform: saveSelfEvaluation,
+    perform: async (payload: SelfEvaluationPartial): Promise<SelfEvaluationApiResult> => {
+      const result = await saveSelfEvaluation(payload)
+      // Expiry is about to route the employee to sign-in, unmounting this
+      // page and its unsaved edits; hold them so signing back in restores
+      // them instead of losing them. Read from the ref — the session may
+      // already be gone by the time this answer lands.
+      const current = recordRef.current
+      if (!result.ok && result.code === SESSION_EXPIRED_CODE && current !== null) {
+        holdUnsavedDraft(current.draft.employee.email, {
+          baselineSavedAt: current.lastSavedAt,
+          payload,
+        })
+      }
+      return result
+    },
     onSaved: (result) => {
       const stamp = result.data.lastSavedAt === null ? null : formatInstant(result.data.lastSavedAt)
       setRecord((current) =>
@@ -187,7 +210,9 @@ function EmployeeDashboardBody() {
 
   useEffect(() => {
     let cancelled = false
-    void fetchSelfEvaluation().then((result) => {
+    void fetchSelfEvaluation().then(async (loaded) => {
+      if (cancelled) return
+      const { result, restoreNotice } = await restoringHeldDraft(loaded)
       if (cancelled) return
       if (result.ok) {
         const initial = recordFromApi(result.data)
@@ -203,7 +228,10 @@ function EmployeeDashboardBody() {
         setRecord(initial)
         // Returning is when the last-draft stamp matters: a fresh login
         // carries no client-side save history, so the server's is displayed.
-        if (initial.submittedAt === null && initial.lastSavedAt !== null) {
+        if (restoreNotice !== null) {
+          if (restoreNotice.kind === 'error') setNoticeError(restoreNotice.text)
+          else setNoticeInfo(restoreNotice.text)
+        } else if (initial.submittedAt === null && initial.lastSavedAt !== null) {
           setNoticeInfo(`Draft saved on ${formatInstant(initial.lastSavedAt)}`)
         }
       } else if (result.code === 'not_eligible') {
@@ -986,5 +1014,51 @@ function updateCommitment(
     commitments: draft.commitments.map((commitment) =>
       commitment.id === id ? { ...commitment, [field]: value } : commitment,
     ),
+  }
+}
+
+interface RestoreNotice {
+  kind: 'info' | 'error'
+  text: string
+}
+
+/** Replays edits held back when the session expired mid-save
+    (unsavedDraftStore), once the review loads for the same employee again.
+    The draft is only replayed onto the record it was typed against: if the
+    server record was saved since, replaying would silently overwrite the
+    newer text, so the held draft is dropped and the employee is told. */
+async function restoringHeldDraft(
+  loaded: SelfEvaluationApiResult,
+): Promise<{ result: SelfEvaluationApiResult; restoreNotice: RestoreNotice | null }> {
+  if (!loaded.ok) return { result: loaded, restoreNotice: null }
+  const held = takeUnsavedDraft(loaded.data.employee.email)
+  if (held === null) return { result: loaded, restoreNotice: null }
+  if (held.baselineSavedAt !== loaded.data.lastSavedAt) {
+    return {
+      result: loaded,
+      restoreNotice: {
+        kind: 'error',
+        text: 'Changes made before your session expired were not restored — this review was saved elsewhere since.',
+      },
+    }
+  }
+  const replayed = await saveSelfEvaluation(held.payload)
+  if (!replayed.ok) {
+    return {
+      result: loaded,
+      restoreNotice: {
+        kind: 'error',
+        text: `Changes made before your session expired could not be restored — ${replayed.detail}`,
+      },
+    }
+  }
+  return { result: replayed, restoreNotice: restoredNotice(replayed.data) }
+}
+
+function restoredNotice(data: SelfEvaluationWire): RestoreNotice {
+  const stamp = data.lastSavedAt === null ? '—' : formatInstant(data.lastSavedAt)
+  return {
+    kind: 'info',
+    text: `Restored the changes you made before your session expired — draft saved on ${stamp}`,
   }
 }

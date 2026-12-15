@@ -166,6 +166,9 @@ def test_callback_exchanges_the_code_into_a_session_cookie(
     cookie = response.headers["set-cookie"]
     assert "pr_session=" in cookie
     assert "HttpOnly" in cookie
+    # Issue #54: persistent for exactly the token's lifetime, not a
+    # browser-session cookie the SPA's remembered session outlives.
+    assert f"Max-Age={sessions_module.SESSION_TTL_SECONDS}" in cookie
 
     # The cookie alone now resolves the identity: no stub header, no email.
     token = cookie.partition("pr_session=")[2].split(";")[0]
