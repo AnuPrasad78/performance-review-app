@@ -101,6 +101,7 @@ export interface ManagerReporteesQuery {
   account?: string
   project?: string
   businessUnit?: string
+  location?: string
 }
 
 export async function fetchManagerReportees(
@@ -114,6 +115,7 @@ export async function fetchManagerReportees(
   if ((query.account ?? '') !== '') params.set('account', query.account!)
   if ((query.project ?? '') !== '') params.set('project', query.project!)
   if ((query.businessUnit ?? '') !== '') params.set('businessUnit', query.businessUnit!)
+  if ((query.location ?? '') !== '') params.set('location', query.location!)
   const queryString = params.size > 0 ? `?${params.toString()}` : ''
   let response: Response
   try {
@@ -146,6 +148,7 @@ export interface ManagerExportQuery {
   account?: string
   project?: string
   businessUnit?: string
+  location?: string
   employeeIds?: readonly string[]
 }
 
@@ -156,6 +159,7 @@ function managerExportParams(query: ManagerExportQuery): string {
   if ((query.account ?? '') !== '') params.set('account', query.account!)
   if ((query.project ?? '') !== '') params.set('project', query.project!)
   if ((query.businessUnit ?? '') !== '') params.set('businessUnit', query.businessUnit!)
+  if ((query.location ?? '') !== '') params.set('location', query.location!)
   for (const employeeId of query.employeeIds ?? []) params.append('employeeId', employeeId)
   return params.size > 0 ? `?${params.toString()}` : ''
 }

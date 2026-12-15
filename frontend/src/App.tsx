@@ -82,7 +82,7 @@ function AdminLayout() {
   const { session } = useAuth()
   return (
     <AppShell
-      headerTitle="Admin console"
+      brandLabel="MyPerformance Hub"
       navSections={adminNavSections(session?.role ?? 'admin', session?.accessLevel)}
     >
       <Outlet />

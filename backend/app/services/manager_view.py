@@ -155,6 +155,7 @@ async def reportees(
     account: str | None = None,
     project: str | None = None,
     business_unit: str | None = None,
+    location: str | None = None,
 ) -> ManagerReporteeList:
     """The direct-report board. `status` (the wire words, repeated query
     params) narrows the board server-side; the stored lifecycle word decides
@@ -162,7 +163,7 @@ async def reportees(
     carry the merged-tile cases.
 
     The board's paging round is server-side: `search` (name or designation
-    contains — the same words the header's search box narrows) and the three
+    contains — the same words the header's search box narrows) and the four
     roster facet picks narrow the entries first, `total` counts what
     survives, and only then does the page slice cut the response. Omitting
     the page params keeps the whole filtered list — the header's counts,
@@ -179,7 +180,7 @@ async def reportees(
     if status is not None:
         wanted = set(status)
         entries = [entry for entry in entries if entry.status in wanted]
-    entries = _narrow_board(entries, search, account, project, business_unit)
+    entries = _narrow_board(entries, search, account, project, business_unit, location)
     total = len(entries)
     if page is not None and page_size is not None:
         start = (page - 1) * page_size
@@ -193,6 +194,7 @@ def _narrow_board(
     account: str | None,
     project: str | None,
     business_unit: str | None,
+    location: str | None = None,
 ) -> list[ReviewStatusEntry]:
     """The board's text and roster narrowing, one pass — the same match
     words the header UI offers, mirrored server-side so the paged slice can
@@ -202,6 +204,7 @@ def _narrow_board(
         ("current_account", (account or "").strip()),
         ("project", (project or "").strip()),
         ("business_unit", (business_unit or "").strip()),
+        ("location", (location or "").strip()),
     )
     narrowed: list[ReviewStatusEntry] = []
     for entry in entries:
@@ -240,6 +243,7 @@ async def _filtered_reportee_pairs(
     account: str | None,
     project: str | None,
     business_unit: str | None,
+    location: str | None,
     employee_ids: Sequence[str] | None,
 ) -> tuple[ReviewCycle, list[tuple[Employee, Evaluation | None]]]:
     """The board's narrowing over the raw pairs — the same status-word
@@ -261,7 +265,7 @@ async def _filtered_reportee_pairs(
     ]
     narrowed_ids = {
         entry.employee.employee_id
-        for entry in _narrow_board(entries, search, account, project, business_unit)
+        for entry in _narrow_board(entries, search, account, project, business_unit, location)
     }
     pairs = [pair for pair in pairs if pair[0].employee_id in narrowed_ids]
     if employee_ids is not None:
@@ -280,6 +284,7 @@ async def reportee_completed_documents(
     account: str | None = None,
     project: str | None = None,
     business_unit: str | None = None,
+    location: str | None = None,
     employee_ids: Sequence[str] | None = None,
 ) -> ReviewDocumentList:
     """The bulk ZIP's payload: every submitted review document the filtered
@@ -296,6 +301,7 @@ async def reportee_completed_documents(
         account=account,
         project=project,
         business_unit=business_unit,
+        location=location,
         employee_ids=employee_ids,
     )
     documents = [
@@ -316,6 +322,7 @@ async def reportee_status_csv(
     account: str | None = None,
     project: str | None = None,
     business_unit: str | None = None,
+    location: str | None = None,
     employee_ids: Sequence[str] | None = None,
 ) -> str:
     """CSV text of the whole filtered reportee set — the roster columns the
@@ -330,6 +337,7 @@ async def reportee_status_csv(
         account=account,
         project=project,
         business_unit=business_unit,
+        location=location,
         employee_ids=employee_ids,
     )
     headers = [header for header, _field in EXPORT_COLUMNS]

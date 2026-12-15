@@ -91,7 +91,7 @@ describe('DelegatedReviewsBoard', () => {
     renderBoard({ reviews: [], total: 0 })
 
     expect(screen.getByText(/Nothing is delegated to you/)).toBeTruthy()
-    expect(screen.queryByText(/Rows per page/)).toBeNull()
+    expect(screen.queryByText(/per page/)).toBeNull()
   })
 
   it('pages through the server total', async () => {

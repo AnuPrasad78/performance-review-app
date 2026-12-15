@@ -161,7 +161,7 @@ function ReviewsSection({
   // whole team from the unpaginated hook read.
   const [statusFilter, setStatusFilter] = useState<readonly ReviewStatus[] | null>(null)
   const [query, setQuery] = useState('')
-  const [facets, setFacets] = useState<ManagerBoardFacets>({ account: '', project: '', businessUnit: '' })
+  const [facets, setFacets] = useState<ManagerBoardFacets>({ account: '', project: '', businessUnit: '', location: '' })
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const debouncedQuery = useDebouncedValue(query, 300)
@@ -185,6 +185,7 @@ function ReviewsSection({
       account: facets.account,
       project: facets.project,
       businessUnit: facets.businessUnit,
+      location: facets.location,
     }).then((result) => {
       if (cancelled) return
       setBoardBusy(false)
@@ -241,6 +242,7 @@ function ReviewsSection({
     account: facets.account,
     project: facets.project,
     businessUnit: facets.businessUnit,
+    location: facets.location,
   }
   const pickedIds = selectedIds.size > 0 ? [...selectedIds] : undefined
 
@@ -310,6 +312,7 @@ function ReviewsSection({
         if (facets.account !== '') filters.push({ key: 'currentAccount', label: 'Current account', value: facets.account })
         if (facets.project !== '') filters.push({ key: 'project', label: 'Project', value: facets.project })
         if (facets.businessUnit !== '') filters.push({ key: 'businessUnit', label: 'Business unit', value: facets.businessUnit })
+        if (facets.location !== '') filters.push({ key: 'location', label: 'Location', value: facets.location })
         if (statusFilter !== null) filters.push({ key: 'status', label: 'Form status', value: statusFilter.join(', ') })
         // The key is unread on this path — only the file name and PDF heading consume it.
         if (pickedIds !== undefined) filters.push({ key: 'status', label: 'Selected employees', value: `${pickedIds.length}` })

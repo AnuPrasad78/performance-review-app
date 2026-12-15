@@ -13,9 +13,10 @@ import { downloadAdminActivityCsv, fetchAdminActivity } from '../lib/api'
 import { MONTHS } from '../lib/dates'
 import type { AdminActivityEntry } from '../lib/types'
 
-/** The Logs table's window: ten rows per page like every other admin table,
-    read from the server one offset at a time (the ledger is the one admin
-    surface that grows fastest, so its paging stays server-side). */
+/** The Logs table's window: ten entries per page like the employee tables'
+    ten employees per page, read from the server one offset at a time (the
+    ledger is the one admin surface that grows fastest, so its paging stays
+    server-side). */
 const PAGE_SIZE = 10
 
 /** The When filter's windows, back-computed from "now" at fetch time. The

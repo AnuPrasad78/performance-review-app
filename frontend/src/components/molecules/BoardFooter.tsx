@@ -29,9 +29,9 @@ export function BoardFooter({
   return (
     <nav className="reportees-board__footer" aria-label="Board pages">
       <label className="reportees-board__rpp">
-        Rows per page
+        Employees per page
         <Select
-          ariaLabel="Rows per page"
+          ariaLabel="Employees per page"
           className="reportees-board__rpp-select"
           value={String(pageSize)}
           options={PAGE_SIZE_OPTIONS.map((size) => ({ value: String(size), label: String(size) }))}

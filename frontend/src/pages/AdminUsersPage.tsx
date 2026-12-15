@@ -19,7 +19,7 @@ import {
 import { MONTHS } from '../lib/dates'
 import type { AdminAccessLevel, AdminUserRecord } from '../lib/types'
 
-/** The Admin users table's window: ten rows per page, walked in the browser —
+/** The Admin users table's window: ten employees per page, walked in the browser —
     the merged read already carries every row (config masters can't be
     paged server-side), and the collection stays small by nature. The
     activity Logs table pages server-side at fifty. */
