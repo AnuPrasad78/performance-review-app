@@ -5,7 +5,7 @@
 
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { DocumentSummariesPanel } from '../src/components/organisms/DocumentSummariesPanel'
 import { summaryErrorCopy, summaryStatusTone } from '../src/lib/documentSummaries'
 import type { DocumentSummary, EvaluationDocumentSummary } from '../src/lib/types'
@@ -30,9 +30,7 @@ function twoSummariesFixture(): EvaluationDocumentSummary {
 
 const DEFAULT_CONSOLIDATED = {
   consolidated: null as string | null,
-  consolidatedLoading: false,
   consolidatedError: null as string | null,
-  onRequestConsolidated: () => undefined,
 }
 
 describe('DocumentSummariesPanel', () => {
@@ -73,23 +71,17 @@ describe('DocumentSummariesPanel', () => {
     expect(screen.queryByRole('button', { name: 'Consolidated summary' })).toBeNull()
   })
 
-  it('offers the consolidated action once two documents have summaries and calls through on click', async () => {
-    const user = userEvent.setup()
-    const onRequestConsolidated = vi.fn()
+  it('has no consolidated header action — the consolidated summary arrives with the rest', () => {
     render(
       <DocumentSummariesPanel
         summary={twoSummariesFixture()}
         loading={false}
         error={null}
         {...DEFAULT_CONSOLIDATED}
-        onRequestConsolidated={onRequestConsolidated}
       />,
     )
 
-    const button = screen.getByRole('button', { name: 'Consolidated summary' })
-    await user.click(button)
-
-    expect(onRequestConsolidated).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: 'Consolidated summary' })).toBeNull()
   })
 
   it('shows the consolidated result only after the manager asked for it', () => {
@@ -106,19 +98,20 @@ describe('DocumentSummariesPanel', () => {
     expect(screen.getByText('A strong year anchored by the intake rewrite.')).toBeInTheDocument()
   })
 
-  it('reads the consolidation states without disturbing the individual summaries', () => {
+  it('holds the card to the consolidating line until the lead arrives', () => {
     render(
       <DocumentSummariesPanel
         summary={summaryFixture()}
         loading={false}
         error={null}
         {...DEFAULT_CONSOLIDATED}
-        consolidatedLoading
+
         consolidatedError="The summary service is unavailable right now. Try again shortly."
       />,
     )
 
-    expect(screen.getByRole('status')).toHaveTextContent('Consolidating the individual summaries')
+    // the lead is absent (no consolidated came back) but the individual
+    // summaries still read, with the failure named on the alert line
     expect(screen.getByRole('alert')).toHaveTextContent('summary service is unavailable')
     expect(screen.getByText('Delivered the intake rewrite on time.')).toBeInTheDocument()
   })

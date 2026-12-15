@@ -87,6 +87,15 @@ def _not_enrolled() -> AppError:
     )
 
 
+def manager_window_open(cycle: ReviewCycle) -> bool:
+    """The single definition of "a manager can still rework a submitted
+    review": today has not passed the cycle's manager_review_end (the day
+    the manager review cycle closes — Jan 18 2027 on the live calendar, for
+    example). save, submit, and the wire's window flag all read this one
+    function — never copy the comparison elsewhere."""
+    return datetime.datetime.now(datetime.UTC).date() <= cycle.manager_review_end
+
+
 def deadline_passed(cycle: ReviewCycle) -> bool:
     """The single definition of "the form is closed" for the whole view:
     render (the closed screen's flag), save, and submit all read this one
@@ -248,6 +257,7 @@ def render_document(
         prior_manager_review=evaluation.prior_manager_review if evaluation is not None else None,
         forward_commitments=_commitments(evaluation),
         commitments_editable=_commitments_editable(evaluation, cycle),
+        manager_window_open=manager_window_open(cycle),
         status=_board_status(evaluation),
         goal_submission_deadline=cycle.goal_submission_deadline,
         last_saved_at=_last_saved_at(evaluation),

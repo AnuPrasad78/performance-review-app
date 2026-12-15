@@ -248,6 +248,15 @@ export function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
   }
   if (typeof value.commitmentsEditable !== 'boolean') return null
   if (typeof value.deadlinePassed !== 'boolean') return null
+  if (
+    !(
+      value.managerWindowOpen === undefined ||
+      value.managerWindowOpen === null ||
+      typeof value.managerWindowOpen === 'boolean'
+    )
+  ) {
+    return null
+  }
   if (typeof value.reviewYear !== 'number' || typeof value.submissionDeadline !== 'string') {
     return null
   }
@@ -302,6 +311,7 @@ export function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
           : [],
       ),
     commitmentsEditable: value.commitmentsEditable,
+    managerWindowOpen: value.managerWindowOpen ?? false,
     lastSavedAt: value.lastSavedAt,
   }
 }

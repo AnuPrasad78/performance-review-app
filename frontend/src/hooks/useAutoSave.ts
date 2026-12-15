@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { SelfEvaluationApiResult, SelfEvaluationPartial } from '../lib/types'
 
-/** Pausing auto-save for the review editor.
+/** Pausing auto-save for a review editor.
 
 The rules that make auto-save safe rather than merely eager:
 
@@ -26,21 +25,21 @@ The rules that make auto-save safe rather than merely eager:
   a settled save clears it, so the timer fires only for edits that never
   left their field. It is the backstop for "typed, then closed the tab". */
 
-interface AutoSaveOptions {
+interface AutoSaveOptions<P, R extends { ok: boolean }> {
   delayMs: number
   /** Built at send time so the payload always reflects the newest draft. */
-  currentPayload: () => SelfEvaluationPartial
-  perform: (payload: SelfEvaluationPartial) => Promise<SelfEvaluationApiResult>
-  onSaved: (data: Extract<SelfEvaluationApiResult, { ok: true }>) => void
+  currentPayload: () => P
+  perform: (payload: P) => Promise<R>
+  onSaved: (result: Extract<R, { ok: true }>) => void
   onError: (detail: string) => void
 }
 
-export function useAutoSave(options: AutoSaveOptions): {
+export function useAutoSave<P, R extends { ok: boolean }>(options: AutoSaveOptions<P, R>): {
   requestSave: () => void
   settle: () => void
   /** Save now (if anything is pending) and drain any in-flight save;
       returns the outcome of the last save this flush performed. */
-  flush: () => Promise<SelfEvaluationApiResult | null>
+  flush: () => Promise<R | null>
   saving: boolean
 } {
   // The callbacks are read through currentOptions at send time, so only the
@@ -56,7 +55,7 @@ export function useAutoSave(options: AutoSaveOptions): {
   /** The serial drain: every run queues behind the previous one, so flushes
       that arrive mid-save wait for the whole loop, not just the in-flight
       request. */
-  const work = useRef<Promise<SelfEvaluationApiResult | null>>(Promise.resolve(null))
+  const work = useRef<Promise<R | null>>(Promise.resolve(null))
 
   const clearTimer = (): void => {
     if (timer.current !== null) {
@@ -65,15 +64,15 @@ export function useAutoSave(options: AutoSaveOptions): {
     }
   }
 
-  const queueRun = (): Promise<SelfEvaluationApiResult | null> => {
+  const queueRun = (): Promise<R | null> => {
     const next = work.current.catch(() => null).then(() => drain())
     work.current = next
     return next
   }
 
-  async function drain(): Promise<SelfEvaluationApiResult | null> {
+  async function drain(): Promise<R | null> {
     if (inFlight.current || !dirty.current) return null
-    let last: SelfEvaluationApiResult | null = null
+    let last: R | null = null
     // A change during a request re-arms immediately: the drain continues.
     while (dirty.current) {
       inFlight.current = true
@@ -83,8 +82,11 @@ export function useAutoSave(options: AutoSaveOptions): {
       const result = await currentOptions.current.perform(payload)
       inFlight.current = false
       last = result
-      if (result.ok) currentOptions.current.onSaved(result)
-      else currentOptions.current.onError(result.detail)
+      if (result.ok) {
+        currentOptions.current.onSaved(result as Extract<R, { ok: true }>)
+      } else {
+        currentOptions.current.onError((result as unknown as { detail: string }).detail)
+      }
     }
     setSaving(false)
     return last
@@ -109,7 +111,7 @@ export function useAutoSave(options: AutoSaveOptions): {
 
   /** Save now (if anything is pending) and drain any in-flight save;
       returns the outcome of the last save this flush performed. */
-  const flush = (): Promise<SelfEvaluationApiResult | null> => {
+  const flush = (): Promise<R | null> => {
     clearTimer()
     dirty.current = true
     return queueRun()

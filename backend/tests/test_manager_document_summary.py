@@ -18,6 +18,10 @@ from app.main import create_app
 from app.models.document import SupportingDocument
 from app.models.employee import Employee
 from app.repositories.document_repository import get_document_repository
+from app.repositories.document_summary_repository import (
+    DocumentSummaryRecord,
+    get_document_summary_repository,
+)
 from app.repositories.employee_repository import get_employee_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
 from tests.evaluation_fixtures import MANAGER_OPEN_CYCLE, evaluation
@@ -39,6 +43,29 @@ class FakeAiClient:
     async def complete(self, request: LlmRequest) -> LlmResponse:
         self.calls += 1
         return LlmResponse(content=f"fake summary {self.calls}")
+
+
+class StubDocumentSummaryRepository:
+    """The summaries' in-memory cache: same get/save shape as the real
+    repository, so the persistence tests can read what a generation stored."""
+
+    def __init__(self) -> None:
+        self.rows: dict[int, DocumentSummaryRecord] = {}
+
+    async def get_for_evaluation(
+        self, evaluation_id: int
+    ) -> DocumentSummaryRecord | None:
+        return self.rows.get(evaluation_id)
+
+    async def save(self, record: DocumentSummaryRecord) -> DocumentSummaryRecord:
+        stored = self.rows.get(record.evaluation_id)
+        if stored is None:
+            self.rows[record.evaluation_id] = record
+            return record
+        stored.document_ids = record.document_ids
+        stored.documents = record.documents
+        stored.consolidated_summary = record.consolidated_summary
+        return stored
 
 
 class StubDocumentRepository:
@@ -91,7 +118,9 @@ def make_summary_client(
     app.dependency_overrides[get_review_cycle_repository] = lambda: _FixedCycle()
     app.dependency_overrides[get_document_repository] = lambda: StubDocumentRepository(documents)
     app.dependency_overrides[get_ai_client] = lambda: ai_client
-    return TestClient(app)
+    summary_repo = StubDocumentSummaryRepository()
+    app.dependency_overrides[get_document_summary_repository] = lambda: summary_repo
+    return TestClient(app), summary_repo
 
 
 class _SummaryRoster:
@@ -136,6 +165,7 @@ class _FixedCycle:
 
 
 SUMMARY_URL = f"/api/manager/reportees/{ASHA.employee_id}/documents/summary"
+STORED_URL = f"/api/manager/reportees/{ASHA.employee_id}/documents/summary/stored"
 
 
 def submitted_row(employee_id: str = ASHA.employee_id) -> dict[str, object]:
@@ -155,7 +185,7 @@ def test_summary_serves_per_document_summaries_only() -> None:
         row(3, "scan.png", b"pretend image bytes"),
         row(4, "blank.pdf", blank_pdf_bytes()),
     ]
-    client = make_summary_client(submitted_row(), documents, FakeAiClient())
+    client, _ = make_summary_client(submitted_row(), documents, FakeAiClient())
 
     response = client.get(SUMMARY_URL, headers=MANAGER_HEADERS)
 
@@ -172,12 +202,12 @@ def test_summary_serves_per_document_summaries_only() -> None:
     assert summaries[1] == "fake summary 1"  # single-chunk doc: reduce then done
     assert summaries[2] == "fake summary 2"
     assert summaries[3] is None and summaries[4] is None
-    # Consolidation is a separate opt-in route, not part of this call.
-    assert "consolidatedSummary" not in payload
+    # Two summaries reduce into the consolidated lead in the same pass.
+    assert payload["consolidatedSummary"] == "fake summary 3"
 
 
 def test_non_reportee_is_object_level_refused() -> None:
-    client = make_summary_client(
+    client, _ = make_summary_client(
         {
             ASHA.employee_id: evaluation("SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id),
             VIKRAM.employee_id: evaluation("SELF_EVALUATION_COMPLETED", employee_id=VIKRAM.employee_id),
@@ -201,7 +231,7 @@ def test_unsubmitted_report_is_refused() -> None:
             "SELF_EVALUATION_IN_PROGRESS", employee_id=ASHA.employee_id
         )
     }
-    client = make_summary_client(rows, [], FakeAiClient())
+    client, _ = make_summary_client(rows, [], FakeAiClient())
 
     response = client.get(SUMMARY_URL, headers=MANAGER_HEADERS)
 
@@ -210,7 +240,7 @@ def test_unsubmitted_report_is_refused() -> None:
 
 
 def test_no_documents_answers_an_empty_summary() -> None:
-    client = make_summary_client(submitted_row(), [], FakeAiClient())
+    client, _ = make_summary_client(submitted_row(), [], FakeAiClient())
 
     response = client.get(SUMMARY_URL, headers=MANAGER_HEADERS)
 
@@ -231,7 +261,7 @@ def test_all_providers_failing_answers_the_ai_envelope() -> None:
             )
 
     documents = [row(1, "goals.docx", docx_bytes("Delivered the intake rewrite"))]
-    client = make_summary_client(submitted_row(), documents, FailingAiClient())
+    client, _ = make_summary_client(submitted_row(), documents, FailingAiClient())
 
     response = client.get(SUMMARY_URL, headers=MANAGER_HEADERS)
 
@@ -243,7 +273,7 @@ def test_unconfigured_ai_answers_the_not_configured_envelope() -> None:
     # The real dependency's shape when no provider is configured: an empty
     # chain, whose complete() raises the structured envelope.
     documents = [row(1, "goals.docx", docx_bytes("Delivered the intake rewrite"))]
-    client = make_summary_client(
+    client, _ = make_summary_client(
         submitted_row(), documents, AiClient([], max_retries=0, budget_seconds=1.0)
     )
 
@@ -254,7 +284,7 @@ def test_unconfigured_ai_answers_the_not_configured_envelope() -> None:
 
 
 def test_the_route_requires_authentication() -> None:
-    client = make_summary_client(submitted_row(), [], FakeAiClient())
+    client, _ = make_summary_client(submitted_row(), [], FakeAiClient())
 
     response = client.get(SUMMARY_URL)
 
@@ -269,7 +299,7 @@ CONSOLIDATED_URL = (
 
 def test_consolidated_summary_reduces_the_sent_summaries() -> None:
     ai_client = FakeAiClient()
-    client = make_summary_client(submitted_row(), [], ai_client)
+    client, _ = make_summary_client(submitted_row(), [], ai_client)
 
     response = client.post(
         CONSOLIDATED_URL,
@@ -284,7 +314,7 @@ def test_consolidated_summary_reduces_the_sent_summaries() -> None:
 
 
 def test_consolidated_summary_refuses_a_single_summary() -> None:
-    client = make_summary_client(submitted_row(), [], FakeAiClient())
+    client, _ = make_summary_client(submitted_row(), [], FakeAiClient())
 
     response = client.post(
         CONSOLIDATED_URL,
@@ -300,7 +330,7 @@ def test_consolidated_summary_keeps_the_reportee_gate() -> None:
         ASHA.employee_id: evaluation("SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id),
         VIKRAM.employee_id: evaluation("SELF_EVALUATION_COMPLETED", employee_id=VIKRAM.employee_id),
     }
-    client = make_summary_client(rows, [], FakeAiClient())
+    client, _ = make_summary_client(rows, [], FakeAiClient())
 
     response = client.post(
         f"/api/manager/reportees/{VIKRAM.employee_id}/documents/consolidated-summary",
@@ -318,7 +348,7 @@ def test_consolidated_summary_keeps_the_submission_gate() -> None:
             "SELF_EVALUATION_IN_PROGRESS", employee_id=ASHA.employee_id
         )
     }
-    client = make_summary_client(rows, [], FakeAiClient())
+    client, _ = make_summary_client(rows, [], FakeAiClient())
 
     response = client.post(
         CONSOLIDATED_URL,
@@ -331,7 +361,7 @@ def test_consolidated_summary_keeps_the_submission_gate() -> None:
 
 
 def test_consolidated_summary_requires_authentication() -> None:
-    client = make_summary_client(submitted_row(), [], FakeAiClient())
+    client, _ = make_summary_client(submitted_row(), [], FakeAiClient())
 
     response = client.post(
         CONSOLIDATED_URL,
@@ -340,3 +370,72 @@ def test_consolidated_summary_requires_authentication() -> None:
 
     assert response.status_code == 401
     assert response.json()["code"] == "auth_required"
+
+
+def test_summary_generation_stores_the_row_and_the_next_read_serves_it() -> None:
+    ai_client = FakeAiClient()
+    documents = [
+        row(1, "goals.docx", docx_bytes("Delivered the intake rewrite on time")),
+        row(2, "certificates.pdf", pdf_bytes_with_text("Renewed the cloud certification")),
+    ]
+    client, summaries_repo = make_summary_client(submitted_row(), documents, ai_client)
+
+    first = client.get(SUMMARY_URL, headers=MANAGER_HEADERS)
+    assert first.status_code == 200
+    assert first.json()["consolidatedSummary"] == "fake summary 3"
+    calls_after_generate = ai_client.calls
+
+    # the stored row serves the refresh: no AI call, same wire
+    second = client.get(SUMMARY_URL, headers=MANAGER_HEADERS)
+    assert second.status_code == 200
+    assert second.json() == first.json()
+    assert ai_client.calls == calls_after_generate
+
+    record = summaries_repo.rows[ASHA_EVALUATION_ID]
+    assert record.document_ids == [1, 2]
+    assert [one["documentId"] for one in record.documents] == [1, 2]
+    assert record.consolidated_summary == "fake summary 3"
+
+
+def test_summary_stored_probe_serves_the_row() -> None:
+    documents = [
+        row(1, "goals.docx", docx_bytes("Delivered the intake rewrite on time")),
+        row(2, "certificates.pdf", pdf_bytes_with_text("Renewed the cloud certification")),
+    ]
+    client, summaries_repo = make_summary_client(submitted_row(), documents, FakeAiClient())
+    assert client.get(SUMMARY_URL, headers=MANAGER_HEADERS).status_code == 200
+
+    stored = client.get(STORED_URL, headers=MANAGER_HEADERS)
+    assert stored.status_code == 200
+    assert [one["fileName"] for one in stored.json()["documents"]] == [
+        "goals.docx",
+        "certificates.pdf",
+    ]
+
+
+def test_summary_stored_probe_answers_empty_when_nothing_stored() -> None:
+    client, _ = make_summary_client(submitted_row(), [], FakeAiClient())
+
+    stored = client.get(STORED_URL, headers=MANAGER_HEADERS)
+
+    assert stored.status_code == 200
+    assert stored.json()["documents"] == []
+
+
+def test_summary_stale_attachments_regenerate() -> None:
+    ai_client = FakeAiClient()
+    documents = [
+        row(1, "goals.docx", docx_bytes("Delivered the intake rewrite on time")),
+        row(2, "certificates.pdf", pdf_bytes_with_text("Renewed the cloud certification")),
+    ]
+    client, summaries_repo = make_summary_client(submitted_row(), documents, ai_client)
+    assert client.get(SUMMARY_URL, headers=MANAGER_HEADERS).status_code == 200
+
+    # an upload after the generation changes the fingerprint: the next read
+    # regenerates over the new set
+    documents.append(row(5, "appraisal.docx", docx_bytes("Led the migration")))
+    regenerated = client.get(SUMMARY_URL, headers=MANAGER_HEADERS)
+    assert regenerated.status_code == 200
+    ids = [one["documentId"] for one in regenerated.json()["documents"]]
+    assert ids == [1, 2, 5]
+    assert summaries_repo.rows[ASHA_EVALUATION_ID].document_ids == [1, 2, 5]

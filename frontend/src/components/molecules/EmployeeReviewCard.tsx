@@ -95,7 +95,7 @@ export function EmployeeReviewCard({
             </Button>
           ) : (
             <Button variant="ghost" onClick={() => onOpen(employee.employeeId)}>
-              {descriptor.stage === 3 ? 'View form' : 'Open review'}
+              {descriptor.stage === 3 ? 'Edit review' : 'Open review'}
             </Button>
           )}
           <Button variant="ghost" onClick={() => onSchedule(employee.employeeId)}>

@@ -29,6 +29,7 @@ from app.core.ai.base import LlmProvider
 from app.core.auth import AuthUser
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.models.document_summary import DocumentSummaryRecord
 from app.models.employee import Employee
 from app.models.evaluation import (
     RESPONSE_TOPICS,
@@ -40,6 +41,7 @@ from app.models.evaluation import (
 )
 from app.models.review_cycle import ReviewCycle
 from app.repositories.document_repository import DocumentRepository
+from app.repositories.document_summary_repository import DocumentSummaryRepository
 from app.repositories.employee_repository import EmployeeRepository
 from app.repositories.evaluation_repository import EvaluationRepository
 from app.repositories.review_cycle_repository import ReviewCycleRepository
@@ -74,6 +76,7 @@ from app.services.self_evaluation import (
     _signed_at,
     current_cycle,
     enforce_commitment_comments,
+    manager_window_open,
     render_document,
 )
 from app.services.supporting_documents import document_out, download_headers
@@ -413,18 +416,57 @@ async def reportee_documents_summary(
     employee_repository: EmployeeRepository,
     cycle_repository: ReviewCycleRepository,
     document_repository: DocumentRepository,
+    document_summary_repository: DocumentSummaryRepository,
     ai_client: LlmProvider,
     settings: Settings,
 ) -> EvaluationDocumentSummaryOut:
-    """The on-demand AI summaries of a submitted reportee's attachments —
-    the same reportee/submission gates as the sibling document reads, with
-    the pipeline delegated to the document summarizer. Nothing is persisted:
-    the response carries the summaries and they are dropped."""
+    """The AI summaries of a submitted reportee's attachments — the same
+    reportee/submission gates as the sibling document reads, with the
+    pipeline delegated to the document summarizer. Stored with a
+    fingerprint: a read whose stored attachment ids still match serves the
+    row without touching the AI; a changed set (or nothing stored)
+    regenerates and overwrites, and two or more produced summaries reduce
+    into the consolidated lead in the same pass."""
     _cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
     evaluation = _reportee_pair(employee_id, pairs)[1]
     evaluation = _submitted_evaluation(evaluation)
+    attachments = await document_repository.list_for_evaluation(evaluation.evaluation_id)
+    document_ids = sorted(attachment.document_id for attachment in attachments)
+    stored = await document_summary_repository.get_for_evaluation(evaluation.evaluation_id)
+    if (
+        stored is not None
+        and list(stored.document_ids or []) == document_ids
+        and stored.documents
+    ):
+        return _render_stored_summary(stored)
     summary = await summarize_evaluation_documents(
         evaluation.evaluation_id, document_repository, ai_client, settings
+    )
+    summaries = [
+        outcome.summary
+        for outcome in summary.documents
+        if outcome.summary is not None
+    ]
+    consolidated: str | None = None
+    if len(summaries) >= 2:
+        consolidated = await consolidate_document_summaries(
+            summaries, ai_client, settings
+        )
+    await document_summary_repository.save(
+        DocumentSummaryRecord(
+            evaluation_id=evaluation.evaluation_id,
+            document_ids=document_ids,
+            documents=[
+                {
+                    "documentId": outcome.document_id,
+                    "fileName": outcome.file_name,
+                    "status": outcome.status,
+                    "summary": outcome.summary,
+                }
+                for outcome in summary.documents
+            ],
+            consolidated_summary=consolidated,
+        )
     )
     return EvaluationDocumentSummaryOut(
         documents=[
@@ -435,8 +477,55 @@ async def reportee_documents_summary(
                 summary=outcome.summary,
             )
             for outcome in summary.documents
-        ]
+        ],
+        consolidated_summary=consolidated,
     )
+
+
+def _render_stored_summary(
+    stored: DocumentSummaryRecord,
+) -> EvaluationDocumentSummaryOut:
+    """The stored row back onto the wire — the JSONB keeps the camelCase
+    keys the wire model's aliases accept."""
+    return EvaluationDocumentSummaryOut(
+        documents=[
+            DocumentSummaryOut(
+                document_id=entry["documentId"],
+                file_name=entry["fileName"],
+                status=entry["status"],
+                summary=entry["summary"],
+            )
+            for entry in stored.documents
+        ],
+        consolidated_summary=stored.consolidated_summary,
+    )
+
+
+async def stored_reportee_documents_summary(
+    user: AuthUser,
+    employee_id: str,
+    *,
+    employee_repository: EmployeeRepository,
+    cycle_repository: ReviewCycleRepository,
+    document_repository: DocumentRepository,
+    document_summary_repository: DocumentSummaryRepository,
+) -> EvaluationDocumentSummaryOut | None:
+    """The read-only probe the review page opens with: the stored summaries
+    when their fingerprint is fresh, None when nothing is stored or the
+    attachments changed. Never generates — the AI routes own that."""
+    _cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
+    evaluation = _reportee_pair(employee_id, pairs)[1]
+    evaluation = _submitted_evaluation(evaluation)
+    attachments = await document_repository.list_for_evaluation(evaluation.evaluation_id)
+    document_ids = sorted(attachment.document_id for attachment in attachments)
+    stored = await document_summary_repository.get_for_evaluation(evaluation.evaluation_id)
+    if (
+        stored is None
+        or list(stored.document_ids or []) != document_ids
+        or not stored.documents
+    ):
+        return None
+    return _render_stored_summary(stored)
 
 
 async def reportee_documents_consolidated_summary(
@@ -446,19 +535,40 @@ async def reportee_documents_consolidated_summary(
     *,
     employee_repository: EmployeeRepository,
     cycle_repository: ReviewCycleRepository,
+    document_summary_repository: DocumentSummaryRepository,
     ai_client: LlmProvider,
     settings: Settings,
 ) -> ConsolidatedSummaryOut:
     """The opt-in consolidated summary: the same reportee/submission gates as
     the sibling document reads, then one reduce over the individual summaries
-    the caller already holds. Nothing is persisted: the response carries the
-    summary and it is dropped."""
+    the caller already holds. The result is stored on the evaluation's
+    summary row (the lead block of the card) alongside the individuals."""
     _cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
     evaluation = _reportee_pair(employee_id, pairs)[1]
     _submitted_evaluation(evaluation)
     consolidated = await consolidate_document_summaries(
         payload.summaries, ai_client, settings
     )
+    stored = await document_summary_repository.get_for_evaluation(evaluation.evaluation_id)
+    if stored is None:
+        await document_summary_repository.save(
+            DocumentSummaryRecord(
+                evaluation_id=evaluation.evaluation_id,
+                document_ids=[],
+                documents=[],
+                consolidated_summary=consolidated,
+            )
+        )
+    else:
+        await document_summary_repository.save(
+            DocumentSummaryRecord(
+                evaluation_id=evaluation.evaluation_id,
+                document_ids=list(stored.document_ids or []),
+                documents=list(stored.documents or []),
+                consolidated_summary=consolidated,
+            )
+        )
+
     return ConsolidatedSummaryOut(consolidated_summary=consolidated)
 
 
@@ -488,12 +598,6 @@ def save_columns(
     """The manager columns' rule set the two authorized paths share — the
     owner's save here and the covered save through the delegations
     service — so the stamps and validations exist once, in save order."""
-    if evaluation.status == STATUS_MANAGER_EVALUATION_COMPLETED:
-        raise AppError(
-            "This review was submitted and is locked.",
-            code="review_done_locked",
-            status_code=409,
-        )
     if (
         patch.manager_comments is None
         and patch.manager_rating is None
@@ -503,6 +607,16 @@ def save_columns(
         and patch.promotion_justification is None
     ):
         raise AppError("Nothing to save.", code="empty_update", status_code=400)
+    if evaluation.status == STATUS_MANAGER_EVALUATION_COMPLETED:
+        if not manager_window_open(cycle):
+            raise AppError(
+                "This review was submitted and the manager review window has closed.",
+                code="review_done_locked",
+                status_code=409,
+            )
+        # The window is still open: an edit reopens the submitted review —
+        # the manager reworks the words and Submit closes it again.
+        evaluation.status = STATUS_MANAGER_EVALUATION_IN_PROGRESS
     if patch.manager_rating is not None and not (1 <= patch.manager_rating <= 5):
         raise AppError(
             "The overall manager rating must be between 1 and 5.",
@@ -543,17 +657,34 @@ async def submit_reportee_review(
 ) -> SelfEvaluationOut:
     """The manager's Submit: closes their evaluation of one reportee for
     good — the row's lifecycle word becomes MANAGER_EVALUATION_COMPLETED and
-    both sides' goal-sheet editing locks behind it (no reopen; a correction
-    goes through a new save request's denial, not this route). The rating,
-    the overall comment, and the promotion verdict (justified on a YES) are
-    the submit's required slots."""
+    both sides' goal-sheet editing locks behind it; a resubmit works while
+    the manager window is open and is final once it closes). The per-
+    question manager comments, the rating, the overall comment, and the
+    promotion verdict (justified on a YES) are the submit's required
+    slots."""
     cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
     reportee, evaluation = _reportee_pair(employee_id, pairs)
     evaluation = _submitted_evaluation(evaluation)
-    if evaluation.status == STATUS_MANAGER_EVALUATION_COMPLETED:
+    # A submitted review resubmits while the manager window is open — an
+    # edited review closes again; once the window closes it is final.
+    if evaluation.status == STATUS_MANAGER_EVALUATION_COMPLETED and not manager_window_open(
+        cycle
+    ):
         raise AppError(
-            "This review was already submitted.",
+            "This review was already submitted and the manager review window has closed.",
             code="review_done_locked",
+            status_code=409,
+        )
+    missing_comments = [
+        topic
+        for topic, _employee_column, manager_column in RESPONSE_TOPICS
+        if (getattr(evaluation, manager_column) or "").strip() == ""
+    ]
+    if missing_comments:
+        raise AppError(
+            "Complete the manager comments for these questions before "
+            "submitting: " + ", ".join(missing_comments) + ".",
+            code="review_incomplete",
             status_code=409,
         )
     if evaluation.manager_rating is None or (

@@ -66,7 +66,12 @@ function wireDocument(overrides: Partial<SelfEvaluationWire> = {}): SelfEvaluati
     goalSubmissionDeadline: null,
     priorManagerReview: null,
     responses: { contribution: 'Led the intake rewrite.', strengths: '', development: '', support: '' },
-    managerComments: { contribution: '', strengths: '', development: '', support: '' },
+    managerComments: {
+      contribution: 'Drove the rewrite.',
+      strengths: 'Steady on the core.',
+      development: 'Grows into reviews.',
+      support: 'Mentors well.',
+    },
     managerRating: null,
     managerOverallComments: '',
     promotionRecommendation: 'NO',
@@ -92,9 +97,7 @@ const NO_DOCS = {
   summaryOpen: false,
   onToggleSummary: () => undefined,
   consolidated: null as string | null,
-  consolidatedLoading: false,
   consolidatedError: null as string | null,
-  onRequestConsolidated: () => undefined,
 }
 
 describe('ReporteesBoard', () => {
@@ -537,12 +540,38 @@ describe('ManagerSubmissionView', () => {
     await user.click(screen.getByRole('button', { name: 'Save comments' }))
 
     await waitFor(() => {
-      const patch = onSave.mock.calls.find((call) => call[0].promotionRecommendation !== undefined)
-      expect(patch?.[0]).toEqual({
+      const patches = onSave.mock.calls.filter((call) => call[0].promotionRecommendation !== undefined)
+      const last = patches[patches.length - 1]
+      if (last === undefined) throw new Error('no promotion patch was sent')
+      expect(last[0]).toEqual({
         promotionRecommendation: 'YES',
         promotionJustification: 'Consistently exceeded scope.',
       })
     })
+  })
+
+  it('keeps a submitted review editable while the manager window is open, Submit resting until an edit', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument({
+          status: 'manager_evaluation_completed',
+          managerWindowOpen: true,
+        })}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        onSubmit={() => Promise.resolve({ ok: true })}
+        {...NO_DOCS}
+      />,
+    )
+
+    // the server says the manager window is open, so the done review still
+    // edits — but the Submit button rests until the form actually changes
+    const comment = screen.getAllByLabelText('Manager comments')[0]
+    if (comment === undefined) throw new Error('manager comment field not found')
+    expect(comment).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Submit review' })).toBeNull()
   })
 
   it('shows the employee response and lays the comments field beside it', () => {
@@ -722,15 +751,16 @@ describe('ManagerSubmissionView', () => {
     })
   })
 
-  it('disables Submit while an edit is still unsaved', async () => {
+  it('auto-saves an edit on the pause and keeps Submit ready', async () => {
     const user = userEvent.setup()
+    const onSave = vi.fn(async () => ({ ok: true as const }))
     render(
       <ManagerSubmissionView
         data={wireDocument({ managerRating: 4, managerOverallComments: 'A strong year.' })}
         busy={false}
         onBack={() => undefined}
         onSchedule={() => undefined}
-        onSave={() => Promise.resolve({ ok: true })}
+        onSave={onSave}
         onSubmit={() => Promise.resolve({ ok: true })}
         {...NO_DOCS}
       />,
@@ -738,7 +768,17 @@ describe('ManagerSubmissionView', () => {
 
     expect(screen.getByRole('button', { name: 'Submit review' })).toBeEnabled()
     await user.type(screen.getByLabelText(/Overall manager comments/), ' — and more.')
-    expect(screen.getByRole('button', { name: 'Submit review' })).toBeDisabled()
+    // Submit stays ready: the click drains the pending edit before it gates
+    expect(screen.getByRole('button', { name: 'Submit review' })).toBeEnabled()
+    await waitFor(
+      () => {
+        expect(onSave).toHaveBeenCalledWith({
+          managerRating: 4,
+          managerOverallComments: 'A strong year. — and more.',
+        })
+      },
+      { timeout: 4000 },
+    )
   })
 
   it('surfaces a refused submit on the alert line', async () => {
@@ -839,9 +879,7 @@ describe('ManagerSubmissionView', () => {
         summaryOpen={false}
         onToggleSummary={() => undefined}
         consolidated={null}
-        consolidatedLoading={false}
         consolidatedError={null}
-        onRequestConsolidated={() => undefined}
       />,
     )
 
@@ -872,9 +910,7 @@ describe('ManagerSubmissionView', () => {
         summaryOpen={false}
         onToggleSummary={() => undefined}
         consolidated={null}
-        consolidatedLoading={false}
         consolidatedError={null}
-        onRequestConsolidated={() => undefined}
       />,
     )
 
@@ -902,7 +938,9 @@ describe('ManagerSubmissionView', () => {
     const onSave = vi.fn(async () => ({ ok: true as const }))
     render(
       <ManagerSubmissionView
-        data={wireDocument()}
+        data={wireDocument({
+          managerComments: { contribution: '', strengths: '', development: '', support: '' },
+        })}
         busy={false}
         onBack={() => undefined}
         onSchedule={() => undefined}
@@ -1015,9 +1053,7 @@ describe('ManagerSubmissionView summaries', () => {
         summaryOpen={false}
         onToggleSummary={onToggleSummary}
         consolidated={null}
-        consolidatedLoading={false}
         consolidatedError={null}
-        onRequestConsolidated={() => undefined}
       />,
     )
 
@@ -1043,9 +1079,7 @@ describe('ManagerSubmissionView summaries', () => {
         summaryOpen
         onToggleSummary={onToggleSummary}
         consolidated={null}
-        consolidatedLoading={false}
         consolidatedError={null}
-        onRequestConsolidated={() => undefined}
       />,
     )
 
@@ -1080,9 +1114,7 @@ describe('ManagerSubmissionView summaries', () => {
         summaryOpen
         onToggleSummary={() => undefined}
         consolidated="A dependable delivery record."
-        consolidatedLoading={false}
         consolidatedError={null}
-        onRequestConsolidated={() => undefined}
       />,
     )
 
@@ -1093,9 +1125,7 @@ describe('ManagerSubmissionView summaries', () => {
     expect(document.querySelector('.summaries-panel .card__head')).toBeNull()
   })
 
-  it('offers "Consolidated summary" in the card header once two documents have summaries', async () => {
-    const user = userEvent.setup()
-    const onRequestConsolidated = vi.fn()
+  it('leads the summaries card with the consolidated summary and no header button', () => {
     render(
       <ManagerSubmissionView
         data={wireDocument()}
@@ -1128,16 +1158,15 @@ describe('ManagerSubmissionView summaries', () => {
         summaryError={null}
         summaryOpen
         onToggleSummary={() => undefined}
-        consolidated={null}
-        consolidatedLoading={false}
+        consolidated="A strong year anchored by the intake rewrite."
         consolidatedError={null}
-        onRequestConsolidated={onRequestConsolidated}
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: 'Consolidated summary' }))
-
-    expect(onRequestConsolidated).toHaveBeenCalledTimes(1)
+    // the card's header carries no action button any more — Generate summary
+    // answers with the consolidated lead and the individual rows beneath
+    expect(document.querySelector('.summaries-panel .card__head')).toBeNull()
+    expect(screen.getByText('A strong year anchored by the intake rewrite.')).toBeInTheDocument()
   })
 
   it('reads the summaries failure as an alert, without losing the attachments', () => {
@@ -1159,9 +1188,7 @@ describe('ManagerSubmissionView summaries', () => {
         summaryOpen
         onToggleSummary={() => undefined}
         consolidated={null}
-        consolidatedLoading={false}
         consolidatedError={null}
-        onRequestConsolidated={() => undefined}
       />,
     )
 
@@ -1188,9 +1215,7 @@ describe('ManagerSubmissionView summaries', () => {
         summaryOpen
         onToggleSummary={() => undefined}
         consolidated={null}
-        consolidatedLoading={false}
         consolidatedError={null}
-        onRequestConsolidated={() => undefined}
       />,
     )
 

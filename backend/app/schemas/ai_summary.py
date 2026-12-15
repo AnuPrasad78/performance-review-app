@@ -3,8 +3,9 @@
 The summary route's response model carries the per-document outcomes (the
 skips are values of `status`, never errors); the consolidated summary is a
 separate opt-in route whose body is the individual summaries to synthesize.
-Summaries are generated on demand and never persisted — these models exist
-only for request and response bodies.
+Summaries are stored per evaluation (models/document_summary.py) and
+served from storage while their fingerprint is fresh — these models exist
+for request and response bodies.
 """
 
 from typing import Literal
@@ -24,6 +25,9 @@ class DocumentSummaryOut(ApiModel):
 
 class EvaluationDocumentSummaryOut(ApiModel):
     documents: list[DocumentSummaryOut]
+    #: The consolidated lead summary; None when fewer than two documents
+    #: produced summaries, or not generated yet.
+    consolidated_summary: str | None = None
 
 
 class ConsolidatedSummaryIn(ApiModel):

@@ -95,6 +95,10 @@ class SelfEvaluationOut(ApiModel):
     #: None/"" are the same unset readings an empty rating and comment carry.
     promotion_recommendation: str | None = None
     promotion_justification: str = ""
+    #: Server-computed: today has not passed the cycle's manager_review_end.
+    #: The client renders a submitted review as editable (Submit shown again)
+    #: from this flag and never re-derives the calendar math.
+    manager_window_open: bool = False
     overall_rating: int | None
     overall_summary: str
     #: The attachments gate's stored answer: None until the employee answers

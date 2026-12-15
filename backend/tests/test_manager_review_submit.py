@@ -7,7 +7,7 @@ the commitment tests build."""
 
 import datetime
 
-from tests.evaluation_fixtures import MANAGER_OPEN_CYCLE
+from tests.evaluation_fixtures import MANAGER_OPEN_CYCLE, PASSED_CYCLE
 from tests.test_commitment_comments import (
     EMPLOYEE,
     MANAGER_IDENTITY,
@@ -22,6 +22,10 @@ def ready_row(overrides: dict[str, object] | None = None) -> object:
         "manager_overall_comments": "A strong year.",
         "promotion_recommendation": "NO",
         "promotion_justification": "",
+        "q1_manager_comments": "Drove the intake rewrite.",
+        "q2_manager_comments": "Dependable on the core paths.",
+        "q3_manager_comments": "Grows into design reviews.",
+        "q4_manager_comments": "Mentors the juniors well.",
     }
     values.update(overrides or {})
     return submitted_row(values)
@@ -65,8 +69,18 @@ def test_submit_refused_without_the_overall_words() -> None:
     assert response.json()["code"] == "review_incomplete"
 
 
-def test_resubmit_refused() -> None:
+def test_resubmit_works_while_the_window_is_open() -> None:
     client, repo = make_client(cycle=MANAGER_OPEN_CYCLE, evaluation_row=ready_row())
+    assert submit_review(client).status_code == 200
+
+    response = submit_review(client)
+
+    assert response.status_code == 200
+    assert repo.row.status == "MANAGER_EVALUATION_COMPLETED"
+
+
+def test_resubmit_refused_once_the_window_closes() -> None:
+    client, repo = make_client(cycle=PASSED_CYCLE, evaluation_row=ready_row())
     assert submit_review(client).status_code == 200
 
     response = submit_review(client)
@@ -153,3 +167,16 @@ def test_submit_accepts_a_justified_yes() -> None:
     assert response.status_code == 200
     assert repo.row.status == "MANAGER_EVALUATION_COMPLETED"
     assert repo.row.promotion_recommendation == "YES"
+
+
+def test_submit_refused_without_the_question_comments() -> None:
+    row = ready_row({"q1_manager_comments": None, "q3_manager_comments": "   "})
+    client, _ = make_client(cycle=MANAGER_OPEN_CYCLE, evaluation_row=row)
+
+    response = submit_review(client)
+
+    assert response.status_code == 409
+    body = response.json()
+    assert body["code"] == "review_incomplete"
+    assert "contribution" in body["detail"]
+    assert "development" in body["detail"]

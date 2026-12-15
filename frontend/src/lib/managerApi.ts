@@ -21,7 +21,6 @@ import type {
   DelegationAssignResult,
   DelegationWire,
   DelegationsResult,
-  ConsolidatedSummaryResult,
   DocumentSummary,
   DocumentSummaryStatus,
   EvaluationDocumentSummary,
@@ -340,23 +339,53 @@ function documentSummaryFrom(value: unknown): DocumentSummary | null {
   }
 }
 
-/** GET /api/manager/reportees/{id}/documents/summary — the on-demand AI
-    summaries, generated fresh per call and never stored. A skip (an image,
-    an empty file) is a status inside the payload, never an error; the
-    backend's own envelopes (not configured, unavailable, context ceiling,
-    the reportee gates) ride the error branch field by field. */
+/** GET /api/manager/reportees/{id}/documents/summary — the AI summaries:
+    served from the stored row while its fingerprint is fresh, generated
+    (and stored) when the attachments changed. The consolidated lead rides
+    the same payload when two or more documents produced summaries. A skip
+    (an image, an empty file) is a status inside the payload, never an
+    error; the backend's own envelopes (not configured, unavailable,
+    context ceiling, the reportee gates) ride the error branch field by
+    field. */
 export async function fetchReporteeDocumentSummary(
   employeeId: string,
 ): Promise<ReporteeDocumentSummaryResult> {
+  const parsed = await rawDocumentSummary(employeeId, '')
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  return documentSummaryPayload(parsed)
+}
+
+/** GET /api/manager/reportees/{id}/documents/summary/stored — the read-only
+    probe the review page opens with: the stored summaries when fresh, an
+    empty documents list when nothing is stored or the attachments changed.
+    Never generates, so it is safe to call on every open. */
+export async function fetchStoredReporteeDocumentSummary(
+  employeeId: string,
+): Promise<ReporteeDocumentSummaryResult> {
+  const parsed = await rawDocumentSummary(employeeId, '/stored')
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  return documentSummaryPayload(parsed)
+}
+
+async function rawDocumentSummary(
+  employeeId: string,
+  suffix: string,
+): Promise<Record<string, unknown> | null> {
   let response: Response
   try {
-    response = await apiFetch(`/api/manager/reportees/${encodeURIComponent(employeeId)}/documents/summary`)
+    response = await apiFetch(
+      `/api/manager/reportees/${encodeURIComponent(employeeId)}/documents/summary${suffix}`,
+    )
   } catch {
-    return { ok: false, ...NETWORK_UNAVAILABLE }
+    return { ...NETWORK_UNAVAILABLE }
   }
   const parsed = await envelopeOf(response)
-  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
-  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (parsed === null) return null
+  if (!response.ok) return { ...envelopeFields(parsed) }
+  return isRecord(parsed) ? parsed : null
+}
+
+function documentSummaryPayload(parsed: Record<string, unknown>): ReporteeDocumentSummaryResult {
   if (!Array.isArray(parsed.documents)) return { ok: false, ...MANAGER_UNAVAILABLE }
   return {
     ok: true,
@@ -365,38 +394,10 @@ export async function fetchReporteeDocumentSummary(
         const one = documentSummaryFrom(entry)
         return one !== null ? [one] : []
       }),
+      consolidatedSummary:
+        typeof parsed.consolidatedSummary === 'string' ? parsed.consolidatedSummary : null,
     } satisfies EvaluationDocumentSummary,
   }
-}
-
-/** POST /api/manager/reportees/{id}/documents/consolidated-summary — the
-    opt-in consolidated summary: one reduce over the individual summaries
-    the manager already sees, generated only when asked and never stored.
-    The backend's own envelopes ride the error branch field by field. */
-export async function fetchConsolidatedSummary(
-  employeeId: string,
-  summaries: string[],
-): Promise<ConsolidatedSummaryResult> {
-  let response: Response
-  try {
-    response = await apiFetch(
-      `/api/manager/reportees/${encodeURIComponent(employeeId)}/documents/consolidated-summary`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ summaries }),
-      },
-    )
-  } catch {
-    return { ok: false, ...NETWORK_UNAVAILABLE }
-  }
-  const parsed = await envelopeOf(response)
-  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
-  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
-  if (typeof parsed.consolidatedSummary !== 'string') {
-    return { ok: false, ...MANAGER_UNAVAILABLE }
-  }
-  return { ok: true, data: parsed.consolidatedSummary }
 }
 
 export async function saveManagerComments(

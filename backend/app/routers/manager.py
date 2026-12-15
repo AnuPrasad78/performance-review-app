@@ -14,6 +14,10 @@ from app.core.ai import get_ai_client
 from app.core.ai.base import LlmProvider
 from app.core.auth import AuthUser, get_manager_user, get_roster_user
 from app.core.config import Settings, get_settings
+from app.repositories.document_summary_repository import (
+    DocumentSummaryRepository,
+    get_document_summary_repository,
+)
 from app.repositories.document_repository import (
     DocumentRepository,
     get_document_repository,
@@ -327,17 +331,60 @@ async def summarize_reportee_documents(
     document_repository: Annotated[
         DocumentRepository, Depends(get_document_repository)
     ],
+    document_summary_repository: Annotated[
+        DocumentSummaryRepository, Depends(get_document_summary_repository)
+    ],
 ) -> EvaluationDocumentSummaryOut:
-    """On-demand AI summaries of a submitted reportee's attachments; the
-    summaries are returned and never stored."""
+    """AI summaries of a submitted reportee's attachments: served from the
+    stored row while its fingerprint is fresh, generated (and stored) when
+    the attachments changed."""
     return await manager_view.reportee_documents_summary(
         user,
         employee_id,
         employee_repository=employee_repository,
         cycle_repository=cycle_repository,
         document_repository=document_repository,
+        document_summary_repository=document_summary_repository,
         ai_client=ai_client,
         settings=settings,
+    )
+
+
+@router.get(
+    "/manager/reportees/{employee_id}/documents/summary/stored",
+    response_model=EvaluationDocumentSummaryOut,
+)
+async def read_stored_reportee_documents_summary(
+    employee_id: str,
+    user: Annotated[AuthUser, Depends(get_manager_user)],
+    employee_repository: Annotated[
+        EmployeeRepository, Depends(get_employee_repository)
+    ],
+    cycle_repository: Annotated[
+        ReviewCycleRepository, Depends(get_review_cycle_repository)
+    ],
+    document_repository: Annotated[
+        DocumentRepository, Depends(get_document_repository)
+    ],
+    document_summary_repository: Annotated[
+        DocumentSummaryRepository, Depends(get_document_summary_repository)
+    ],
+) -> EvaluationDocumentSummaryOut | None:
+    """The read-only probe the review page opens with: the stored summaries
+    when fresh, an empty documents list when nothing is stored or the
+    attachments changed. Never generates."""
+    stored = await manager_view.stored_reportee_documents_summary(
+        user,
+        employee_id,
+        employee_repository=employee_repository,
+        cycle_repository=cycle_repository,
+        document_repository=document_repository,
+        document_summary_repository=document_summary_repository,
+    )
+    return (
+        stored
+        if stored is not None
+        else EvaluationDocumentSummaryOut(documents=[], consolidated_summary=None)
     )
 
 
@@ -357,15 +404,20 @@ async def consolidate_reportee_document_summaries(
     cycle_repository: Annotated[
         ReviewCycleRepository, Depends(get_review_cycle_repository)
     ],
+    document_summary_repository: Annotated[
+        DocumentSummaryRepository, Depends(get_document_summary_repository)
+    ],
 ) -> ConsolidatedSummaryOut:
     """The opt-in consolidated summary over the individual summaries the
-    client already holds; the summary is returned and never stored."""
+    client already holds; the result is stored on the evaluation's summary
+    row alongside the individuals."""
     return await manager_view.reportee_documents_consolidated_summary(
         user,
         employee_id,
         payload,
         employee_repository=employee_repository,
         cycle_repository=cycle_repository,
+        document_summary_repository=document_summary_repository,
         ai_client=ai_client,
         settings=settings,
     )

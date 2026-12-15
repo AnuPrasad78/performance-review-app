@@ -27,8 +27,8 @@ import {
   fetchManagerMeetings,
   fetchManagerReportees,
   fetchMyCoverage,
-  fetchConsolidatedSummary,
   fetchReporteeDocumentSummary,
+  fetchStoredReporteeDocumentSummary,
   fetchReporteeDocuments,
   fetchReporteeEvaluation,
   fetchReporteeExportForms,
@@ -119,9 +119,7 @@ const NO_SUMMARY = {
   summaryOpen: false,
   onToggleSummary: () => undefined,
   consolidated: null as string | null,
-  consolidatedLoading: false,
   consolidatedError: null as string | null,
-  onRequestConsolidated: () => undefined,
 }
 
 function ReviewsSection({
@@ -345,7 +343,6 @@ function ReviewsSection({
   // The consolidated summary waits for its button — the manager asks for it,
   // one click one reduce; a different review resets it like the rest.
   const [consolidated, setConsolidated] = useState<string | null>(null)
-  const [consolidatedLoading, setConsolidatedLoading] = useState(false)
   const [consolidatedError, setConsolidatedError] = useState<string | null>(null)
 
   // Coverage: this manager's grants, the peer list, the covering flows.
@@ -424,6 +421,25 @@ function ReviewsSection({
   useEffect(() => {
     if (delegatedPage > delegatedPageCount) setDelegatedPage(delegatedPageCount)
   }, [delegatedPage, delegatedPageCount])
+
+  // The stored summaries probe: a refresh reopens the card without a new
+  // generation — the stored row (fingerprint-fresh) answers right here.
+  useEffect(() => {
+    if (openId === null) return undefined
+    let cancelled = false
+    void fetchStoredReporteeDocumentSummary(openId).then((result) => {
+      if (cancelled) return
+      if (result.ok && result.data.documents.length > 0) {
+        setSummary(result.data)
+        setConsolidated(result.data.consolidatedSummary ?? null)
+        setSummaryError(null)
+        setSummaryOpen(true)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [openId])
 
   useEffect(() => {
     if (openId === null) return undefined
@@ -515,9 +531,11 @@ function ReviewsSection({
     [openId],
   )
 
-  /** The "View summary" toggle: opening fetches once (a failure keeps the
-      card open showing its mapped error; reopening reuses the verdict
-      until a different review resets it), closing just hides the card. */
+  /** The "Generate summary" toggle: opening fetches once (a failure keeps
+      the card open showing its mapped error; reopening reuses the verdict
+      until a different review resets it), closing just hides the card. Two
+      or more produced summaries reduce into the consolidated lead right
+      here — the panel shows it first, so no second ask exists. */
   const toggleSummary = useCallback((): void => {
     if (openId === null) return
     if (summaryOpen) {
@@ -532,6 +550,9 @@ function ReviewsSection({
       if (result.ok) {
         setSummary(result.data)
         setSummaryError(null)
+        // the stored/generating GET answers with the consolidated lead when
+        // two or more documents produced summaries
+        setConsolidated(result.data.consolidatedSummary ?? null)
       } else {
         setSummary(null)
         setSummaryError(summaryErrorCopy(result.detail, result.code))
@@ -539,30 +560,6 @@ function ReviewsSection({
       setSummaryLoading(false)
     })
   }, [openId, summary, summaryLoading, summaryOpen])
-
-  /** The "Consolidated summary" header action: one reduce over the
-      individual summaries the card already shows, generated only on click
-      (a failure keeps the individual summaries and shows the mapped error;
-      a re-click tries again). Requires the open review's summaries. */
-  const requestConsolidated = useCallback((): void => {
-    if (openId === null || consolidatedLoading) return
-    const summaries =
-      summary?.documents.flatMap((document) =>
-        document.summary !== null ? [document.summary] : [],
-      ) ?? []
-    if (summaries.length < 2) return
-    setConsolidatedLoading(true)
-    setConsolidatedError(null)
-    void fetchConsolidatedSummary(openId, summaries).then((result) => {
-      if (result.ok) {
-        setConsolidated(result.data)
-        setConsolidatedError(null)
-      } else {
-        setConsolidatedError(summaryErrorCopy(result.detail, result.code))
-      }
-      setConsolidatedLoading(false)
-    })
-  }, [openId, consolidatedLoading, summary])
 
   const refreshCoverage = useCallback((): void => {
     void fetchMyCoverage().then((result) => {
@@ -637,7 +634,10 @@ function ReviewsSection({
     const result = await submitReporteeReview(openId)
     setBusy(false)
     if (result.ok) {
-      setDocument(result.data)
+      // A successful submit closes the review and returns the manager to the
+      // team board, where the row's status word reads the completion.
+      setDocument(null)
+      setOpenId(null)
       reloadBoard()
       return { ok: true }
     }
@@ -691,7 +691,6 @@ function ReviewsSection({
       // behind with the list.
       return (
         <ManagerSubmissionView
-          key={`${delegatedOpenId}:${delegatedDocument.lastSavedAt ?? ''}`}
           data={delegatedDocument}
           busy={busy}
           onBack={() => setDelegatedOpenId(null)}
@@ -738,7 +737,6 @@ function ReviewsSection({
     // the team list, and "Back to team" is the way back.
     return (
       <ManagerSubmissionView
-        key={`${openId}:${document.lastSavedAt ?? ''}`}
         data={document}
         busy={busy}
         onBack={() => setOpenId(null)}
@@ -757,9 +755,7 @@ function ReviewsSection({
         summaryOpen={summaryOpen}
         onToggleSummary={toggleSummary}
         consolidated={consolidated}
-        consolidatedLoading={consolidatedLoading}
         consolidatedError={consolidatedError}
-        onRequestConsolidated={requestConsolidated}
       />
     )
   }

@@ -355,6 +355,10 @@ export interface SelfEvaluationWire {
   /** The server owns the commitment-lock window (open review, or post-submit
       until manager review end); the UI never re-derives it. */
   commitmentsEditable: boolean
+  /** Server-computed: today has not passed the cycle's manager review end —
+      a submitted review stays editable (and resubmittable) while this is
+      true. */
+  managerWindowOpen?: boolean
   /** The stored row's updated_at — the "last draft saved" stamp the client
       displays. None until the first save opened a row. */
   lastSavedAt: string | null
@@ -407,6 +411,9 @@ export interface DocumentSummary {
 
 export interface EvaluationDocumentSummary {
   documents: DocumentSummary[]
+  /** The consolidated lead summary; absent/null when fewer than two
+      documents produced summaries. */
+  consolidatedSummary?: string | null
 }
 
 export type ReporteeDocumentSummaryResult =

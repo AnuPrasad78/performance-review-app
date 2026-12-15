@@ -7,6 +7,7 @@ import { ManagerCommentsField } from '../molecules/ManagerCommentsField'
 import { ReviewQuestionPanel } from './ReviewQuestionPanel'
 import { ReviewScoreSelector } from '../molecules/ReviewScoreSelector'
 import { Textarea } from '../atoms/Textarea'
+import { useAutoSave } from '../../hooks/useAutoSave'
 import { OverallRatingPanel } from './OverallRatingPanel'
 import { ForwardCommitmentsPanel } from './ForwardCommitmentsPanel'
 import { SupportingDocumentsPanel } from './SupportingDocumentsPanel'
@@ -54,12 +55,10 @@ export interface ManagerSubmissionViewProps {
   summaryError: string | null
   summaryOpen: boolean
   onToggleSummary: () => void
-  /** The opt-in consolidated summary over the individual ones; generated
-      only when the manager clicks the card's header button. */
+  /** The consolidated summary over the individual ones — generated with
+      them (two or more summaries reduce into it) and led by the card. */
   consolidated: string | null
-  consolidatedLoading: boolean
   consolidatedError: string | null
-  onRequestConsolidated: () => void
 }
 
 /** One reportee's submitted review, laid out like the Employee Form the
@@ -95,9 +94,7 @@ export function ManagerSubmissionView({
   summaryOpen,
   onToggleSummary,
   consolidated,
-  consolidatedLoading,
   consolidatedError,
-  onRequestConsolidated,
 }: ManagerSubmissionViewProps) {
   const [comments, setComments] = useState<Record<AssessmentQuestionId, string>>({
     contribution: data.managerComments.contribution,
@@ -134,7 +131,16 @@ export function ManagerSubmissionView({
   /** The red "what's missing" line only speaks after the manager asked — a
       Submit review click. Any edit re-arms the form and hides it again. */
   const [submitAttempted, setSubmitAttempted] = useState(false)
-  const reviewDone = data.status === 'manager_evaluation_completed'
+  /** A submitted review hides its Submit button until the manager touches
+      the form again — the window stays open for edits, but until something
+      changes the button has nothing to do. */
+  const [suppressSubmit, setSuppressSubmit] = useState(
+    data.status === 'manager_evaluation_completed',
+  )
+  /** A submitted review stays editable until the manager window closes —
+      the server's window flag says whether this one still can be. */
+  const reviewDone =
+    data.status === 'manager_evaluation_completed' && (data.managerWindowOpen ?? false) === false
 
   const unsavedChanges = commentsDirty || ratingDirty || commitmentsDirty || promotionDirty
   /** The rating travels with its explanation: a chosen number without the
@@ -149,10 +155,19 @@ export function ManagerSubmissionView({
       nothing the manager typed is still unsaved — a dirty field would either
       slip past the backend or vanish on the remount. */
   /** The mandatory slots still missing, read from the manager's own edits —
-      the submit line names them in red instead of a vague nudge. */
+      the submit line names them in red instead of a vague nudge, in the
+      page's own order (the four questions first, then the rating panel). */
   const missingForSubmit: readonly string[] = reviewDone
     ? []
     : [
+        ...(comments.contribution.trim() === ''
+          ? ['manager comments on the contributions question']
+          : []),
+        ...(comments.strengths.trim() === '' ? ['manager comments on the strengths question'] : []),
+        ...(comments.development.trim() === ''
+          ? ['manager comments on the development question']
+          : []),
+        ...(comments.support.trim() === '' ? ['manager comments on the support question'] : []),
         ...(rating === null ? ['overall manager rating'] : []),
         ...(overall.trim() === '' ? ['overall manager comments'] : []),
         ...(promotion === null ? ['promotion recommendation'] : []),
@@ -162,13 +177,23 @@ export function ManagerSubmissionView({
   /** Where each missing slot lives, so Submit walks the manager to the field
       instead of just refusing. */
   const MISSING_SELECTORS: Record<string, string> = {
+    'manager comments on the contributions question': '#manager-comment-contribution',
+    'manager comments on the strengths question': '#manager-comment-strengths',
+    'manager comments on the development question': '#manager-comment-development',
+    'manager comments on the support question': '#manager-comment-support',
     'overall manager rating': '.rating-row',
     'overall manager comments': '#manager-overall-comments',
     'promotion recommendation': '[aria-label="Promotion recommendation"]',
     'promotion justification': '#promotion-justification',
   }
 
-  const requestSubmit = (): void => {
+  const requestSubmit = async (): Promise<void> => {
+    // The click never loses the manager's words: the pending autosave drains
+    // first (a half-picked rating keeps its pick and walks to the comment
+    // that completes it instead of saving the dangling pair).
+    if (unsavedChanges && !ratingBlocks) {
+      await autoSave.flush()
+    }
     const firstMissing = missingForSubmit[0]
     if (firstMissing !== undefined) {
       setSubmitAttempted(true)
@@ -185,81 +210,115 @@ export function ManagerSubmissionView({
     setComments((current) => ({ ...current, [id]: value }))
     setCommentsDirty(true)
     setSaved(false)
+    setSuppressSubmit(false)
+    autoSave.requestSave()
   }
 
   const changeOverall = (value: string): void => {
     setOverall(value)
     setRatingDirty(true)
     setSaved(false)
+    setSuppressSubmit(false)
+    autoSave.requestSave()
   }
 
   const changeRating = (value: number | null): void => {
     setRating(value)
     setRatingDirty(true)
     setSaved(false)
+    setSuppressSubmit(false)
+    autoSave.requestSave()
   }
 
   const changeCommitment = (id: number, value: string): void => {
     setCommitmentComments((current) => ({ ...current, [id]: value }))
     setCommitmentsDirty(true)
     setSaved(false)
+    setSuppressSubmit(false)
+    autoSave.requestSave()
   }
 
   const changePromotion = (answer: 'YES' | 'NO' | null): void => {
     setPromotion(answer)
     setPromotionDirty(true)
     setSaved(false)
+    setSuppressSubmit(false)
+    autoSave.requestSave()
   }
 
   const changeJustification = (value: string): void => {
     setJustification(value)
     setPromotionDirty(true)
     setSaved(false)
+    setSuppressSubmit(false)
+    autoSave.requestSave()
   }
 
-  const saveAll = (): void => {
-    void (async () => {
-      setSaveBusy(true)
-      setSaveError(null)
-      try {
-        if (commentsDirty) {
-          const outcome = await onSave({ managerComments: comments })
-          if (!outcome.ok) throw new Error(outcome.detail)
-        }
-        if (ratingDirty && ratingReadyToSave) {
-          const outcome = await onSave({ managerRating: rating, managerOverallComments: overall })
-          if (!outcome.ok) throw new Error(outcome.detail)
-        }
-        if (commitmentsDirty) {
-          const outcome = await onSave({
-            commitmentComments: data.forwardCommitments.map((_entry, index) => commitmentComments[index + 1] ?? ''),
-          })
-          if (!outcome.ok) throw new Error(outcome.detail)
-        }
-        if (promotionDirty) {
-          const outcome = await onSave({
-            promotionRecommendation: promotion ?? undefined,
-            promotionJustification: justification,
-          })
-          if (!outcome.ok) throw new Error(outcome.detail)
-        }
-        // The page re-mounts on the server's new lastSavedAt, clearing any state.
-        setSaved(true)
-        setSaveBusy(false)
-      } catch (error) {
-        setSaveError(error instanceof Error ? error.message : 'Save failed.')
-        setSaveBusy(false)
+  /** The one save action at the page end: every dirty group rides its own
+      patch in save order — a group's dirty flag clears only when its patch
+      actually left (an incomplete rating pair stays dirty for the next
+      save). Answers true when every due patch reached the server. */
+  const persist = async (): Promise<boolean> => {
+    setSaveBusy(true)
+    setSaveError(null)
+    try {
+      if (commentsDirty) {
+        const outcome = await onSave({ managerComments: comments })
+        if (!outcome.ok) throw new Error(outcome.detail)
+        setCommentsDirty(false)
       }
-    })()
+      if (ratingDirty && ratingReadyToSave) {
+        const outcome = await onSave({ managerRating: rating, managerOverallComments: overall })
+        if (!outcome.ok) throw new Error(outcome.detail)
+        setRatingDirty(false)
+      }
+      if (commitmentsDirty) {
+        const outcome = await onSave({
+          commitmentComments: data.forwardCommitments.map((_entry, index) => commitmentComments[index + 1] ?? ''),
+        })
+        if (!outcome.ok) throw new Error(outcome.detail)
+        setCommitmentsDirty(false)
+      }
+      if (promotionDirty) {
+        const outcome = await onSave({
+          promotionRecommendation: promotion ?? undefined,
+          promotionJustification: justification,
+        })
+        if (!outcome.ok) throw new Error(outcome.detail)
+        setPromotionDirty(false)
+      }
+      setSaved(true)
+      setSaveBusy(false)
+      return true
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Save failed.')
+      setSaveBusy(false)
+      return false
+    }
   }
 
-  /** A fresh keystroke or a remount disarms the confirm step and the red
-      missing-slots line — the words the manager just moved must be saved
-      before the review can close, and the next Submit click re-judges. */
+  /** A fresh keystroke disarms the confirm step and the red missing-slots
+      line — the words the manager just moved must be saved before the
+      review can close, and the next Submit click re-judges. */
   useEffect(() => {
     setConfirming(false)
     setSubmitAttempted(false)
   }, [unsavedChanges, data])
+
+  /** Pausing auto-save, the employee form's shape: every edit arms the
+      pause window, a field blur drains it sooner, and persist's own group
+      rules decide what a drain sends — the dirty flag survives a skipped
+      group so the next save retries it. */
+  const autoSave = useAutoSave<null, { ok: true } | { ok: false; detail: string }>({
+    delayMs: 1500,
+    currentPayload: () => null,
+    perform: async () => {
+      const ok = await persist()
+      return ok ? { ok: true } : { ok: false, detail: 'Save failed.' }
+    },
+    onSaved: () => undefined,
+    onError: () => undefined,
+  })
 
   const submitReview = (): void => {
     void (async () => {
@@ -268,7 +327,9 @@ export function ManagerSubmissionView({
       try {
         const outcome = await onSubmit?.()
         if (outcome !== undefined && !outcome.ok) throw new Error(outcome.detail)
-        // The page re-mounts on the server's answer — the review reads done.
+        // The parent updates the document from the answer — the review reads
+        // done, and the Submit button rests until the form changes again.
+        setSuppressSubmit(true)
       } catch (error) {
         setSubmitError(error instanceof Error ? error.message : 'Submit failed.')
         setSubmitBusy(false)
@@ -288,7 +349,7 @@ export function ManagerSubmissionView({
   const hasDocuments = !docsLoading && documents.length > 0
 
   return (
-    <>
+    <div onBlur={() => autoSave.settle()}>
       <div className="form-actions wizard-actions">
         <Button variant="ghost" onClick={onBack}>
           Back to team
@@ -450,9 +511,7 @@ export function ManagerSubmissionView({
           loading={summaryLoading}
           error={summaryError}
           consolidated={consolidated}
-          consolidatedLoading={consolidatedLoading}
           consolidatedError={consolidatedError}
-          onRequestConsolidated={onRequestConsolidated}
         />
       ) : null}
       <div className="form-actions">
@@ -485,16 +544,16 @@ export function ManagerSubmissionView({
               variant="ghost"
               busy={saveBusy || busy}
               disabled={!unsavedChanges || ratingBlocks}
-              onClick={saveAll}
+              onClick={() => void autoSave.flush()}
             >
               Save comments
             </Button>
-            {onSubmit !== undefined ? (
+            {onSubmit !== undefined && !suppressSubmit ? (
               <Button
                 variant="primary"
                 busy={submitBusy || busy}
-                disabled={reviewDone || submitBusy || (missingForSubmit.length === 0 && unsavedChanges)}
-                onClick={() => (confirming ? submitReview() : requestSubmit())}
+                disabled={reviewDone || submitBusy || busy}
+                onClick={() => (confirming ? submitReview() : void requestSubmit())}
               >
                 {confirming ? 'Confirm submit' : 'Submit review'}
               </Button>
@@ -502,6 +561,6 @@ export function ManagerSubmissionView({
           </>
         )}
       </div>
-    </>
+    </div>
   )
 }

@@ -20,6 +20,7 @@ from app.repositories.review_cycle_repository import get_review_cycle_repository
 from tests.evaluation_fixtures import (
     CYCLE,
     GOAL_PASSED_CYCLE,
+    PASSED_CYCLE,
     WINDOW_OPEN_GOAL_AHEAD_CYCLE,
     evaluation,
     roster_employee,
@@ -202,7 +203,7 @@ def test_manager_save_writes_words_before_the_goal_deadline() -> None:
 
 def test_manager_save_locked_once_the_review_is_done() -> None:
     row = submitted_row({"status": "MANAGER_EVALUATION_COMPLETED"})
-    client, repo = make_client(cycle=GOAL_PASSED_CYCLE, evaluation_row=row)
+    client, repo = make_client(cycle=PASSED_CYCLE, evaluation_row=row)
 
     response = client.patch(
         f"/api/manager/reportees/{EMPLOYEE.employee_id}/manager-comments",
@@ -213,6 +214,21 @@ def test_manager_save_locked_once_the_review_is_done() -> None:
     assert response.status_code == 409
     assert response.json()["code"] == "review_done_locked"
     assert repo.row.manager_commitment_comments is None
+
+
+def test_manager_save_reopens_a_done_review_while_the_window_is_open() -> None:
+    row = submitted_row({"status": "MANAGER_EVALUATION_COMPLETED"})
+    client, repo = make_client(cycle=GOAL_PASSED_CYCLE, evaluation_row=row)
+
+    response = client.patch(
+        f"/api/manager/reportees/{EMPLOYEE.employee_id}/manager-comments",
+        json={"commitmentComments": ["Reword to be sharper", ""]},
+        headers=MANAGER_IDENTITY,
+    )
+
+    assert response.status_code == 200
+    assert repo.row.status == "MANAGER_EVALUATION_IN_PROGRESS"
+    assert response.json()["status"] == "manager_evaluation_in_progress"
 
 
 def test_employee_commitments_editable_until_the_review_is_done() -> None:
