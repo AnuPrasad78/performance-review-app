@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Card } from '../atoms/Card'
 import { Icon } from '../atoms/Icon'
-import { SUMMARY_STATUS_LABELS, summaryParagraph, summaryStatusTone } from '../../lib/documentSummaries'
+import { SUMMARY_STATUS_LABELS, summaryBullets, summaryStatusTone } from '../../lib/documentSummaries'
 import type { EvaluationDocumentSummary } from '../../lib/types'
 
 /** The read-aloud control rides the browser's own speech engine — no
@@ -137,9 +137,11 @@ export function DocumentSummariesPanel({
                     ) : null}
                   </div>
                   {consolidatedOpen ? (
-                    <p className="summaries-panel__text summaries-panel__prose">
-                      {summaryParagraph(consolidated)}
-                    </p>
+                    <ul className="summaries-panel__text summaries-panel__bullets">
+                      {summaryBullets(consolidated).map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
                   ) : null}
                 </div>
               ) : null}
@@ -182,9 +184,11 @@ export function DocumentSummariesPanel({
                     </span>
                   </div>
                   {isOpen && document.summary !== null ? (
-                    <p className="summaries-panel__text summaries-panel__prose">
-                      {summaryParagraph(document.summary)}
-                    </p>
+                    <ul className="summaries-panel__text summaries-panel__bullets">
+                      {summaryBullets(document.summary).map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
                   ) : null}
                 </li>
               )
