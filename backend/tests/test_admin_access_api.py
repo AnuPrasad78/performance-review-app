@@ -319,3 +319,20 @@ def test_access_level_binds_at_the_next_request() -> None:
     )
     assert refused.status_code == 403
     assert refused.json()["code"] == "edit_users_forbidden"
+
+
+def test_roster_edit_records_the_target_and_the_fields() -> None:
+    # The missing ledger row the live walkthrough found: a Users-tab edit
+    # lands user_edited with the target's id and the patch's own members.
+    client, _, activity = make_client(accounts=[account(1, ADMIN, 'full')])
+
+    response = client.patch(
+        "/api/employees/EMP-V001",
+        json={"status": "Inactive"},
+        headers=ADMIN_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert activity.recorded[0]['action'] == 'user_edited'
+    assert activity.recorded[0]['detail']['employeeId'] == 'EMP-V001'
+    assert activity.recorded[0]['detail']['changes'] == {'status': 'Inactive'}

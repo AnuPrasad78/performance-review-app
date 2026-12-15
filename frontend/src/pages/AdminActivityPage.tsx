@@ -61,12 +61,23 @@ const ACTION_WORDS: Record<string, string> = {
   nudge_sent: 'Nudge sent',
   reminder_scheduled: 'Reminder scheduled',
   reminder_cancelled: 'Reminder cancelled',
+  user_edited: 'User edited',
 }
 
 const ACCESS_LEVEL_WORDS: Record<string, string> = {
   view_only: 'View only',
   edit: 'Can edit users',
   full: 'Can edit + upload',
+}
+
+/** The roster patch's wire keys in the page's words (the user_edited
+    row's field list); unknown keys fall back to their raw spelling. */
+/** Any patch field key in the page's words: spaces before capitals,
+    first letter capped — employeeId reads Employee Id,
+    deliveryHeadEmail reads Delivery Head Email, no map to maintain. */
+function fieldLabel(field: string): string {
+  const spaced = field.replace(/([A-Z])/g, ' $1')
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
 
 /** The event's own facts in one readable line; each action shapes its own
@@ -78,10 +89,17 @@ function detailSummary(action: string, detail: Record<string, unknown> | null): 
   if (detail === null) return ''
   const parts: string[] = []
   if (typeof detail.email === 'string' && detail.email !== '') parts.push(detail.email)
+  if (typeof detail.employeeId === 'string' && detail.employeeId !== '')
+    parts.push(detail.employeeId)
   if (typeof detail.displayName === 'string' && detail.displayName !== '')
     parts.push(detail.displayName)
   if (typeof detail.accessLevel === 'string' && detail.accessLevel !== '')
     parts.push(ACCESS_LEVEL_WORDS[detail.accessLevel] ?? detail.accessLevel)
+  if (detail.changes !== null && typeof detail.changes === 'object') {
+    const fields = Object.keys(detail.changes)
+    if (fields.length > 0)
+      parts.push(fields.map((field) => fieldLabel(field)).join(', '))
+  }
   if (typeof detail.filename === 'string' && detail.filename !== '') parts.push(detail.filename)
   if (typeof detail.imported === 'number') parts.push(`${detail.imported} rows parsed`)
   if (typeof detail.inserted === 'number') parts.push(`${detail.inserted} new`)
@@ -193,7 +211,14 @@ export function AdminActivityPage() {
       header: 'Details',
       cell: (row) => {
         const summary = detailSummary(row.action, row.detail)
-        return summary === '' ? <span className="table__blank">-</span> : summary
+        if (summary === '') return <span className="table__blank">-</span>
+        // Long audits cap the visible line — the full text rides the
+        // title attribute — so one row can't stretch the whole table.
+        return (
+          <span title={summary}>
+            {summary.length > 48 ? `${summary.slice(0, 45)}…` : summary}
+          </span>
+        )
       },
     },
     {

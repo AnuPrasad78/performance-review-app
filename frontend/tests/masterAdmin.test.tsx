@@ -124,6 +124,16 @@ const LOG_ROWS: AdminActivityEntry[] = [
     csvAvailable: false,
     createdAt: '2026-12-10T08:00:00Z',
   },
+  {
+    logId: 12,
+    actorEmail: 'team.admin@emids.com',
+    actorRole: 'admin',
+    action: 'user_edited',
+    detail: { employeeId: 'EMP-V001', changes: { status: 'Inactive' } },
+    csvFilename: null,
+    csvAvailable: false,
+    createdAt: '2026-12-10T07:00:00Z',
+  },
 ]
 
 const OPEN_EVALUATION: SelfEvaluationWire = {
@@ -488,5 +498,14 @@ describe('master admin — the activity Logs page', () => {
     // whom — the deactivated admin's address rides the event's detail.
     expect(await screen.findByText('old.admin@emids.com')).toBeInTheDocument()
     expect(screen.getByText('Admin deactivated')).toBeInTheDocument()
+  })
+
+  it('shows the edited user and the fields the patch carried', async () => {
+    render(renderSignedInAs(MASTER_SESSION, ['/admin-activity']))
+
+    // The edit row names the target roster row and the fields the
+    // patch carried — the audit answer to 'who changed what'.
+    expect(await screen.findByText('EMP-V001 · Status')).toBeInTheDocument()
+    expect(screen.getByText('User edited')).toBeInTheDocument()
   })
 })

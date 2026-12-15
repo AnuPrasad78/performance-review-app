@@ -27,6 +27,7 @@ ACTION_CYCLE_SETTINGS_UPDATED = "cycle_settings_updated"
 ACTION_NUDGE_SENT = "nudge_sent"
 ACTION_REMINDER_SCHEDULED = "reminder_scheduled"
 ACTION_REMINDER_CANCELLED = "reminder_cancelled"
+ACTION_USER_EDITED = "user_edited"
 
 
 class AdminActivity(Base):

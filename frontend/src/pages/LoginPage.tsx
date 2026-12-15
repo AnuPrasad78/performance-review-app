@@ -17,6 +17,9 @@ export const ROLE_HOME: Record<AuthRole, string> = {
   employee: '/dashboard',
 }
 
+const SESSION_EXPIRED_NOTICE =
+  'Your session has expired. Sign in again to continue — unsaved review changes will be restored.'
+
 const RESET_NOT_WIRED =
   'Password reset is not available in this release — contact an administrator.'
 
@@ -59,7 +62,7 @@ export function LandingRedirect({ role, from }: { role: AuthRole; from: string |
 }
 
 export function LoginPage() {
-  const { session, signIn } = useAuth()
+  const { session, sessionExpired, signIn } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [email, setEmail] = useState('')
@@ -101,6 +104,8 @@ export function LoginPage() {
       <div className="login__form-stack">
         <h1 className="login__heading">Welcome</h1>
         <p className="login__lead">Sign in to your performance review account.</p>
+
+        {sessionExpired ? <AlertBanner message={SESSION_EXPIRED_NOTICE} /> : null}
 
         <button type="button" className="login__sso-btn" onClick={startSsoLogin}>
           <MicrosoftLogo />
