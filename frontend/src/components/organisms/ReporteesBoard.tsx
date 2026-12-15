@@ -119,12 +119,12 @@ export function ReporteesBoard({
         !selecting && onEnterSelect !== undefined ? (
           <button
             type="button"
-            className="icon-btn"
+            className="icon-btn reportees-board__download"
             aria-label="Download"
             title="Select employees to download"
             onClick={onEnterSelect}
           >
-            <Icon name="download" size={18} />
+            <Icon name="download" size={18} weight={2.5} />
           </button>
         ) : null
       }
