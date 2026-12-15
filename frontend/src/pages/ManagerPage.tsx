@@ -645,7 +645,7 @@ function ReviewsSection({
   }
 
   const tabsRow = (
-    <div style={{ display: 'flex', gap: 8, alignContent: 'flex-start', justifyContent: 'space-between' }}>
+    <div style={{ display: 'flex', gap: 8, paddingTop: 20, alignContent: 'flex-start', justifyContent: 'space-between' }}>
       <div style={{ display: 'flex', gap: 8 }}>
         <Button
           variant={tab === 'team' ? 'primary' : 'ghost'}

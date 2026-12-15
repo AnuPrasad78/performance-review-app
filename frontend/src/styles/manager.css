@@ -294,6 +294,13 @@
   flex-wrap: wrap;
   align-items: center;
 }
+.theme-manager .reportees-board__download {
+  border: 1px solid var(--line-grey);
+  border-radius: 10px;
+}
+.theme-manager .reportees-board__download:hover {
+  border-color: var(--teal);
+}
 .theme-manager .reportees-board__search {
   width: 100%;
   margin-bottom: 4px;
