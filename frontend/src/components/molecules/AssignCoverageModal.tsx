@@ -58,7 +58,8 @@ export function AssignCoverageModal({
   return (
     <Modal open={open} label="Assign delegate" onClose={onClose}>
       <div style={{ padding: '19.2px', minHeight: 0, overflow: 'auto' }}>
-        <h2 style={{ marginBottom: '4.8px' }}>Hand your reviews to someone while you're away</h2>
+        <h2 style={{ marginBottom: '4.8px' }}>Set up delegation</h2>
+        <p style={{ margin: '0 0 4.8px', fontWeight: 600, fontSize: 14 }}>Hand your reviews to someone while you're away</p>
         <p className="muted" style={{ fontSize: 12 }}>
           Coverage can be assigned by the manager themselves, the HR VP, or an admin.
           While covered, the delegate gets the same review actions you have; you keep

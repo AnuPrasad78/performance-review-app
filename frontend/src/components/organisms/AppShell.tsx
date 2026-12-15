@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '../atoms/Icon'
-import { SessionMenu } from './SessionMenu'
 import { BrandBar } from './BrandBar'
 import { useAuth } from '../../state/AuthContext'
 import { initialsOf, ROLE_LABELS } from '../../lib/authUsers'
-import logoUrl from '../../assets/emids-logo.svg'
 
 export interface NavSection {
   to: string
@@ -23,18 +21,15 @@ export interface NavSubItem {
 }
 
 export interface AppShellProps {
-  /** The admin header's centered title text; omitted in the brand-bar regime. */
-  headerTitle?: string
-  /** Set only where the shell is a manager's own team surface: the shell
-      renders the employee brand bar (label + chip) instead of the admin
-      title header, with the drawer opener dropped in before the lockup. */
+  /** The shared brand bar's label — every shell renders it; the drawer
+      opener drops into the leading slot only where the shell has nav. */
   brandLabel?: string
   /** Single-page shells render without the drawer; nav sections opt the shell back in. */
   navSections?: readonly NavSection[]
   children: ReactNode
 }
 
-export function AppShell({ headerTitle, brandLabel, navSections, children }: AppShellProps) {
+export function AppShell({ brandLabel, navSections, children }: AppShellProps) {
   const hasDrawer = navSections !== undefined && navSections.length > 0
   const [navOpen, setNavOpen] = useState(false)
   const { session } = useAuth()
@@ -52,18 +47,7 @@ export function AppShell({ headerTitle, brandLabel, navSections, children }: App
 
   return (
     <div className="admin-scale">
-      {brandLabel !== undefined ? (
-        <BrandBar label={brandLabel} leading={drawerOpener} />
-      ) : (
-        <header className="header">
-          {drawerOpener}
-          <span className="header__logo">
-            <img src={logoUrl} alt="Emids" />
-          </span>
-          <span className="header__title">{headerTitle}</span>
-          {session !== null ? <SessionMenuSlot /> : null}
-        </header>
-      )}
+      <BrandBar label={brandLabel ?? 'MyPerformance Hub'} leading={drawerOpener} />
       <main className="content">{children}</main>
       {hasDrawer && navOpen ? (
         <>
@@ -118,15 +102,6 @@ export function AppShell({ headerTitle, brandLabel, navSections, children }: App
           </div>
         </>
       ) : null}
-    </div>
-  )
-}
-
-/** Reuses the shared session popover, positioned to fit the slim header. */
-function SessionMenuSlot() {
-  return (
-    <div className="header__session-slot">
-      <SessionMenu />
     </div>
   )
 }

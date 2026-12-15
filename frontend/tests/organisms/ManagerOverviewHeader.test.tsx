@@ -78,7 +78,7 @@ function renderHeader(overrides: HeaderOverrides = {}): {
       dueDate={null}
       filtersShown={overrides.filtersShown ?? true}
       onQueryChange={changeQuery}
-      facets={overrides.facets ?? { account: '', project: '', businessUnit: '' }}
+      facets={overrides.facets ?? { account: '', project: '', businessUnit: '', location: '' }}
       onFacetChange={changeFacet}
       activeStatuses={overrides.activeStatuses ?? null}
       onSelectStatuses={selectStatuses}
@@ -136,7 +136,7 @@ describe('ManagerOverviewHeader', () => {
   it('clears every filter the header owns from the one clear button', async () => {
     const user = userEvent.setup()
     const { changeFacet, selectStatuses, changeQuery } = renderHeader({
-      facets: { account: 'Account-1', project: 'Project-1', businessUnit: 'BU-1' },
+      facets: { account: 'Account-1', project: 'Project-1', businessUnit: 'BU-1', location: 'Chennai' },
       activeStatuses: ['not_started'],
     })
 
@@ -144,6 +144,7 @@ describe('ManagerOverviewHeader', () => {
     expect(changeFacet).toHaveBeenCalledWith('account', '')
     expect(changeFacet).toHaveBeenCalledWith('project', '')
     expect(changeFacet).toHaveBeenCalledWith('businessUnit', '')
+    expect(changeFacet).toHaveBeenCalledWith('location', '')
     expect(selectStatuses).toHaveBeenCalledWith(null)
     expect(changeQuery).toHaveBeenCalledWith('')
   })

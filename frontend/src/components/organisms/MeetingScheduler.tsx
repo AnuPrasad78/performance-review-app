@@ -30,16 +30,14 @@ const MODES: readonly { value: ManagerMeetingMode; label: string }[] = [
   { value: 'ONLINE', label: 'Teams' },
 ]
 
-/** The prefilled agenda and note — the corporate default every scheduling
-    starts from; the manager edits before sending. The note also becomes the
-    invite email's body, so it reads as the manager's own message. */
+/** The prefilled title and agenda — the corporate defaults every scheduling
+    starts from; the manager edits them before sending. The note is what the
+    invite mail quotes as the meeting's agenda. */
 const DEFAULT_TITLE = 'Annual Performance Review Discussion'
 const DEFAULT_NOTE =
-  'This is to inform you that your annual performance review discussion has been ' +
-  'scheduled. Please make yourself available at the scheduled date and time, and ' +
-  'come prepared to discuss your work, achievements, and development areas for the ' +
-  'review year. In case you are unable to attend, kindly reach out in advance so ' +
-  'the discussion can be rescheduled.'
+  'Discuss your self-evaluation, key achievements, and development areas ' +
+  'for the review year. In case you are unable to attend, kindly reach out ' +
+  'in advance so the discussion can be rescheduled.'
 
 const hhmm = (totalMinutes: number): string =>
   `${String(Math.floor(totalMinutes / 60)).padStart(2, '0')}:${String(totalMinutes % 60).padStart(2, '0')}`

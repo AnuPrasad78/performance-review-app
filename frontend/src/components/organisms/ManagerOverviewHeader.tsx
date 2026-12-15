@@ -127,6 +127,7 @@ export function ManagerOverviewHeader({
       account: uniqueValues(reportees, (employee) => employee.currentAccount),
       project: uniqueValues(reportees, (employee) => employee.project),
       businessUnit: uniqueValues(reportees, (employee) => employee.businessUnit),
+      location: uniqueValues(reportees, (employee) => employee.location),
     }),
     [reportees],
   )
@@ -277,6 +278,12 @@ export function ManagerOverviewHeader({
               options={facetOptions.businessUnit}
               onChange={(value) => onFacetChange('businessUnit', value)}
             />
+            <FacetChip
+              label="Location"
+              value={facets.location}
+              options={facetOptions.location}
+              onChange={(value) => onFacetChange('location', value)}
+            />
             <button
               type="button"
               className="mgr-overview__clear"
@@ -285,6 +292,7 @@ export function ManagerOverviewHeader({
                 onFacetChange('account', '')
                 onFacetChange('project', '')
                 onFacetChange('businessUnit', '')
+                onFacetChange('location', '')
                 onSelectStatuses(null)
                 onQueryChange('')
               }}

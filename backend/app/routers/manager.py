@@ -118,6 +118,7 @@ async def list_reportees(
     account: Annotated[str | None, Query()] = None,
     project: Annotated[str | None, Query()] = None,
     business_unit: Annotated[str | None, Query(alias="businessUnit")] = None,
+    location: Annotated[str | None, Query()] = None,
 ) -> ManagerReporteeList:
     return await manager_view.reportees(
         user,
@@ -130,6 +131,7 @@ async def list_reportees(
         account=account,
         project=project,
         business_unit=business_unit,
+        location=location,
     )
 
 
@@ -147,6 +149,7 @@ async def export_reportee_forms(
     account: Annotated[str | None, Query()] = None,
     project: Annotated[str | None, Query()] = None,
     business_unit: Annotated[str | None, Query(alias="businessUnit")] = None,
+    location: Annotated[str | None, Query()] = None,
     employee_id: Annotated[list[str] | None, Query(alias="employeeId")] = None,
 ) -> ReviewDocumentList:
     """The team board's bulk forms export: every submitted review document
@@ -163,6 +166,7 @@ async def export_reportee_forms(
         account=account,
         project=project,
         business_unit=business_unit,
+        location=location,
         employee_ids=employee_id,
     )
 
@@ -181,6 +185,7 @@ async def export_reportee_status_csv(
     account: Annotated[str | None, Query()] = None,
     project: Annotated[str | None, Query()] = None,
     business_unit: Annotated[str | None, Query(alias="businessUnit")] = None,
+    location: Annotated[str | None, Query()] = None,
     employee_id: Annotated[list[str] | None, Query(alias="employeeId")] = None,
 ) -> Response:
     """The team board's status export: every employee row the composed
@@ -195,6 +200,7 @@ async def export_reportee_status_csv(
         account=account,
         project=project,
         business_unit=business_unit,
+        location=location,
         employee_ids=employee_id,
     )
     return Response(

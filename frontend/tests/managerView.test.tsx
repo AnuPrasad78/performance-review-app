@@ -225,7 +225,7 @@ describe('ReporteesBoard', () => {
     await user.click(screen.getByRole('button', { name: 'Next ›' }))
     expect(onPageChange).toHaveBeenCalledWith(3)
 
-    await user.selectOptions(screen.getByLabelText('Rows per page'), '25')
+    await user.selectOptions(screen.getByLabelText('Employees per page'), '25')
     expect(onPageSizeChange).toHaveBeenCalledWith(25)
   })
 
