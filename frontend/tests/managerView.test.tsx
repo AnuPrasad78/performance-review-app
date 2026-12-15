@@ -752,33 +752,40 @@ describe('ManagerSubmissionView', () => {
   })
 
   it('auto-saves an edit on the pause and keeps Submit ready', async () => {
-    const user = userEvent.setup()
-    const onSave = vi.fn(async () => ({ ok: true as const }))
-    render(
-      <ManagerSubmissionView
-        data={wireDocument({ managerRating: 4, managerOverallComments: 'A strong year.' })}
-        busy={false}
-        onBack={() => undefined}
-        onSchedule={() => undefined}
-        onSave={onSave}
-        onSubmit={() => Promise.resolve({ ok: true })}
-        {...NO_DOCS}
-      />,
-    )
+    // Fake ONLY the timers the autosave reads — userEvent's own waits hang
+    // on a faked clock, so the edit is driven by a plain change event and
+    // the pause is advanced by hand, at the shared 9-second ceiling.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const onSave = vi.fn(async () => ({ ok: true as const }))
+      render(
+        <ManagerSubmissionView
+          data={wireDocument({ managerRating: 4, managerOverallComments: 'A strong year.' })}
+          busy={false}
+          onBack={() => undefined}
+          onSchedule={() => undefined}
+          onSave={onSave}
+          onSubmit={() => Promise.resolve({ ok: true })}
+          {...NO_DOCS}
+        />,
+      )
 
-    expect(screen.getByRole('button', { name: 'Submit review' })).toBeEnabled()
-    await user.type(screen.getByLabelText(/Overall manager comments/), ' — and more.')
-    // Submit stays ready: the click drains the pending edit before it gates
-    expect(screen.getByRole('button', { name: 'Submit review' })).toBeEnabled()
-    await waitFor(
-      () => {
-        expect(onSave).toHaveBeenCalledWith({
-          managerRating: 4,
-          managerOverallComments: 'A strong year. — and more.',
-        })
-      },
-      { timeout: 4000 },
-    )
+      expect(screen.getByRole('button', { name: 'Submit review' })).toBeEnabled()
+      // The edit never sees a boundary — the pause is its only drain.
+      fireEvent.change(screen.getByLabelText(/Overall manager comments/), {
+        target: { value: 'A strong year. — and more.' },
+      })
+      // Submit stays ready: the click drains the pending edit before it gates
+      expect(screen.getByRole('button', { name: 'Submit review' })).toBeEnabled()
+      await vi.advanceTimersByTimeAsync(9000) // the shared AUTO_SAVE_DELAY_MS
+
+      expect(onSave).toHaveBeenCalledWith({
+        managerRating: 4,
+        managerOverallComments: 'A strong year. — and more.',
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('surfaces a refused submit on the alert line', async () => {

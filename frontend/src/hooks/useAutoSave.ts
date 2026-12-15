@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 
+/** The pause ceiling every review editor shares — the employee
+    self-evaluation and the manager review both read this one number. One
+    constant by rule: two editors carrying two timers would be a visible
+    inconsistency waiting to drift. */
+export const AUTO_SAVE_DELAY_MS = 9000
+
 /** Pausing auto-save for a review editor.
 
 The rules that make auto-save safe rather than merely eager:

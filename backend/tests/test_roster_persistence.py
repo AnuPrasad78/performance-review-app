@@ -98,14 +98,20 @@ async def test_insert_get_update_list_round_trip(
     fetched = await repository.get_many([spawned.employee_id])
     assert fetched[spawned.employee_id].employee_name == "Round Trip"
 
-    spawned.employee_name = "Renamed"
+    renamed_name = f"Renamed {spawned.employee_id}"
+    spawned.employee_name = renamed_name
     updated = await repository.update_many([(spawned.employee_id, spawned)])
     assert updated == {spawned.employee_id}
 
-    listing, listing_total = await repository.paged(TableQuery(), 1, 50)
+    # The shared table's real rows can outnumber a page, so the read goes
+    # through the row's own unique words — the search the Users page types —
+    # rather than assuming the row lands on page one of the plain listing.
+    listing, listing_total = await repository.paged(
+        TableQuery(search=spawned.employee_id), 1, 50
+    )
     assert listing_total >= 1
     renamed = next(one for one in listing if one.employee_id == spawned.employee_id)
-    assert renamed.employee_name == "Renamed"
+    assert renamed.employee_name == renamed_name
 
 
 @requires_database

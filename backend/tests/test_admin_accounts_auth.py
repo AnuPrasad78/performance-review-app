@@ -211,12 +211,16 @@ def test_master_admin_passes_the_admin_gate() -> None:
     assert response.status_code == 200
 
 
-def test_db_admin_passes_the_admin_gate() -> None:
+def test_db_admin_is_refused_the_master_save() -> None:
+    # The cycle save is the master's alone (the same gate the admin-management
+    # surface applies): a full-access db admin's PUT answers 403 with the
+    # master word. The read stays open to every signed-in identity.
     client = make_client([], accounts=[_account(DB_ADMIN)])
     response = client.put(
         "/api/cycle-settings", json=_settings_payload(), headers={"X-Stub-User": DB_ADMIN}
     )
-    assert response.status_code == 200
+    assert response.status_code == 403
+    assert response.json()["code"] == "master_admin_required"
 
 
 def test_employee_is_still_refused_the_admin_gate() -> None:

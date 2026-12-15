@@ -7,7 +7,7 @@ import { ManagerCommentsField } from '../molecules/ManagerCommentsField'
 import { ReviewQuestionPanel } from './ReviewQuestionPanel'
 import { ReviewScoreSelector } from '../molecules/ReviewScoreSelector'
 import { Textarea } from '../atoms/Textarea'
-import { useAutoSave } from '../../hooks/useAutoSave'
+import { AUTO_SAVE_DELAY_MS, useAutoSave } from '../../hooks/useAutoSave'
 import { OverallRatingPanel } from './OverallRatingPanel'
 import { ForwardCommitmentsPanel } from './ForwardCommitmentsPanel'
 import { SupportingDocumentsPanel } from './SupportingDocumentsPanel'
@@ -310,7 +310,7 @@ export function ManagerSubmissionView({
       rules decide what a drain sends — the dirty flag survives a skipped
       group so the next save retries it. */
   const autoSave = useAutoSave<null, { ok: true } | { ok: false; detail: string }>({
-    delayMs: 1500,
+    delayMs: AUTO_SAVE_DELAY_MS,
     currentPayload: () => null,
     perform: async () => {
       const ok = await persist()
