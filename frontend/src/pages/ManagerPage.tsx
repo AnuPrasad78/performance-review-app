@@ -647,8 +647,31 @@ function ReviewsSection({
     return { ok: false, detail: result.detail }
   }
 
+  const coverageStrip =
+    activeCoverage !== null ? (
+      <div className="coverage-strip" role="status">
+        <strong>Away cover planned</strong>
+        <span>
+          {activeCoverage.delegate.name} will review{' '}
+          {activeCoverage.teamWide
+            ? 'your whole team'
+            : `${activeCoverage.coveringEmployees.length} member(s)`}{' '}
+          {activeCoverage.startsOn !== null ? `from ${formatSlashDate(activeCoverage.startsOn)} ` : ''}
+          {activeCoverage.endsOn !== null ? `until ${formatSlashDate(activeCoverage.endsOn)}` : ''}.
+        </span>
+        <div className="coverage-strip__actions">
+          <Button size="sm" variant="ghost" onClick={() => setCoverageModalOpen(true)}>
+            Change
+          </Button>
+          <Button size="sm" variant="ghost" busy={coverageBusy} onClick={() => endCoverage(activeCoverage.delegationId)}>
+            End cover
+          </Button>
+        </div>
+      </div>
+    ) : null
+
   const tabsRow = (
-    <div style={{ display: 'flex', gap: 8, paddingTop: 20, alignContent: 'flex-start', justifyContent: 'space-between' }}>
+    <div style={{ display: 'flex', gap: 8, paddingTop: 30, alignContent: 'flex-start', justifyContent: 'space-between' }}>
       <div style={{ display: 'flex', gap: 8 }}>
         <Button
           variant={tab === 'team' ? 'primary' : 'ghost'}
@@ -664,7 +687,9 @@ function ReviewsSection({
         </Button>
       </div>
       <Button variant="ghost" onClick={() => setCoverageModalOpen(true)}>
-        {activeCoverage === null ? 'Coverage & Delegation' : 'Away cover planned'}
+        {activeCoverage !== null && activeCoverage.coveringEmployees.length > 0
+          ? `Set up delegation (${activeCoverage.coveringEmployees.length})`
+          : 'Set up delegation'}
       </Button>
     </div>
   )
@@ -674,7 +699,12 @@ function ReviewsSection({
       <ManagerOverviewHeader
         managerName={session?.name ?? null}
         reportees={reportees}
-        toolbar={tabsRow}
+        toolbar={
+          <>
+            {coverageStrip}
+            {tabsRow}
+          </>
+        }
         delegated={delegated}
         dueDate={dueDate}
         filtersShown={tab === 'team'}
@@ -785,27 +815,6 @@ function ReviewsSection({
   return (
     <div className="page-stack">
       {tabsHeader}
-      {activeCoverage !== null ? (
-        <div className="coverage-strip" role="status">
-          <strong>Away cover planned</strong>
-          <span>
-            {activeCoverage.delegate.name} will review{' '}
-            {activeCoverage.teamWide
-              ? 'your whole team'
-              : `${activeCoverage.coveringEmployees.length} member(s)`}{' '}
-            {activeCoverage.startsOn !== null ? `from ${activeCoverage.startsOn} ` : ''}
-            {activeCoverage.endsOn !== null ? `until ${activeCoverage.endsOn}` : ''}.
-          </span>
-          <div className="coverage-strip__actions">
-            <Button size="sm" variant="ghost" onClick={() => setCoverageModalOpen(true)}>
-              Change
-            </Button>
-            <Button size="sm" variant="ghost" busy={coverageBusy} onClick={() => endCoverage(activeCoverage.delegationId)}>
-              End cover
-            </Button>
-          </div>
-        </div>
-      ) : null}
       {coverageError !== null && coverageLoaded ? (
         <p className="muted" role="status">
           {coverageError}
@@ -879,6 +888,15 @@ function ReviewsSection({
       ) : null}
     </div>
   )
+}
+
+/** The cover strip shows its dates as "12-22-2026", not the company's
+    spelled-out standard — this strip is the one spot the raw numeric form
+    is wanted. */
+function formatSlashDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split('-')
+  if (year === undefined || month === undefined || day === undefined) return isoDate
+  return `${month}-${day}-${year}`
 }
 
 // Meetings tab ---------------------------------------------------------------

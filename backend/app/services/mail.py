@@ -806,8 +806,8 @@ def _meeting_window(starts_at: datetime.datetime, ends_at: datetime.datetime) ->
     return f"{_format_display_date(starts.date())}, {_clock(starts)} – {_clock(ends)}"
 
 
-def _meeting_note_html(note: str) -> str:
-    """The manager's note as one block — escaped (it is manager-typed text
+def _meeting_agenda_html(note: str) -> str:
+    """The manager's note as the agenda — escaped (it is manager-typed text
     traveling as HTML) with its newlines kept."""
     return html.escape(note.strip()).replace("\n", "<br>")
 
@@ -825,8 +825,7 @@ def meeting_invite_html(
     invitation chrome and cannot carry cid image references, so the design
     here is color and type only (the app's tokens, no assets)."""
     window = _meeting_window(meeting.starts_at, meeting.ends_at)
-    agenda = (meeting.title or "").strip()
-    note = (meeting.note or "").strip()
+    agenda = _meeting_agenda_html(meeting.note or "")
     if portal_url.strip() == "":
         invite = (
             '<p style="margin:0;">You can view your meeting schedule any time in '
@@ -860,14 +859,8 @@ def meeting_invite_html(
         '<ul style="margin:0 0 16px;padding-left:22px;">'
         f"<li>When: <strong>{window}</strong></li>"
         f"<li>Mode: {_MEETING_MODE_LABELS.get(meeting.mode, html.escape(meeting.mode))}</li>"
-        + (f"<li>Agenda: {html.escape(agenda)}</li>" if agenda else "")
+        + (f"<li>Agenda: {agenda}</li>" if agenda else "")
         + "</ul>"
-        + (
-            '<p style="margin:0 0 8px;"><strong>A note from your manager</strong></p>'
-            f"<p style=\"margin:0 0 16px;\">{_meeting_note_html(note)}</p>"
-            if note
-            else ""
-        )
         + invite
         + f"<p style=\"margin:24px 0 0;\">Warm regards,<br>{html.escape(manager.employee_name)}</p>"
         + "</div></div>"
@@ -1016,8 +1009,7 @@ def meeting_invite_message(
     action: a plain "Joining link" line in the body's own size and voice."""
     window = _meeting_window(meeting.starts_at, meeting.ends_at)
     assets = _load_assets(asset_dir)
-    agenda = (meeting.title or "").strip()
-    note = (meeting.note or "").strip()
+    agenda = _meeting_agenda_html(meeting.note or "")
     # The one action the mail carries: joining the Teams meeting — a text
     # line in the body's own size, not a button; the link rides the mail's
     # accent tone like every other reference in it.
@@ -1039,14 +1031,8 @@ def meeting_invite_message(
         "<ul style=\"margin:0 0 16px;padding-left:22px;\">"
         f"<li>When: <strong>{window}</strong></li>"
         f"<li>Mode: {_MEETING_MODE_LABELS.get(meeting.mode, meeting.mode)}</li>"
-        + (f"<li>Agenda: {html.escape(agenda)}</li>" if agenda else "")
+        + (f"<li>Agenda: {agenda}</li>" if agenda else "")
         + "</ul>"
-        + (
-            "<p style=\"margin:0 0 8px;\"><strong>A note from your manager</strong></p>"
-            f"<p style=\"margin:0 0 16px;\">{_meeting_note_html(note)}</p>"
-            if note
-            else ""
-        )
         + join_block
         + f"<p style=\"margin:32px 0 0;\">Warm regards,<br>{html.escape(manager.employee_name)}</p>"
     )

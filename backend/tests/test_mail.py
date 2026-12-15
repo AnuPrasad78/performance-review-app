@@ -430,7 +430,7 @@ def test_meeting_event_provisions_a_teams_room_for_every_mode() -> None:
     assert in_person["onlineMeetingProvider"] == "teamsForBusiness"
 
 
-def test_meeting_invite_mail_uses_the_receipt_design_and_quotes_the_note() -> None:
+def test_meeting_invite_mail_quotes_the_note_as_the_agenda() -> None:
     manager, employee = _invite_world()
     meeting = _meeting(note="Please be prepared to discuss your year.")
 
@@ -446,8 +446,9 @@ def test_meeting_invite_mail_uses_the_receipt_design_and_quotes_the_note() -> No
     for stem in ("logo", "hero-photo-meeting", "icon-timer", "footer-band"):
         assert f"cid:{stem}" in content
     assert "Feb. 3, 2027, 10:00 am – 10:45 am" in content
-    assert "A note from your manager" in content
-    assert "Please be prepared to discuss your year." in content
+    # the manager's note is the agenda — no second "note" block beside it
+    assert "Agenda: Please be prepared to discuss your year." in content
+    assert "A note from your manager" not in content
 
 
 def test_meeting_invite_mail_quotes_the_teams_link_when_provisioned() -> None:
