@@ -102,7 +102,7 @@ describe('ManagerOverviewHeader', () => {
     const user = userEvent.setup()
     const { selectStatuses } = renderHeader()
 
-    await user.click(screen.getByRole('button', { name: /In your review/ }))
+    await user.click(screen.getByRole('button', { name: /Review in progress/ }))
     expect(selectStatuses).toHaveBeenLastCalledWith(['in_manager_review', 'manager_evaluation_in_progress'])
   })
 

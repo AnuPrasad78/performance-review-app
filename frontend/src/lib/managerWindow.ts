@@ -13,3 +13,11 @@ export function managerWindowOpen(
 ): boolean {
   return today >= settings.managerReviewStart
 }
+
+/** What the manager routes' layout hands its pages through the outlet: the
+    window's locked verdict and, while locked, the wording every muted
+    action repeats. The server's own gate stays the last word either way. */
+export interface ManagerWindowContext {
+  locked: boolean
+  unlockNote: string | null
+}

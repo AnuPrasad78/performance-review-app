@@ -38,6 +38,10 @@ export interface ReporteesBoardProps {
   pageSize: number
   /** In-flight board read: the rows dim while the next page travels. */
   busy?: boolean
+  /** The manager window's locked verdict: the rows read, the review actions
+      mute under the unlock note. */
+  locked?: boolean
+  unlockNote?: string | null
   onPageChange: (page: number) => void
   onPageSizeChange: (pageSize: number) => void
   /** This manager's active coverage grant, pairing the "covered by" meta on
@@ -79,6 +83,8 @@ export function ReporteesBoard({
   page,
   pageSize,
   busy = false,
+  locked = false,
+  unlockNote = null,
   onPageChange,
   onPageSizeChange,
   coverage,
@@ -121,7 +127,8 @@ export function ReporteesBoard({
             type="button"
             className="icon-btn reportees-board__download"
             aria-label="Download"
-            title="Select employees to download"
+            title={locked ? (unlockNote ?? 'Select employees to download') : 'Select employees to download'}
+            disabled={locked}
             onClick={onEnterSelect}
           >
             <Icon name="download" size={18} weight={2.5} />
@@ -193,6 +200,8 @@ export function ReporteesBoard({
             key={reportee.employee.employeeId}
             reportee={reportee}
             coverageNote={coverageNoteFor(coverage, reportee.employee.employeeId)}
+            locked={locked}
+            unlockNote={unlockNote}
             onOpen={onOpen}
             onDetails={() => setSelected(reportee)}
             onSchedule={onSchedule}

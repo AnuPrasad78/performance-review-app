@@ -94,8 +94,6 @@ const NO_DOCS = {
   summary: null,
   summaryLoading: false,
   summaryError: null as string | null,
-  summaryOpen: false,
-  onToggleSummary: () => undefined,
   consolidated: null as string | null,
   consolidatedError: null as string | null,
 }
@@ -192,6 +190,52 @@ describe('ReporteesBoard', () => {
     await user.click(screen.getByRole('button', { name: 'Schedule' }))
 
     expect(onSchedule).toHaveBeenCalledWith('EMP-A')
+  })
+
+  it('mutes the row actions under the unlock note while the window is locked', () => {
+    render(
+      <ReporteesBoard
+        reportees={[ASHA]}
+        coverage={null}
+        locked
+        unlockNote="Manager review opens on Jan. 16, 2999."
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+        onSendReminder={sendReminderStub}
+        {...BOARD_DEFAULTS}
+      />,
+    )
+
+    for (const name of ['Open review', 'Schedule']) {
+      const button = screen.getByRole('button', { name })
+      expect(button).toBeDisabled()
+      expect(button).toHaveAttribute('title', 'Manager review opens on Jan. 16, 2999.')
+    }
+  })
+
+  it('keeps the reminder live while the window is locked — nudging an unfinished self-evaluation needs no window', async () => {
+    const user = userEvent.setup()
+    const onSendReminder = vi.fn(
+      (): Promise<ManagerReminderResult> => Promise.resolve({ ok: true }),
+    )
+    render(
+      <ReporteesBoard
+        reportees={[PENDERS]}
+        coverage={null}
+        locked
+        unlockNote="Manager review opens on Jan. 16, 2999."
+        onOpen={() => undefined}
+        onSchedule={() => undefined}
+        onSendReminder={onSendReminder}
+        {...BOARD_DEFAULTS}
+      />,
+    )
+
+    const reminder = screen.getByRole('button', { name: 'Send reminder' })
+    expect(reminder).toBeEnabled()
+    expect(reminder).not.toHaveAttribute('title')
+    await user.click(reminder)
+    expect(onSendReminder).toHaveBeenCalledWith('EMP-B')
   })
 
   it('pages the board through the server slice the page holds', async () => {
@@ -883,8 +927,6 @@ describe('ManagerSubmissionView', () => {
         summary={null}
         summaryLoading={false}
         summaryError={null}
-        summaryOpen={false}
-        onToggleSummary={() => undefined}
         consolidated={null}
         consolidatedError={null}
       />,
@@ -914,8 +956,6 @@ describe('ManagerSubmissionView', () => {
         summary={null}
         summaryLoading={false}
         summaryError={null}
-        summaryOpen={false}
-        onToggleSummary={() => undefined}
         consolidated={null}
         consolidatedError={null}
       />,
@@ -1024,7 +1064,7 @@ describe('ManagerSubmissionView summaries', () => {
     },
   ]
 
-  it('offers "View summary" in the review flow only when documents are attached', () => {
+  it('shows the summaries card only when documents are attached', () => {
     render(
       <ManagerSubmissionView
         data={wireDocument()}
@@ -1036,13 +1076,11 @@ describe('ManagerSubmissionView summaries', () => {
       />,
     )
 
-    expect(screen.queryByRole('button', { name: 'Generate summary' })).toBeNull()
+    expect(screen.queryByText('AI-Generated Document Summaries')).toBeNull()
   })
 
-  it('calls through on "View summary" and reads "Hide summary" while open', async () => {
-    const user = userEvent.setup()
-    const onToggleSummary = vi.fn()
-    const { rerender } = render(
+  it('opens the summaries card on its own with no toggle action', () => {
+    render(
       <ManagerSubmissionView
         data={wireDocument()}
         busy={false}
@@ -1057,40 +1095,14 @@ describe('ManagerSubmissionView summaries', () => {
         summary={null}
         summaryLoading={false}
         summaryError={null}
-        summaryOpen={false}
-        onToggleSummary={onToggleSummary}
         consolidated={null}
         consolidatedError={null}
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: 'Generate summary' }))
-    expect(onToggleSummary).toHaveBeenCalledTimes(1)
-    expect(screen.queryByText('AI-Generated Document Summaries')).toBeNull()
-
-    rerender(
-      <ManagerSubmissionView
-        data={wireDocument()}
-        busy={false}
-        onBack={() => undefined}
-        onSchedule={() => undefined}
-        onSave={() => Promise.resolve({ ok: true })}
-        documents={attachment}
-        docsLoading={false}
-        docsBusy={false}
-        docsError={null}
-        onDownload={() => undefined}
-        summary={null}
-        summaryLoading={false}
-        summaryError={null}
-        summaryOpen
-        onToggleSummary={onToggleSummary}
-        consolidated={null}
-        consolidatedError={null}
-      />,
-    )
-
-    expect(screen.getByRole('button', { name: 'Hide summary' })).toBeInTheDocument()
+    expect(screen.getByText('AI-Generated Document Summaries')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Generate summary' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Hide summary' })).toBeNull()
   })
 
   it('opens the summaries card with per-document results and the consolidated text when given', () => {
@@ -1118,8 +1130,6 @@ describe('ManagerSubmissionView summaries', () => {
         }}
         summaryLoading={false}
         summaryError={null}
-        summaryOpen
-        onToggleSummary={() => undefined}
         consolidated="A dependable delivery record."
         consolidatedError={null}
       />,
@@ -1163,8 +1173,6 @@ describe('ManagerSubmissionView summaries', () => {
         }}
         summaryLoading={false}
         summaryError={null}
-        summaryOpen
-        onToggleSummary={() => undefined}
         consolidated="A strong year anchored by the intake rewrite."
         consolidatedError={null}
       />,
@@ -1192,8 +1200,6 @@ describe('ManagerSubmissionView summaries', () => {
         summary={null}
         summaryLoading={false}
         summaryError="AI summaries are not configured in this environment yet."
-        summaryOpen
-        onToggleSummary={() => undefined}
         consolidated={null}
         consolidatedError={null}
       />,
@@ -1219,8 +1225,6 @@ describe('ManagerSubmissionView summaries', () => {
         summary={null}
         summaryLoading
         summaryError={null}
-        summaryOpen
-        onToggleSummary={() => undefined}
         consolidated={null}
         consolidatedError={null}
       />,

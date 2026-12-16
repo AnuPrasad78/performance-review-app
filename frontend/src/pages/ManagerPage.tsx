@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useLocation,
+  useNavigate,
+  useOutletContext,
+  useSearchParams,
+} from 'react-router-dom'
 import iconInfoDelegation from '../assets/icon-info-delegation.svg'
 import { Button } from '../components/atoms/Button'
 import { Card } from '../components/atoms/Card'
@@ -19,6 +24,7 @@ import { MeetingList } from '../components/organisms/MeetingList'
 import { useManagerReportees } from '../hooks/useManagerReportees'
 import { fetchCycleSettings } from '../lib/api'
 import { formatIsoDate } from '../lib/dates'
+import type { ManagerWindowContext } from '../lib/managerWindow'
 import { saveTableExport, EXPORT_FORMATS, type ExportFormat } from '../lib/tableExport'
 import type { AppliedFilter } from '../lib/exportFilters'
 import { saveReviewsZip } from '../lib/reviewDownloads'
@@ -66,6 +72,7 @@ export function ManagerPage() {
   const section = pathname.endsWith('/meetings') ? 'meetings' : 'reviews'
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
+  const { locked, unlockNote } = useOutletContext<ManagerWindowContext>()
   const { reportees, loaded, error, reload: reloadBoard } = useManagerReportees()
 
   return (
@@ -88,9 +95,16 @@ export function ManagerPage() {
                   navigate(`/manager/meetings?employeeId=${encodeURIComponent(employeeId)}`)
                 }
                 onSendReminder={sendReporteeReminder}
+                locked={locked}
+                unlockNote={unlockNote}
               />
             ) : (
-              <MeetingsSection reportees={reportees} prefillEmployeeId={searchParams.get('employeeId')} />
+              <MeetingsSection
+                reportees={reportees}
+                prefillEmployeeId={searchParams.get('employeeId')}
+                locked={locked}
+                unlockNote={unlockNote}
+              />
             )}
           </div>
         </div>
@@ -122,8 +136,6 @@ const NO_SUMMARY = {
   summary: null as EvaluationDocumentSummary | null,
   summaryLoading: false,
   summaryError: null as string | null,
-  summaryOpen: false,
-  onToggleSummary: () => undefined,
   consolidated: null as string | null,
   consolidatedError: null as string | null,
 }
@@ -135,6 +147,8 @@ function ReviewsSection({
   initialOpenId,
   onSchedule,
   onSendReminder,
+  locked,
+  unlockNote,
 }: {
   reportees: ReturnType<typeof useManagerReportees>['reportees']
   loaded: boolean
@@ -144,6 +158,10 @@ function ReviewsSection({
   initialOpenId: string | null
   onSchedule: (employeeId: string) => void
   onSendReminder: (employeeId: string) => Promise<ManagerReminderResult>
+  /** The manager window's locked verdict: before it begins the board reads,
+      while every review action mutes under the unlock note. */
+  locked: boolean
+  unlockNote: string | null
 }): ReactNode {
   const [tab, setTab] = useState<'team' | 'delegated'>('team')
   const { session } = useAuth()
@@ -389,12 +407,11 @@ function ReviewsSection({
   const [docsLoading, setDocsLoading] = useState(false)
   const [docsBusy, setDocsBusy] = useState(false)
   const [docsError, setDocsError] = useState<string | null>(null)
-  // The open review's on-demand AI summaries — fetched only when the
-  // manager opens them, never persisted; a different review resets them.
+  // The open review's on-demand AI summaries — fetched when the review
+  // opens, never persisted; a different review resets them.
   const [summary, setSummary] = useState<EvaluationDocumentSummary | null>(null)
   const [summaryLoading, setSummaryLoading] = useState(false)
   const [summaryError, setSummaryError] = useState<string | null>(null)
-  const [summaryOpen, setSummaryOpen] = useState(false)
   // The consolidated summary waits for its button — the manager asks for it,
   // one click one reduce; a different review resets it like the rest.
   const [consolidated, setConsolidated] = useState<string | null>(null)
@@ -495,8 +512,8 @@ function ReviewsSection({
     if (delegatedPage > delegatedPageCount) setDelegatedPage(delegatedPageCount)
   }, [delegatedPage, delegatedPageCount])
 
-  // The stored summaries probe: a refresh reopens the card without a new
-  // generation — the stored row (fingerprint-fresh) answers right here.
+  // The stored summaries probe: the card reads the stored row
+  // (fingerprint-fresh) without a new generation.
   useEffect(() => {
     if (openId === null) return undefined
     let cancelled = false
@@ -506,7 +523,6 @@ function ReviewsSection({
         setSummary(result.data)
         setConsolidated(result.data.consolidatedSummary ?? null)
         setSummaryError(null)
-        setSummaryOpen(true)
       }
     })
     return () => {
@@ -537,7 +553,6 @@ function ReviewsSection({
     // The previous review's summaries never carry over — the new read starts clean.
     setSummary(null)
     setSummaryError(null)
-    setSummaryOpen(false)
     setConsolidated(null)
     setConsolidatedError(null)
     void fetchReporteeDocuments(openId).then((result) => {
@@ -604,18 +619,21 @@ function ReviewsSection({
     [openId],
   )
 
-  /** The "Generate summary" toggle: opening fetches once (a failure keeps
-      the card open showing its mapped error; reopening reuses the verdict
-      until a different review resets it), closing just hides the card. Two
-      or more produced summaries reduce into the consolidated lead right
-      here — the panel shows it first, so no second ask exists. */
-  const toggleSummary = useCallback((): void => {
-    if (openId === null) return
-    if (summaryOpen) {
-      setSummaryOpen(false)
+  /** The summaries card opens with the review: once its attachments have
+      loaded, one fetch produces the verdict (the stored probe above may
+      already have answered — then this reuses it). A failure stays on the
+      card as its mapped error instead of retrying; a different review
+      resets everything. Two or more produced summaries reduce into the
+      consolidated lead right here — the panel shows it first. */
+  const summaryAutoFetchId = useRef<string | null>(null)
+  useEffect(() => {
+    if (openId === null) {
+      summaryAutoFetchId.current = null
       return
     }
-    setSummaryOpen(true)
+    if (docsLoading || documents.length === 0) return
+    if (summaryAutoFetchId.current === openId) return
+    summaryAutoFetchId.current = openId
     if (summary !== null || summaryLoading) return
     setSummaryLoading(true)
     setSummaryError(null)
@@ -632,7 +650,7 @@ function ReviewsSection({
       }
       setSummaryLoading(false)
     })
-  }, [openId, summary, summaryLoading, summaryOpen])
+  }, [openId, docsLoading, documents, summary, summaryLoading])
 
   const refreshCoverage = useCallback((): void => {
     void fetchMyCoverage().then((result) => {
@@ -742,7 +760,13 @@ function ReviewsSection({
           </span>
         </div>
         <div className="coverage-strip__actions">
-          <Button size="sm" variant="ghost" onClick={() => setCoverageModalOpen(true)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={locked}
+            title={locked ? (unlockNote ?? undefined) : undefined}
+            onClick={() => setCoverageModalOpen(true)}
+          >
             Change
           </Button>
           <Button
@@ -750,6 +774,8 @@ function ReviewsSection({
             variant="ghost"
             className="coverage-strip__end"
             busy={coverageBusy}
+            disabled={locked}
+            title={locked ? (unlockNote ?? undefined) : undefined}
             onClick={() => endCoverage(activeCoverage.delegationId)}
           >
             End cover
@@ -769,18 +795,34 @@ function ReviewsSection({
         </Button>
         <Button
           variant={tab === 'delegated' ? 'primary' : 'ghost'}
+          disabled={locked}
+          title={locked ? (unlockNote ?? undefined) : undefined}
           onClick={() => setTab('delegated')}
         >
           Delegated to me
         </Button>
       </div>
-      <Button variant="ghost" onClick={() => setCoverageModalOpen(true)}>
+      <Button
+        variant="ghost"
+        disabled={locked}
+        title={locked ? (unlockNote ?? undefined) : undefined}
+        onClick={() => setCoverageModalOpen(true)}
+      >
         {activeCoverage !== null && activeCoverage.coveringEmployees.length > 0
           ? `Set up delegation (${activeCoverage.coveringEmployees.length})`
           : 'Set up delegation'}
       </Button>
     </div>
   )
+
+  /** The locked window's one visible word above the board — the same sentence
+      every muted action carries as its tooltip. */
+  const lockNote =
+    locked && unlockNote !== null ? (
+      <p className="muted" role="status">
+        {unlockNote}
+      </p>
+    ) : null
 
   const tabsHeader = (
     <>
@@ -801,7 +843,7 @@ function ReviewsSection({
         onFacetChange={chooseFacet}
         activeStatuses={statusFilter}
         onSelectStatuses={chooseStatuses}
-        onOpenDelegated={() => setTab('delegated')}
+        onOpenDelegated={locked ? () => undefined : () => setTab('delegated')}
       />
     </>
   )
@@ -871,8 +913,6 @@ function ReviewsSection({
         summary={summary}
         summaryLoading={summaryLoading}
         summaryError={summaryError}
-        summaryOpen={summaryOpen}
-        onToggleSummary={toggleSummary}
         consolidated={consolidated}
         consolidatedError={consolidatedError}
       />
@@ -889,6 +929,7 @@ function ReviewsSection({
   return (
     <div className="page-stack">
       {tabsHeader}
+      {lockNote}
       {coverageError !== null && coverageLoaded ? (
         <p className="muted" role="status">
           {coverageError}
@@ -910,17 +951,23 @@ function ReviewsSection({
           page={page}
           pageSize={pageSize}
           busy={boardBusy}
+          locked={locked}
+          unlockNote={unlockNote}
           coverage={activeCoverage}
           search={query}
           onSearchChange={chooseQuery}
           onOpen={(employeeId) => setOpenId(employeeId)}
           onSchedule={onSchedule}
           onSendReminder={onSendReminder}
-          onEnterSelect={() => {
-            setSelecting(true)
-            setSelectedIds(new Set())
-            setExportNotice(null)
-          }}
+          onEnterSelect={
+            locked
+              ? undefined
+              : () => {
+                  setSelecting(true)
+                  setSelectedIds(new Set())
+                  setExportNotice(null)
+                }
+          }
           selection={
             selecting
               ? {
@@ -975,9 +1022,15 @@ type MeetingsResult =
 function MeetingsSection({
   reportees,
   prefillEmployeeId,
+  locked,
+  unlockNote,
 }: {
   reportees: ReturnType<typeof useManagerReportees>['reportees']
   prefillEmployeeId: string | null
+  /** The manager window's locked verdict: the Meeting surface stays closed
+      until it begins — a deep link reads the note instead of the scheduler. */
+  locked: boolean
+  unlockNote: string | null
 }): ReactNode {
   const navigate = useNavigate()
   const [meetings, setMeetings] = useState<readonly ManagerMeeting[]>([])
@@ -1036,7 +1089,13 @@ function MeetingsSection({
           ← Back
         </Button>
       </div>
-      <MeetingScheduler
+      {locked && unlockNote !== null ? (
+        <div className="table__empty" role="status">
+          {unlockNote}
+        </div>
+      ) : (
+        <>
+          <MeetingScheduler
         reportees={reportees}
         prefillEmployeeId={prefillEmployeeId}
         busy={busy}
@@ -1044,6 +1103,8 @@ function MeetingsSection({
         onCreate={create}
       />
       <MeetingList meetings={meetings} loaded={loaded} busy={busy} onCancel={cancel} />
+        </>
+      )}
     </div>
   )
 }

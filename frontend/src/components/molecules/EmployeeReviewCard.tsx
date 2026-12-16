@@ -21,6 +21,11 @@ export interface EmployeeReviewCardProps {
   selectable?: boolean
   selected?: boolean
   onToggleSelect?: () => void
+  /** The manager window's locked verdict: before it begins the row's review
+      actions — open, schedule — sit muted under the unlock note, while the
+      reminder stays live to nudge unfinished self-evaluations. */
+  locked?: boolean
+  unlockNote?: string | null
 }
 
 /** The team list's employee row, per the approved mock: avatar initials,
@@ -38,6 +43,8 @@ export function EmployeeReviewCard({
   selectable,
   selected,
   onToggleSelect,
+  locked = false,
+  unlockNote = null,
 }: EmployeeReviewCardProps) {
   const { employee, status } = reportee
   const descriptor = managerStatusDescriptor(status)
@@ -94,11 +101,21 @@ export function EmployeeReviewCard({
               {reminderState === 'sent' ? 'Reminder sent' : 'Send reminder'}
             </Button>
           ) : (
-            <Button variant="ghost" onClick={() => onOpen(employee.employeeId)}>
+            <Button
+              variant="ghost"
+              disabled={locked}
+              title={locked ? (unlockNote ?? undefined) : undefined}
+              onClick={() => onOpen(employee.employeeId)}
+            >
               {descriptor.stage === 3 ? 'Edit review' : 'Open review'}
             </Button>
           )}
-          <Button variant="ghost" onClick={() => onSchedule(employee.employeeId)}>
+          <Button
+            variant="ghost"
+            disabled={locked}
+            title={locked ? (unlockNote ?? undefined) : undefined}
+            onClick={() => onSchedule(employee.employeeId)}
+          >
             Schedule
           </Button>
         </>
