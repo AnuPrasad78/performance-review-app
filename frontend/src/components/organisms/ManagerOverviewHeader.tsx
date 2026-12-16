@@ -35,7 +35,7 @@ export interface ManagerOverviewHeaderProps {
   onOpenDelegated: () => void
 }
 
-interface OverviewDonutSegment {
+export interface OverviewDonutSegment {
   readonly name: string
   readonly count: number
   readonly color: string
@@ -45,9 +45,9 @@ interface OverviewDonutSegment {
     Emids Teal for "in flight", Teal Deep for "waiting on a person", Surgeon
     Green for "done", Teal Light for "not started". They read on the white
     cards, so they keep the mock's own fills rather than tag washes. */
-const TEAL = '#47A2B0'
-const TEAL_DEEP = '#2A7682'
-const GREEN = '#45BDA0'
+export const TEAL = '#47A2B0'
+export const TEAL_DEEP = '#2A7682'
+export const GREEN = '#45BDA0'
 const TEAL_LIGHT = '#ABC7CA'
 /** The thin wedges between segments and the donut centre — warm white, the
     card's paper tone, so the ring reads as cut out of the card. */
@@ -150,7 +150,7 @@ export function ManagerOverviewHeader({
     { key: 'needs-your-review', label: 'Needs your review', count: counts.waitingYou, statuses: ['self_evaluation_completed'] },
     {
       key: 'in-your-review',
-      label: 'In your review',
+      label: 'Review in progress',
       count: counts.inYourReview,
       statuses: ['in_manager_review', 'manager_evaluation_in_progress'],
     },
@@ -204,8 +204,8 @@ export function ManagerOverviewHeader({
           ]}
         />
         <DonutCard
-          title="Employees self-evaluation status"
-          ariaLabel="Employees self-evaluation status"
+          title="Employee self-evaluation status"
+          ariaLabel="Employee self-evaluation status"
           centerTop={String(total)}
           centerSub="employees"
           segments={[
@@ -325,7 +325,7 @@ function uniqueValues(
   return [...values].sort((a, b) => a.localeCompare(b))
 }
 
-function DonutCard({
+export function DonutCard({
   title,
   ariaLabel,
   centerTop,

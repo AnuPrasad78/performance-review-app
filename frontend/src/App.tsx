@@ -8,7 +8,7 @@ import { AuthProvider, useAuth } from './state/AuthContext'
 import { SessionProfileProvider, useSessionProfile } from './state/SessionProfileContext'
 import { fetchCycleSettings, fetchSelfEvaluation } from './lib/api'
 import { formatIsoDate } from './lib/dates'
-import { managerWindowOpen } from './lib/managerWindow'
+import { managerWindowOpen, type ManagerWindowContext } from './lib/managerWindow'
 import { LandingRedirect, LoginPage, ROLE_HOME } from './pages/LoginPage'
 import { NotifyPage } from './pages/NotifyPage'
 import { UsersPage } from './pages/UsersPage'
@@ -17,6 +17,7 @@ import { ReviewStatusPage } from './pages/ReviewStatusPage'
 import { CycleSettingsPage } from './pages/CycleSettingsPage'
 import { EmployeeDashboardPage } from './pages/EmployeeDashboardPage'
 import { ManagerPage } from './pages/ManagerPage'
+import { ManagerProgressPage } from './pages/ManagerProgressPage'
 import { useManagerStatus } from './hooks/useManagerStatus'
 import { AdminUsersPage } from './pages/AdminUsersPage'
 import { AdminActivityPage } from './pages/AdminActivityPage'
@@ -43,6 +44,20 @@ const MANAGER_NAV_SECTIONS: readonly NavSection[] = [
   { to: '/manager/reviews', label: 'Team submission', icon: 'chart' },
   { to: '/manager/meetings', label: 'Meeting', icon: 'calendar' },
 ]
+
+/** The Meeting surface joins the locked regime before the manager window:
+    the row stays visible but inert, the tooltip naming its unlock day. */
+function managerNavSections(
+  locked: boolean,
+  unlockNote: string | null,
+): readonly NavSection[] {
+  if (!locked) return MANAGER_NAV_SECTIONS
+  return MANAGER_NAV_SECTIONS.map((section) =>
+    section.to === '/manager/meetings'
+      ? { ...section, disabled: true, title: unlockNote ?? undefined }
+      : section,
+  )
+}
 
 /** The masters' extra section: managing admin accounts and reading the
     ledger of what the admins did — every console persona runs the base
@@ -84,6 +99,7 @@ function AdminLayout() {
     <AppShell
       brandLabel="MyPerformance Hub"
       navSections={adminNavSections(session?.role ?? 'admin', session?.accessLevel)}
+      navLayout="sidebar"
     >
       <Outlet />
     </AppShell>
@@ -128,13 +144,37 @@ function ManagerProfileBridge(): ReactNode {
     that holds the employee dashboard at /dashboard while the window is open.
     The manager theme is the manager routes' own layer (applied by
     ManagerLayout): the dashboard keeps the employee look it was built for. */
-function ManagerShell({ children }: { children: ReactNode }): ReactNode {
+function ManagerShell({
+  children,
+  locked = false,
+  unlockNote = null,
+}: {
+  children: ReactNode
+  locked?: boolean
+  unlockNote?: string | null
+}): ReactNode {
+  // The Manager progress section is the manager-of-managers' extra: the
+  // roster's flag (the same /manager/status probe the layout gate reads)
+  // decides whether the sidebar carries it, so a plain manager's sidebar
+  // stays exactly today's three sections. The window's locked regime rides
+  // the base sections first: before the window the Meeting row mutes, and
+  // the progress section opens regardless — it reads roll-ups, not window
+  // data.
+  const { managesManagers } = useManagerStatus()
+  const baseSections = managerNavSections(locked, unlockNote)
+  const navSections: readonly NavSection[] =
+    managesManagers === true
+      ? [
+          ...baseSections,
+          { to: '/manager/progress', label: 'Manager progress', icon: 'users' },
+        ]
+      : baseSections
   return (
     <SessionProfileProvider>
       <ManagerProfileBridge />
       <AppShell
         brandLabel="MyPerformance Hub"
-        navSections={MANAGER_NAV_SECTIONS}
+        navSections={navSections}
         navClassName="header-nav--manager"
       >
         {children}
@@ -183,19 +223,15 @@ function ManagerLayout() {
   if (isManager !== true) {
     return <Navigate to="/dashboard" replace />
   }
-  if (windowGate.open === false) {
-    return (
-      <Navigate
-        to="/dashboard"
-        replace
-        state={{ managerGateNotice: windowGate.notice }}
-      />
-    )
-  }
+  // The view is visible from the cycle's start: before the window the shell
+  // still renders, carrying the locked verdict so the pages mute their
+  // actions instead of the manager being walked back to the dashboard.
+  const locked = windowGate.open === false
+  const unlockNote = locked ? windowGate.notice : null
   return (
     <div className="theme-manager">
-      <ManagerShell>
-        <Outlet />
+      <ManagerShell locked={locked} unlockNote={unlockNote}>
+        <Outlet context={{ locked, unlockNote } satisfies ManagerWindowContext} />
       </ManagerShell>
     </div>
   )
@@ -320,6 +356,7 @@ export function AppRoutes() {
           <Route path="/manager" element={<Navigate to="/manager/reviews" replace />} />
           <Route path="/manager/reviews" element={<ManagerPage />} />
           <Route path="/manager/meetings" element={<ManagerPage />} />
+          <Route path="/manager/progress" element={<ManagerProgressPage />} />
           {/* The old manager-side dashboard URL: the manager chrome now wraps
               the dashboard at /dashboard itself, so this path only hands on. */}
           <Route path="/manager/self-evaluation" element={<Navigate to="/dashboard" replace />} />

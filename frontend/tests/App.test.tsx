@@ -328,14 +328,22 @@ describe('App — the manager view is gated on the roster and the cycle window',
     ])
   })
 
-  it('bounces a manager back to the dashboard with the opens-on notice before the window', async () => {
+  it('keeps a manager in the locked manager view with the opens-on note before the window', async () => {
     fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: true })
     fetchCycleSettingsMock.mockResolvedValue(CLOSED_CYCLE)
+    fetchManagerReporteesMock.mockResolvedValue({ ok: true, reportees: [] })
 
     render(renderSignedInAsEmployee(['/manager/reviews']))
 
-    expect(await screen.findByText('The manager view is not open yet')).toBeInTheDocument()
     expect(await screen.findByText('Manager review opens on Jan. 16, 2999.')).toBeInTheDocument()
+    // The shell renders, with the Meeting surface inert until the window.
+    expect(await screen.findByRole('button', { name: 'Open navigation' })).toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Open navigation' }))
+    const drawer = document.querySelector('.drawer')
+    if (!(drawer instanceof HTMLElement)) throw new Error('drawer not found')
+    expect(within(drawer).queryByRole('link', { name: 'Meeting' })).not.toBeInTheDocument()
+    expect(within(drawer).getByText('Meeting')).toBeInTheDocument()
   })
 
   it('keeps a manager on the employee dashboard while the window is closed', async () => {
@@ -389,16 +397,15 @@ describe('App — the manager view is gated on the roster and the cycle window',
     expect(within(drawer).getByRole('link', { name: 'Team submission' })).toHaveClass('is-active')
   })
 
-  it('lands a manager before the window on the employee dashboard', async () => {
+  it('lands a manager before the window in the locked manager view', async () => {
     fetchManagerStatusMock.mockResolvedValue({ ok: true, isManager: true })
     fetchCycleSettingsMock.mockResolvedValue(CLOSED_CYCLE)
+    fetchManagerReporteesMock.mockResolvedValue({ ok: true, reportees: [] })
 
     render(renderSignedInAsEmployee(['/']))
 
-    expect(
-      await screen.findByRole('heading', { name: 'Annual Performance Review 2026', level: 1 }),
-    ).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Open navigation' })).not.toBeInTheDocument()
+    expect(await screen.findByText('Manager review opens on Jan. 16, 2999.')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Open navigation' })).toBeInTheDocument()
   })
 
   it('lands an employee who is not a manager on their dashboard', async () => {

@@ -132,7 +132,7 @@ export function DocumentSummariesPanel({
                         }
                         onClick={() => toggleSpeech({ kind: 'consolidated' }, consolidated)}
                       >
-                        <Icon name="volume" size={15} />
+                        <Icon name="volume" size={20} weight={2} />
                       </button>
                     ) : null}
                   </div>
@@ -176,12 +176,14 @@ export function DocumentSummariesPanel({
                           toggleSpeech({ kind: 'document', id: document.documentId }, document.summary ?? '')
                         }
                       >
-                        <Icon name="volume" size={15} />
+                        <Icon name="volume" size={20} weight={2} />
                       </button>
                     ) : null}
-                    <span className={`pill pill--${summaryStatusTone(document.status)}`}>
-                      {SUMMARY_STATUS_LABELS[document.status]}
-                    </span>
+                    {document.status === 'summarized' ? null : (
+                      <span className={`pill pill--${summaryStatusTone(document.status)}`}>
+                        {SUMMARY_STATUS_LABELS[document.status]}
+                      </span>
+                    )}
                   </div>
                   {isOpen && document.summary !== null ? (
                     <ul className="summaries-panel__text summaries-panel__bullets">

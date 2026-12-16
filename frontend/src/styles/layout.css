@@ -637,6 +637,15 @@
   color: var(--teal-deep);
   border-left-color: var(--teal);
 }
+/* A locked phase's nav row: visible but inert — the tooltip says when it
+   unlocks, so the wayfinding never lies about reachability. */
+.nav-item.is-disabled,
+.header-nav__item.is-disabled {
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+.nav-item.is-disabled:hover,
+.header-nav__item.is-disabled:hover { background: transparent; color: var(--ink-3); }
 .nav-item__label { flex: 1; }
 
 /* The in-drawer dropdown a grouped nav section (Notify → Nudge · Logs)
@@ -740,4 +749,23 @@
   .hero { padding: 17.6px 14.4px 14.4px; gap: 12.8px; width: calc(100% - 19.2px); }
   .hero-card { width: calc(100% - 19.2px); margin: 0 auto 32px; }
   .hero-card__body { padding: 16px 12.8px 25.6px; }
+}
+
+/* sidebar shell — the admin console's nav pinned as a permanent left rail
+   beside the page; the drawer stays as the below-900px fallback. Sticky
+   under the 60px brand bar so the rail's border runs at every scroll depth. */
+.shell-body { display: flex; align-items: flex-start; }
+.side-nav {
+  position: sticky;
+  top: 60px;
+  width: 230.4px;
+  flex: none;
+  height: calc(100vh - 60px);
+  height: calc(100dvh - 60px);
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 0.8px solid var(--hairline-2);
+}
+@media (max-width: 899.98px) {
+  .side-nav { display: none; }
 }

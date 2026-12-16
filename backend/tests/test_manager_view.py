@@ -15,9 +15,13 @@ from app.main import create_app
 from app.models.document import SupportingDocument
 from app.models.employee import Employee
 from app.models.meeting import Meeting
+from app.models.manager_delegation import ManagerDelegation
 from app.repositories.document_repository import get_document_repository
 from app.repositories.employee_repository import get_employee_repository
 from app.repositories.evaluation_repository import get_evaluation_repository
+from app.repositories.manager_delegation_repository import (
+    get_manager_delegation_repository,
+)
 from app.repositories.meeting_repository import get_meeting_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
 from app.services import meeting_service
@@ -75,6 +79,9 @@ class StubRosterRepository:
             for one in self._employees.values()
         )
 
+    async def distinct_covering_managers(self) -> list[Employee]:
+        return []
+
     async def direct_reportees(
         self, manager_name: str, exclude_employee_id: str, review_year: int
     ) -> list[tuple[Employee, object | None]]:
@@ -85,6 +92,25 @@ class StubRosterRepository:
             and one.employee_id != exclude_employee_id
         ]
         return sorted(pairs, key=lambda pair: (pair[0].employee_name, pair[0].employee_id))
+
+
+    async def has_manager_reportees(
+        self, manager_name: str, *, exclude_employee_id: str
+    ) -> bool:
+        """The Manager Progress flag's stub mirror: a direct report counts
+        when some other roster row names them — the pair the flag probes."""
+        reportees = [
+            one
+            for one in self._employees.values()
+            if one.reporting_manager == manager_name
+            and one.employee_id != exclude_employee_id
+        ]
+        return any(
+            other.reporting_manager == reportee.employee_name
+            and other.employee_id != reportee.employee_id
+            for reportee in reportees
+            for other in self._employees.values()
+        )
 
 
 class StubDocumentRepository:
@@ -210,7 +236,24 @@ def make_manager_client(
     app.dependency_overrides[get_document_repository] = lambda: StubDocumentRepository(
         documents or []
     )
+    # The coverage reads answer before the window too, so their repository is
+    # stubbed here like the rest — an empty ledger is the board's shape.
+    app.dependency_overrides[get_manager_delegation_repository] = (
+        lambda: StubDelegationRepository()
+    )
     return TestClient(app), meetings_repo
+
+
+class StubDelegationRepository:
+    """The coverage reads' repository: no delegations exist in these tests."""
+
+    async def active_by_manager(self, manager_id: str) -> list[ManagerDelegation]:
+        return []
+
+    async def active_for_delegate(
+        self, delegate_id: str, today: datetime.date
+    ) -> list[ManagerDelegation]:
+        return []
 
 
 def headers(email: str) -> dict[str, str]:
@@ -961,21 +1004,67 @@ def test_meeting_create_rejects_a_window_that_runs_backwards() -> None:
 # Manager window gate ----------------------------------------------------------
 
 
-def test_data_routes_refused_before_the_window() -> None:
+def test_board_read_answers_before_the_window() -> None:
+    # The view is visible from the cycle's start: the team board and the
+    # coverage reads answer even before the manager window, so a manager can
+    # watch the team's submission progress while the actions stay locked.
     client, _ = make_manager_client(ROSTER, cycle=CYCLE)
 
-    response = client.get("/api/manager/reportees", headers=MANAGER_HEADERS)
+    assert client.get("/api/manager/reportees", headers=MANAGER_HEADERS).status_code == 200
+    assert client.get("/api/manager/delegations", headers=MANAGER_HEADERS).status_code == 200
+    assert (
+        client.get("/api/manager/delegated-reviews", headers=MANAGER_HEADERS).status_code
+        == 200
+    )
 
-    assert response.status_code == 403
-    assert response.json()["code"] == "manager_review_not_open"
+
+def test_reminder_answers_before_the_window(monkeypatch) -> None:
+    # The nudge is deliberately exempt from the window: a manager pushes an
+    # unfinished employee form toward submission before their own review
+    # phase begins. The same skip rule keeps submitted forms quiet.
+    urls = _record_mail_sends(monkeypatch)
+    client, _ = make_manager_client(
+        ROSTER,
+        cycle=CYCLE,
+        evaluations={
+            ASHA.employee_id: evaluation(
+                "SELF_EVALUATION_IN_PROGRESS", employee_id=ASHA.employee_id
+            )
+        },
+        mail_sender_address="noreply.myperformancehub@emids.com",
+    )
+
+    response = client.post(
+        f"/api/manager/reportees/{ASHA.employee_id}/reminder",
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["sent"] is True
+    assert body["skipped"] is None
+    assert len(urls["sendmail"]) == 1
 
 
-def test_every_data_facet_refused_before_the_window() -> None:
+def test_every_action_route_refused_before_the_window() -> None:
     client, _ = make_manager_client(ROSTER, cycle=CYCLE)
 
     assert client.get("/api/manager/meetings", headers=MANAGER_HEADERS).status_code == 403
-    assert client.get("/api/manager/delegations", headers=MANAGER_HEADERS).status_code == 403
-    assert client.get("/api/manager/delegated-reviews", headers=MANAGER_HEADERS).status_code == 403
+    assert (
+        client.get("/api/manager/reportees/export/forms", headers=MANAGER_HEADERS).status_code
+        == 403
+    )
+    assert (
+        client.get("/api/manager/reportees/export/status", headers=MANAGER_HEADERS).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/api/manager/reportees/{ASHA.employee_id}/evaluation",
+            headers=MANAGER_HEADERS,
+        ).status_code
+        == 403
+    )
     assert (
         client.patch(
             f"/api/manager/reportees/{ASHA.employee_id}/manager-comments",
@@ -987,13 +1076,6 @@ def test_every_data_facet_refused_before_the_window() -> None:
     assert (
         client.post(
             f"/api/manager/reportees/{ASHA.employee_id}/submit-review",
-            headers=MANAGER_HEADERS,
-        ).status_code
-        == 403
-    )
-    assert (
-        client.post(
-            f"/api/manager/reportees/{ASHA.employee_id}/reminder",
             headers=MANAGER_HEADERS,
         ).status_code
         == 403

@@ -56,6 +56,7 @@ from app.schemas.delegations import (
 from app.schemas.documents import SupportingDocumentList
 from app.schemas.manager import (
     ManagerCommentsPatch,
+    ManagerProgressList,
     ManagerReporteeList,
     ManagerStatusOut,
     MeetingCreate,
@@ -64,7 +65,12 @@ from app.schemas.manager import (
     ReporteeReminderOut,
 )
 from app.schemas.self_evaluation import BoardStatus, ReviewDocumentList, SelfEvaluationOut
-from app.services import delegation_service, manager_view, meeting_service
+from app.services import (
+    delegation_service,
+    manager_progress,
+    manager_view,
+    meeting_service,
+)
 from app.services.manager_access import ensure_manager_window, is_manager
 from app.services.self_evaluation import current_cycle
 
@@ -74,12 +80,14 @@ async def require_manager_window(
         ReviewCycleRepository, Depends(get_review_cycle_repository)
     ],
 ) -> None:
-    """Every /manager data route's shared window gate (router-level, so the
-    endpoints stay single-purpose): the manager view exists only once the
-    cycle's manager window has begun — the business word is services'
-    ensure_manager_window's to give. /manager/status deliberately sits
-    outside this gate: it is the SPA's route probe, not team data, and must
-    answer before the window has a verdict."""
+    """Every /manager action route's shared window gate (router-level, so the
+    endpoints stay single-purpose): manager-review actions (delegation, review
+    reads and writes, scheduling, exports) exist only once the cycle's
+    manager window has begun — the business word is services'
+    ensure_manager_window's to give. The window never hides the view itself:
+    the board and coverage reads, and the self-evaluation nudge, sit on
+    status_router — a manager watches their team and reminders unfinished
+    forms from the cycle's start, with the SPA locking the rest."""
     cycle = await current_cycle(cycle_repository)
     ensure_manager_window(cycle, datetime.datetime.now(datetime.UTC).date())
 
@@ -96,13 +104,19 @@ async def read_manager_status(
     ],
 ) -> ManagerStatusOut:
     """The gate probe the SPA's route shell calls before rendering the
-    manager view, so a non-manager is redirected instead of shown tabs."""
+    manager view, so a non-manager is redirected instead of shown tabs.
+    `managesManagers` rides the same probe — the flag decides whether the
+    shell renders the Manager Progress tab, and like the role flag it is
+    the roster's verdict, not a setting anyone flips."""
     return ManagerStatusOut(
-        is_manager=await is_manager(user.name, user.employee_id, employee_repository)
+        is_manager=await is_manager(user.name, user.employee_id, employee_repository),
+        manages_managers=await employee_repository.has_manager_reportees(
+            user.name, exclude_employee_id=user.employee_id
+        ),
     )
 
 
-@router.get("/manager/reportees", response_model=ManagerReporteeList)
+@status_router.get("/manager/reportees", response_model=ManagerReporteeList)
 async def list_reportees(
     user: Annotated[AuthUser, Depends(get_manager_user)],
     employee_repository: Annotated[
@@ -132,6 +146,29 @@ async def list_reportees(
         project=project,
         business_unit=business_unit,
         location=location,
+    )
+
+
+@router.get("/manager/manager-progress", response_model=ManagerProgressList)
+async def read_manager_progress(
+    user: Annotated[AuthUser, Depends(get_manager_user)],
+    employee_repository: Annotated[
+        EmployeeRepository, Depends(get_employee_repository)
+    ],
+    cycle_repository: Annotated[
+        ReviewCycleRepository, Depends(get_review_cycle_repository)
+    ],
+) -> ManagerProgressList:
+    """The Manager Progress tab's read: the direct reports who are
+    themselves reporting managers, each beside their team's status counts.
+    The role gate is the same get_manager_user every /manager route stacks
+    (a plain manager passing it finds their list empty — no special gate
+    for this one), and the window gate is the router-level one every
+    /manager data route shares."""
+    return await manager_progress.manager_progress(
+        user,
+        employee_repository=employee_repository,
+        cycle_repository=cycle_repository,
     )
 
 
@@ -210,7 +247,7 @@ async def export_reportee_status_csv(
     )
 
 
-@router.post(
+@status_router.post(
     "/manager/reportees/{employee_id}/reminder",
     response_model=ReporteeReminderOut,
 )
@@ -430,7 +467,7 @@ async def consolidate_reportee_document_summaries(
     )
 
 
-@router.get("/manager/delegations", response_model=DelegationListOut)
+@status_router.get("/manager/delegations", response_model=DelegationListOut)
 async def read_my_coverage(
     user: Annotated[AuthUser, Depends(get_manager_user)],
     employee_repository: Annotated[
@@ -496,7 +533,7 @@ async def end_coverage(
     )
 
 
-@router.get("/manager/delegated-reviews", response_model=DelegatedReviewList)
+@status_router.get("/manager/delegated-reviews", response_model=DelegatedReviewList)
 async def list_delegated_reviews(
     user: Annotated[AuthUser, Depends(get_manager_user)],
     employee_repository: Annotated[
