@@ -18,7 +18,6 @@ from app.models.document import SupportingDocument
 from app.models.employee import Employee
 from app.models.manager_delegation import ManagerDelegation
 from app.models.meeting import Meeting
-from app.models.manager_delegation import ManagerDelegation
 from app.repositories.document_repository import get_document_repository
 from app.repositories.employee_repository import get_employee_repository
 from app.repositories.evaluation_repository import get_evaluation_repository
@@ -243,24 +242,9 @@ def make_manager_client(
     app.dependency_overrides[get_document_repository] = lambda: StubDocumentRepository(
         documents or []
     )
-    # The coverage reads answer before the window too, so their repository is
-    # stubbed here like the rest — an empty ledger is the board's shape.
-    app.dependency_overrides[get_manager_delegation_repository] = (
-        lambda: StubDelegationRepository()
-    )
     return TestClient(app), meetings_repo
 
 
-class StubDelegationRepository:
-    """The coverage reads' repository: no delegations exist in these tests."""
-
-    async def active_by_manager(self, manager_id: str) -> list[ManagerDelegation]:
-        return []
-
-    async def active_for_delegate(
-        self, delegate_id: str, today: datetime.date
-    ) -> list[ManagerDelegation]:
-        return []
 
 
 def headers(email: str) -> dict[str, str]:
@@ -1235,8 +1219,28 @@ class StubDelegationRepository:
     """The delegating side's read mirrored: ACTIVE grants of the manager,
     inside their window — the temporal rule the real repository applies."""
 
-    def __init__(self, rows: list[ManagerDelegation]) -> None:
-        self.rows = rows
+    def __init__(self, rows: list[ManagerDelegation] | None = None) -> None:
+        self.rows = rows or []
+
+    async def active_by_manager(self, manager_id: str) -> list[ManagerDelegation]:
+        return [
+            row
+            for row in self.rows
+            if row.delegating_manager_id == manager_id
+            and row.status == "ACTIVE"
+        ]
+
+    async def active_for_delegate(
+        self, delegate_id: str, today: datetime.date
+    ) -> list[ManagerDelegation]:
+        return [
+            row
+            for row in self.rows
+            if row.delegate_id == delegate_id
+            and row.status == "ACTIVE"
+            and (row.starts_on is None or row.starts_on <= today)
+            and (row.ends_on is None or row.ends_on >= today)
+        ]
 
     async def active_for_delegating(
         self, manager_id: str, today: datetime.date
