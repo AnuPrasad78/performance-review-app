@@ -31,6 +31,8 @@ import type {
   ManagerMeetingStatus,
   ManagerMeetingsResult,
   ManagerReminderResult,
+  ManagerProgressEntry,
+  ManagerProgressResult,
   ManagerReporteesResult,
   ManagerStatusResult,
   ReporteeDocumentSummaryResult,
@@ -259,7 +261,9 @@ export async function fetchManagerStatus(): Promise<ManagerStatusResult> {
   if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
   if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
   if (typeof parsed.isManager !== 'boolean') return { ok: false, ...MANAGER_UNAVAILABLE }
-  return { ok: true, isManager: parsed.isManager }
+  // The flag is additive: an older backend that omits it reads false, so
+  // the SPA's shell stays today's shape until the endpoint ships it.
+  return { ok: true, isManager: parsed.isManager, managesManagers: parsed.managesManagers === true }
 }
 
 export async function fetchReporteeEvaluation(
@@ -647,6 +651,40 @@ export async function fetchDelegatedReviews(
   }) as DelegatedReviewWire[]
   const total = typeof parsed.total === 'number' ? parsed.total : reviews.length
   return { ok: true, reviews, total }
+}
+
+/** GET /api/manager/manager-progress — the Manager Progress tab's read:
+    the direct reports who are themselves reporting managers, each beside
+    their team's status counts keyed by the board's wire words. */
+export async function fetchManagerProgress(): Promise<ManagerProgressResult> {
+  let response: Response
+  try {
+    response = await apiFetch('/api/manager/manager-progress')
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  if (!Array.isArray(parsed.managers)) return { ok: false, ...MANAGER_UNAVAILABLE }
+  const managers = parsed.managers.flatMap((entry: unknown) => {
+    const one = managerProgressEntryFrom(entry)
+    return one !== null ? [one] : []
+  }) as ManagerProgressEntry[]
+  return { ok: true, managers }
+}
+
+function managerProgressEntryFrom(value: unknown): ManagerProgressEntry | null {
+  if (!isRecord(value)) return null
+  const employee = employeeFrom(value.employee)
+  if (employee === null) return null
+  if (typeof value.teamSize !== 'number' || !isRecord(value.statusCounts)) return null
+  const statusCounts: Record<string, number> = {}
+  for (const [word, count] of Object.entries(value.statusCounts)) {
+    if (typeof count !== 'number') return null
+    statusCounts[word] = count
+  }
+  return { employee, teamSize: value.teamSize, statusCounts }
 }
 
 /** GET /api/manager/delegated-reviews/{id}/evaluation — the covered read. */

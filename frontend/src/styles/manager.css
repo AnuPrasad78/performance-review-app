@@ -892,3 +892,65 @@
 @media (max-width: 640px) {
   .theme-manager .mgr-overview__tile { flex: 1 1 100%; min-height: 0; }
 }
+
+/* Manager Progress tab — the roll-up summary card and the per-manager rows.
+   The donut card reuses the overview header's classes and component. */
+.theme-manager .mgr-progress__summary-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.theme-manager .mgr-progress__summary-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.theme-manager .mgr-progress__summary-head span b:first-child { font-size: 24px; }
+.theme-manager .mgr-progress__summary-pct { font-size: 12px; }
+.theme-manager .mgr-progress__summary-track {
+  height: 10px;
+  border-radius: 5px;
+  background: #e4e9eb;
+  overflow: hidden;
+}
+.theme-manager .mgr-progress__summary-fill {
+  height: 100%;
+  border-radius: 5px;
+  background: #47a2b0;
+}
+.theme-manager .mgr-progress__summary-note { font-size: 13px; font-weight: 600; }
+.theme-manager .mgr-progress__summary-due { font-size: 12.5px; color: #4a5c63; }
+.theme-manager .mgr-progress__row {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid #e4e9eb;
+}
+.theme-manager .mgr-progress__row:last-child { border-bottom: none; }
+.theme-manager .mgr-progress__row-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.theme-manager .mgr-progress__row-who b { font-size: 14px; }
+.theme-manager .mgr-progress__row-meta { font-size: 12px; color: #4a5c63; }
+.theme-manager .mgr-progress__row-counts {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.theme-manager .mgr-progress__dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.theme-manager .mgr-progress__row-share { font-size: 12px; color: #4a5c63; }
