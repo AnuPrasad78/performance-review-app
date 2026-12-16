@@ -64,6 +64,28 @@ class ManagerDelegationRepository:
         )
         return (await self._session.scalars(statement)).all()
 
+    async def active_for_delegating(
+        self, manager_id: str, today: datetime.date
+    ) -> Sequence[ManagerDelegation]:
+        """The delegating side's grants in force today: ACTIVE and inside
+        the window — the same temporal rule active_for_delegate applies,
+        keyed by the delegating manager. The team-status export's "who
+        actually reviews" column reads this: a grant here (team-wide or a
+        named list) means the delegate, not the manager, is reviewing."""
+        statement = (
+            select(ManagerDelegation)
+            .where(
+                ManagerDelegation.delegating_manager_id == manager_id,
+                ManagerDelegation.status == DELEGATION_ACTIVE,
+                ManagerDelegation.starts_on.is_(None)
+                | (ManagerDelegation.starts_on <= today),
+                ManagerDelegation.ends_on.is_(None)
+                | (ManagerDelegation.ends_on >= today),
+            )
+            .order_by(ManagerDelegation.delegation_id)
+        )
+        return (await self._session.scalars(statement)).all()
+
     async def get(self, delegation_id: int) -> ManagerDelegation | None:
         statement = select(ManagerDelegation).where(
             ManagerDelegation.delegation_id == delegation_id

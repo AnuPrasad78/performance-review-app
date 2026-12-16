@@ -217,6 +217,10 @@ async def export_reportee_status_csv(
     cycle_repository: Annotated[
         ReviewCycleRepository, Depends(get_review_cycle_repository)
     ],
+    delegation_repository: Annotated[
+        ManagerDelegationRepository,
+        Depends(get_manager_delegation_repository),
+    ],
     status: Annotated[list[BoardStatus] | None, Query()] = None,
     search: Annotated[str | None, Query()] = None,
     account: Annotated[str | None, Query()] = None,
@@ -232,6 +236,7 @@ async def export_reportee_status_csv(
         user,
         employee_repository=employee_repository,
         cycle_repository=cycle_repository,
+        delegation_repository=delegation_repository,
         status=status,
         search=search,
         account=account,

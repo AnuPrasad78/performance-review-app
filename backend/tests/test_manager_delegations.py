@@ -512,6 +512,8 @@ def test_covered_save_writes_the_same_columns_the_owner_saves() -> None:
     assert row.q1_manager_comments == "Solid cycle."
     assert row.manager_rating == 4
     assert row.manager_started_at is not None
+    # The covered save is the delegate's touch — the stamp says so.
+    assert row.manager_reviewed_by == DELEGATE.employee_id
 
 
 def test_covered_save_rejects_an_out_of_range_rating() -> None:
