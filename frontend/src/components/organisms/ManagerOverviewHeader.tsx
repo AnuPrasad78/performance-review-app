@@ -150,7 +150,7 @@ export function ManagerOverviewHeader({
     { key: 'needs-your-review', label: 'Needs your review', count: counts.waitingYou, statuses: ['self_evaluation_completed'] },
     {
       key: 'in-your-review',
-      label: 'In your review',
+      label: 'Review in progress',
       count: counts.inYourReview,
       statuses: ['in_manager_review', 'manager_evaluation_in_progress'],
     },
@@ -204,8 +204,8 @@ export function ManagerOverviewHeader({
           ]}
         />
         <DonutCard
-          title="Employees self-evaluation status"
-          ariaLabel="Employees self-evaluation status"
+          title="Employee self-evaluation status"
+          ariaLabel="Employee self-evaluation status"
           centerTop={String(total)}
           centerSub="employees"
           segments={[
