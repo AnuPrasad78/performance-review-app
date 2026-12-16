@@ -94,6 +94,25 @@ class StubRosterRepository:
         return sorted(pairs, key=lambda pair: (pair[0].employee_name, pair[0].employee_id))
 
 
+    async def has_manager_reportees(
+        self, manager_name: str, *, exclude_employee_id: str
+    ) -> bool:
+        """The Manager Progress flag's stub mirror: a direct report counts
+        when some other roster row names them — the pair the flag probes."""
+        reportees = [
+            one
+            for one in self._employees.values()
+            if one.reporting_manager == manager_name
+            and one.employee_id != exclude_employee_id
+        ]
+        return any(
+            other.reporting_manager == reportee.employee_name
+            and other.employee_id != reportee.employee_id
+            for reportee in reportees
+            for other in self._employees.values()
+        )
+
+
 class StubDocumentRepository:
     def __init__(self, rows: list[SupportingDocument]) -> None:
         self.rows = rows

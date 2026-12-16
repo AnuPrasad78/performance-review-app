@@ -31,11 +31,12 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by, array
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.db import get_session
 from app.core.scope import EmployeeScope
 from app.models.employee import Employee
-from app.models.evaluation import Evaluation
+from app.models.evaluation import EVALUATION_STATUSES, Evaluation
 from app.schemas.employee import ROSTER_ATTRIBUTES
 from app.schemas.table_query import RosterSortKey, TableQuery
 
@@ -552,6 +553,41 @@ class EmployeeRepository:
         )
         return await self._session.scalar(statement) is not None
 
+    async def has_manager_reportees(
+        self, manager_name: str, *, exclude_employee_id: str
+    ) -> bool:
+        """Whether any of the manager's direct reports is itself a reporting
+        manager — the Manager Progress tab's role flag (the SPA shows the
+        tab only when a manager's reports manage people too).
+
+        The same name-match and self-row exclusion the manager gate runs,
+        one level up: the direct report R qualifies when some OTHER roster
+        row names R in its reporting_manager cell, and R's own row is
+        excluded from that inner match so a report who lists themselves as
+        their own manager never qualifies (the mirror of manager_access's
+        self-reference rule). The inner join doubles as the EXISTS: an
+        IC report joins no member row and drops out."""
+        reportee = aliased(Employee)
+        member = aliased(Employee)
+        statement = (
+            select(reportee.employee_id)
+            .join(
+                member,
+                and_(
+                    func.lower(func.trim(member.reporting_manager))
+                    == func.lower(func.trim(reportee.employee_name)),
+                    member.employee_id != reportee.employee_id,
+                ),
+            )
+            .where(
+                func.lower(func.trim(reportee.reporting_manager))
+                == func.lower(func.trim(manager_name)),
+                reportee.employee_id != exclude_employee_id,
+            )
+            .limit(1)
+        )
+        return await self._session.scalar(statement) is not None
+
     async def direct_reportees(
         self,
         manager_name: str,
@@ -568,6 +604,87 @@ class EmployeeRepository:
             .order_by(asc(Employee.employee_name), asc(Employee.employee_id))
         )
         return [(employee, evaluation) for employee, evaluation in result]
+
+    async def manager_reportees(
+        self,
+        manager_name: str,
+        exclude_employee_id: str,
+        review_year: int,
+    ) -> list[tuple[Employee, dict[str, int]]]:
+        """The direct reports who are themselves reporting managers, beside
+        each one's team status counts — the Manager Progress read.
+
+        Two links of the same name-match chain in one statement: the
+        reportees whose reporting_manager cell names the manager (the same
+        rule direct_reportees applies, the whole-cell form the manager gate
+        runs) and, joined below each of them, the members whose cell names
+        the reportee — the inner join itself answers "is a manager", an IC
+        report joins no member and drops out. Each member's evaluation for
+        the cycle's year carries the count, lower-cased to the wire word,
+        with roster rows without an evaluation reading "not_started" — the
+        exact rule the board's _board_status CASE owns, so the SPA's status
+        tally reads both tables the same way. The whole-cell form here is
+        deliberate (it matches the manager gate's rule); pr_0017's
+        comma-separated reporting_manager cells are a known gap this read
+        inherits, not fixes.
+
+        Counts key by the reportee's employee_id, not the name — two rows
+        may share a name, and the tallies must not. Ordering follows the
+        listing convention (name, then id); the per-word keys ride the
+        lifecycle rank so the wire dict reads in workflow order."""
+        reportee = aliased(Employee)
+        member = aliased(Employee)
+        status_word = case(
+            (Evaluation.employee_id.is_(None), "not_started"),
+            else_=func.lower(Evaluation.status),
+        )
+        grouped_statement = (
+            select(
+                reportee.employee_id,
+                status_word,
+                func.count(),
+            )
+            .select_from(reportee)
+            .join(
+                member,
+                and_(
+                    func.lower(func.trim(member.reporting_manager))
+                    == func.lower(func.trim(reportee.employee_name)),
+                    member.employee_id != reportee.employee_id,
+                ),
+            )
+            .outerjoin(
+                Evaluation,
+                and_(
+                    Evaluation.employee_id == member.employee_id,
+                    Evaluation.review_year == review_year,
+                ),
+            )
+            .where(
+                func.lower(func.trim(reportee.reporting_manager))
+                == func.lower(func.trim(manager_name)),
+                reportee.employee_id != exclude_employee_id,
+            )
+            .group_by(reportee.employee_id, status_word)
+        )
+        tallies: dict[str, dict[str, int]] = {}
+        for manager_id, word, count in await self._session.execute(grouped_statement):
+            tallies.setdefault(manager_id, {})[word] = count
+        if not tallies:
+            return []
+        manager_rows = await self.get_many(list(tallies))
+        rank = {word.lower(): place for place, word in enumerate(EVALUATION_STATUSES)}
+        results = []
+        for manager_id, counts in tallies.items():
+            employee = manager_rows.get(manager_id)
+            if employee is None:  # a stale roster row vanished mid-request
+                continue
+            ordered = dict(
+                sorted(counts.items(), key=lambda item: rank.get(item[0], len(rank)))
+            )
+            results.append((employee, ordered))
+        results.sort(key=lambda pair: (pair[0].employee_name, pair[0].employee_id))
+        return results
 
 
     async def distinct_covering_managers(self) -> list[Employee]:

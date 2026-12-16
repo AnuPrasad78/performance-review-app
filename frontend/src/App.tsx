@@ -17,6 +17,7 @@ import { ReviewStatusPage } from './pages/ReviewStatusPage'
 import { CycleSettingsPage } from './pages/CycleSettingsPage'
 import { EmployeeDashboardPage } from './pages/EmployeeDashboardPage'
 import { ManagerPage } from './pages/ManagerPage'
+import { ManagerProgressPage } from './pages/ManagerProgressPage'
 import { useManagerStatus } from './hooks/useManagerStatus'
 import { AdminUsersPage } from './pages/AdminUsersPage'
 import { AdminActivityPage } from './pages/AdminActivityPage'
@@ -152,12 +153,28 @@ function ManagerShell({
   locked?: boolean
   unlockNote?: string | null
 }): ReactNode {
+  // The Manager progress section is the manager-of-managers' extra: the
+  // roster's flag (the same /manager/status probe the layout gate reads)
+  // decides whether the sidebar carries it, so a plain manager's sidebar
+  // stays exactly today's three sections. The window's locked regime rides
+  // the base sections first: before the window the Meeting row mutes, and
+  // the progress section opens regardless — it reads roll-ups, not window
+  // data.
+  const { managesManagers } = useManagerStatus()
+  const baseSections = managerNavSections(locked, unlockNote)
+  const navSections: readonly NavSection[] =
+    managesManagers === true
+      ? [
+          ...baseSections,
+          { to: '/manager/progress', label: 'Manager progress', icon: 'users' },
+        ]
+      : baseSections
   return (
     <SessionProfileProvider>
       <ManagerProfileBridge />
       <AppShell
         brandLabel="MyPerformance Hub"
-        navSections={managerNavSections(locked, unlockNote)}
+        navSections={navSections}
         navClassName="header-nav--manager"
       >
         {children}
@@ -339,6 +356,7 @@ export function AppRoutes() {
           <Route path="/manager" element={<Navigate to="/manager/reviews" replace />} />
           <Route path="/manager/reviews" element={<ManagerPage />} />
           <Route path="/manager/meetings" element={<ManagerPage />} />
+          <Route path="/manager/progress" element={<ManagerProgressPage />} />
           {/* The old manager-side dashboard URL: the manager chrome now wraps
               the dashboard at /dashboard itself, so this path only hands on. */}
           <Route path="/manager/self-evaluation" element={<Navigate to="/dashboard" replace />} />
