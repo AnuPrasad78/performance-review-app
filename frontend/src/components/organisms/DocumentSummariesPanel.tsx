@@ -52,6 +52,13 @@ export function DocumentSummariesPanel({
     },
     [],
   )
+  // The consolidated lead is the card's headline; the individual rows start
+  // collapsed — a fresh summary set (stored or newly generated) seeds every
+  // row folded, and the chevrons open them one by one.
+  useEffect(() => {
+    if (summary === null) return
+    setFolded(new Set(summary.documents.map((document) => document.documentId)))
+  }, [summary])
   const toggleDocument = (documentId: number): void => {
     setFolded((current) => {
       const next = new Set(current)

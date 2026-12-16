@@ -45,7 +45,9 @@ describe('DocumentSummariesPanel', () => {
     )
 
     expect(screen.getByText('goals.docx')).toBeInTheDocument()
-    expect(screen.getByText('Delivered the intake rewrite on time.')).toBeInTheDocument()
+    // the individual rows start collapsed: the names and pills show, the
+    // summaries open under their chevrons
+    expect(screen.queryByText('Delivered the intake rewrite on time.')).toBeNull()
     expect(screen.getByText('Summarised')).toBeInTheDocument()
     expect(screen.getByText('Not summarizable')).toBeInTheDocument()
     expect(screen.getByText('Empty document')).toBeInTheDocument()
@@ -110,10 +112,11 @@ describe('DocumentSummariesPanel', () => {
       />,
     )
 
-    // the lead is absent (no consolidated came back) but the individual
-    // summaries still read, with the failure named on the alert line
+    // the lead is absent (no consolidated came back) — the failure is named
+    // on the alert line; the collapsed rows keep their summaries hidden
     expect(screen.getByRole('alert')).toHaveTextContent('summary service is unavailable')
-    expect(screen.getByText('Delivered the intake rewrite on time.')).toBeInTheDocument()
+    expect(screen.getByText('goals.docx')).toBeInTheDocument()
+    expect(screen.queryByText('Delivered the intake rewrite on time.')).toBeNull()
   })
 
   it('folds each document summary under its chevron, keeping the status pill', async () => {
@@ -129,14 +132,16 @@ describe('DocumentSummariesPanel', () => {
 
     const row = screen.getByText('goals.docx').closest('button')
     if (row === null) throw new Error('row toggle not found')
-    await user.click(row)
-
-    expect(screen.queryByText('Delivered the intake rewrite on time.')).toBeNull()
+    // rows start collapsed under the consolidated lead
     expect(row).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByText('Renewed the cloud certification.')).toBeInTheDocument()
+    expect(screen.queryByText('Delivered the intake rewrite on time.')).toBeNull()
 
     await user.click(row)
     expect(screen.getByText('Delivered the intake rewrite on time.')).toBeInTheDocument()
+    expect(row).toHaveAttribute('aria-expanded', 'true')
+
+    await user.click(row)
+    expect(screen.queryByText('Delivered the intake rewrite on time.')).toBeNull()
   })
 
   it('folds the consolidated summary the same way once it is shown', async () => {
