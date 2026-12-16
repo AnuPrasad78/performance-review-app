@@ -44,6 +44,9 @@ from app.repositories.document_repository import DocumentRepository
 from app.repositories.document_summary_repository import DocumentSummaryRepository
 from app.repositories.employee_repository import EmployeeRepository
 from app.repositories.evaluation_repository import EvaluationRepository
+from app.repositories.manager_delegation_repository import (
+    ManagerDelegationRepository,
+)
 from app.repositories.review_cycle_repository import ReviewCycleRepository
 from app.schemas.ai_summary import (
     ConsolidatedSummaryIn,
@@ -327,6 +330,7 @@ async def reportee_status_csv(
     business_unit: str | None = None,
     location: str | None = None,
     employee_ids: Sequence[str] | None = None,
+    delegation_repository: ManagerDelegationRepository,
 ) -> str:
     """CSV text of the whole filtered reportee set — the roster columns the
     admin exports use, then the board's tag word and the employee's submitted
@@ -343,8 +347,47 @@ async def reportee_status_csv(
         location=location,
         employee_ids=employee_ids,
     )
+    # The "Reviewing Manager" column: the manager's own name by default —
+    # except where an active coverage grant hands the review to a delegate.
+    # At most one ACTIVE grant per delegating manager exists (the assign
+    # flow supersedes), so the coverage decision is one row, not a stack;
+    # the window rule is the one the covered board resolves by.
+    coverage = await delegation_repository.active_for_delegating(
+        user.employee_id, datetime.datetime.now(datetime.UTC).date()
+    )
+    covered_ids: set[str] = set()
+    delegate_name: str | None = None
+    if coverage:
+        grant = coverage[-1]  # the newest grant wins by the assign rule
+        delegates = await employee_repository.get_many([grant.delegate_id])
+        delegate = delegates.get(grant.delegate_id)
+        if delegate is not None:
+            delegate_name = delegate.employee_name
+            covered_ids = (
+                {employee.employee_id for employee, _evaluation in pairs}
+                if grant.employee_ids is None
+                else set(grant.employee_ids)
+            )
+    # Beyond the active grant, the stamp: a review whose manager phase was
+    # last saved by a delegate keeps their name after the cover ends — and
+    # the owner's own edit re-stamps, so the column follows the last touch.
+    reviewer_ids = {
+        evaluation.manager_reviewed_by
+        for _employee, evaluation in pairs
+        if evaluation is not None and evaluation.manager_reviewed_by is not None
+    }
+    reviewer_names: dict[str, str] = (
+        {
+            reviewer_id: employee.employee_name
+            for reviewer_id, employee in (
+                await employee_repository.get_many(sorted(reviewer_ids))
+            ).items()
+        }
+        if reviewer_ids
+        else {}
+    )
     headers = [header for header, _field in EXPORT_COLUMNS]
-    headers.extend(("Form Status", "Submitted Date"))
+    headers.extend(("Reviewing Manager", "Form Status", "Submitted Date"))
     rows: list[list[object]] = []
     for employee, evaluation in pairs:
         if evaluation is None:
@@ -358,7 +401,18 @@ async def reportee_status_csv(
                 "" if evaluation.employee_signed_at is None
                 else evaluation.employee_signed_at.date().isoformat()
             )
-        rows.append([*roster_cells(employee), status_word, submitted])
+        if delegate_name is not None and employee.employee_id in covered_ids:
+            reviewing = delegate_name
+        elif (
+            evaluation is not None
+            and evaluation.manager_reviewed_by is not None
+        ):
+            reviewing = reviewer_names.get(
+                evaluation.manager_reviewed_by, user.name
+            )
+        else:
+            reviewing = user.name
+        rows.append([*roster_cells(employee), reviewing, status_word, submitted])
     return export_csv(headers, rows)
 
 
@@ -594,7 +648,9 @@ async def save_manager_comments(
     cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
     reportee, evaluation = _reportee_pair(employee_id, pairs)
     evaluation = _submitted_evaluation(evaluation)
-    return save_columns(reportee, cycle, evaluation, patch)
+    return save_columns(
+        reportee, cycle, evaluation, patch, reviewed_by=user.employee_id
+    )
 
 
 def save_columns(
@@ -602,6 +658,8 @@ def save_columns(
     cycle: ReviewCycle,
     evaluation: Evaluation,
     patch: ManagerCommentsPatch,
+    *,
+    reviewed_by: str,
 ) -> SelfEvaluationOut:
     """The manager columns' rule set the two authorized paths share — the
     owner's save here and the covered save through the delegations
@@ -633,6 +691,9 @@ def save_columns(
         )
     if evaluation.manager_started_at is None:
         evaluation.manager_started_at = datetime.datetime.now(datetime.UTC)
+    # Every save is a reviewer's touch: the stamp says who — the owner here,
+    # the delegate on the covered path (both callers pass their own id).
+    evaluation.manager_reviewed_by = reviewed_by
     if evaluation.status in (STATUS_SELF_EVALUATION_COMPLETED, STATUS_IN_MANAGER_REVIEW):
         # The first save opens the manager's own stage of the lifecycle, so
         # the board reads "You're reviewing" from the moment work begins.
@@ -720,6 +781,9 @@ async def submit_reportee_review(
             code="review_incomplete",
             status_code=409,
         )
+    # The submit is the reviewer's last word: whoever signs the review off
+    # is stamped — owner or, under an active grant, delegate alike.
+    evaluation.manager_reviewed_by = user.employee_id
     evaluation.status = STATUS_MANAGER_EVALUATION_COMPLETED
     return render_document(reportee, cycle, evaluation)
 

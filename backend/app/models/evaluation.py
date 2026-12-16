@@ -142,6 +142,20 @@ class Evaluation(Base):
     #: only for a YES — the justification points the submit gate demands.
     promotion_recommendation: Mapped[str | None] = mapped_column(String(10))
     promotion_justification: Mapped[str | None] = mapped_column(Text())
+    #: The acting reviewer's stamp — the employee who last saved the manager
+    #: columns on this row (the owner, or under an active coverage grant the
+    #: delegate). Attribution for the team-status export's "Reviewing
+    #: Manager" column; the delegation rows stay the grant-level audit
+    #: trail. Nullable: rows written before pr_0028 carry no stamp until a
+    #: save touches them.
+    manager_reviewed_by: Mapped[str | None] = mapped_column(
+        ForeignKey(
+            "employees.employee_id",
+            name="evaluations_manager_reviewed_by_fkey",
+            ondelete="RESTRICT",
+            onupdate="CASCADE",
+        )
+    )
     forward_commitments: Mapped[list] = mapped_column(JSONB())
     #: The manager's per-row words on the goal sheet — a parallel array to
     #: forward_commitments; index i speaks for row i. A SEPARATE column by
@@ -182,5 +196,9 @@ class Evaluation(Base):
     # they already fetched, so these are never traversed. Eager "selectin"
     # here re-read both tables on every evaluation load (an extra query per
     # 500 rows on the exports); a future reader must opt in with selectinload.
-    employee: Mapped[Employee] = relationship(lazy="raise")
+    # Two FK paths now link evaluations to employees (employee_id and the
+    # manager_reviewed_by stamp) — the join must name its column.
+    employee: Mapped[Employee] = relationship(
+        lazy="raise", foreign_keys="Evaluation.employee_id"
+    )
     cycle: Mapped[ReviewCycle] = relationship(lazy="raise")

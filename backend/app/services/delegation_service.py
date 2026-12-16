@@ -459,4 +459,6 @@ async def covered_save(
     if evaluation is None or evaluation.status.lower() not in PAST_SUBMISSION_WORDS:
         raise _review_not_submitted()
     cycle = await current_cycle(cycle_repository)
-    return save_columns(employee, cycle, evaluation, patch)
+    return save_columns(
+        employee, cycle, evaluation, patch, reviewed_by=user.employee_id
+    )

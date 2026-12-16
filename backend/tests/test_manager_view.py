@@ -4,7 +4,9 @@ reportee's forward commitments and attached documents, the reminder that
 leaves under the manager's own mailbox, and the meeting schedule's conflict
 rule. Repositories are stubbed, so no database is involved."""
 
+import csv
 import datetime
+import io
 import urllib.parse
 
 from fastapi.testclient import TestClient
@@ -14,10 +16,14 @@ from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.models.document import SupportingDocument
 from app.models.employee import Employee
+from app.models.manager_delegation import ManagerDelegation
 from app.models.meeting import Meeting
 from app.repositories.document_repository import get_document_repository
 from app.repositories.employee_repository import get_employee_repository
 from app.repositories.evaluation_repository import get_evaluation_repository
+from app.repositories.manager_delegation_repository import (
+    get_manager_delegation_repository,
+)
 from app.repositories.meeting_repository import get_meeting_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
 from app.services import meeting_service
@@ -209,6 +215,7 @@ def make_manager_client(
     documents: list[SupportingDocument] | None = None,
     evaluations: dict[str, object] | None = None,
     mail_sender_address: str = "",
+    delegations: list[ManagerDelegation] | None = None,
     cycle: object = MANAGER_OPEN_CYCLE,
 ) -> tuple[TestClient, StubMeetingRepository]:
     settings = Settings(
@@ -221,6 +228,9 @@ def make_manager_client(
         employees, rows or {}
     )
     app.dependency_overrides[get_review_cycle_repository] = lambda: CycleRepository(cycle)
+    app.dependency_overrides[get_manager_delegation_repository] = lambda: (
+        StubDelegationRepository(delegations or [])
+    )
     app.dependency_overrides[get_evaluation_repository] = lambda: StubEvaluationRepository(
         evaluations or {}
     )
@@ -1156,3 +1166,163 @@ def test_reportee_exports_refuse_non_managers() -> None:
         client.get("/api/manager/reportees/export/status", headers=VIKRAM_HEADERS).status_code
         == 403
     )
+
+
+# The Reviewing Manager export column -----------------------------------------
+
+
+class StubDelegationRepository:
+    """The delegating side's read mirrored: ACTIVE grants of the manager,
+    inside their window — the temporal rule the real repository applies."""
+
+    def __init__(self, rows: list[ManagerDelegation]) -> None:
+        self.rows = rows
+
+    async def active_for_delegating(
+        self, manager_id: str, today: datetime.date
+    ) -> list[ManagerDelegation]:
+        return [
+            row
+            for row in self.rows
+            if row.delegating_manager_id == manager_id
+            and row.status == "ACTIVE"
+            and (row.starts_on is None or row.starts_on <= today)
+            and (row.ends_on is None or row.ends_on >= today)
+        ]
+
+
+def delegation(**overrides: object) -> ManagerDelegation:
+    row = ManagerDelegation(
+        delegation_id=1,
+        delegating_manager_id=MANAGER.employee_id,
+        delegate_id=OLEVIA.employee_id,
+        employee_ids=None,
+        cycle_id=1,
+        assigned_by="MANAGER",
+        status="ACTIVE",
+        starts_on=None,
+        ends_on=None,
+    )
+    for key, value in overrides.items():
+        setattr(row, key, value)
+    return row
+
+
+def test_status_export_names_the_delegate_when_covered() -> None:
+    rows = {
+        ASHA.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id
+        )
+    }
+    client, _ = make_manager_client(ROSTER, rows=rows, delegations=[delegation()])
+
+    response = client.get(
+        "/api/manager/reportees/export/status", headers=MANAGER_HEADERS
+    )
+
+    assert response.status_code == 200
+    parsed = list(csv.DictReader(io.StringIO(response.text.lstrip("\ufeff"))))
+    assert "Reviewing Manager" in parsed[0]
+    # The team-wide grant: every reportee's review reads the delegate's name.
+    assert all(row["Reviewing Manager"] == "Olevia Fernandes" for row in parsed)
+
+
+def test_status_export_names_the_manager_when_not_covered() -> None:
+    rows = {
+        ASHA.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id
+        )
+    }
+    # A grant whose window has not begun covers nobody yet — the manager's
+    # own name answers for every reportee.
+    client, _ = make_manager_client(
+        ROSTER,
+        rows=rows,
+        delegations=[delegation(starts_on=datetime.date(2027, 6, 1))],
+    )
+
+    response = client.get(
+        "/api/manager/reportees/export/status", headers=MANAGER_HEADERS
+    )
+
+    assert response.status_code == 200
+    parsed = list(csv.DictReader(io.StringIO(response.text.lstrip("\ufeff"))))
+    assert all(row["Reviewing Manager"] == "Priya Raghavan" for row in parsed)
+
+
+def test_status_export_covers_only_the_listed_employees() -> None:
+    rows = {
+        ASHA.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id
+        )
+    }
+    client, _ = make_manager_client(
+        ROSTER,
+        rows=rows,
+        delegations=[delegation(employee_ids=[ASHA.employee_id])],
+    )
+
+    response = client.get(
+        "/api/manager/reportees/export/status", headers=MANAGER_HEADERS
+    )
+
+    assert response.status_code == 200
+    parsed = list(csv.DictReader(io.StringIO(response.text.lstrip("\ufeff"))))
+    by_id = {row["Employee ID"]: row["Reviewing Manager"] for row in parsed}
+    assert by_id[ASHA.employee_id] == "Olevia Fernandes"
+    assert by_id[OLEVIA.employee_id] == "Priya Raghavan"
+
+
+# The manager_reviewed_by stamp -------------------------------------------------
+
+
+def test_manager_comments_save_stamps_the_owner() -> None:
+    rows = {
+        ASHA.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id
+        )
+    }
+    client, _ = make_manager_client(ROSTER, rows=rows)
+
+    response = client.patch(
+        f"/api/manager/reportees/{ASHA.employee_id}/manager-comments",
+        json={
+            "managerComments": {
+                "contribution": "x",
+                "strengths": "",
+                "development": "",
+                "support": "",
+            }
+        },
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert rows[ASHA.employee_id].manager_reviewed_by == MANAGER.employee_id
+
+
+def test_status_export_names_the_stamped_reviewer_after_the_cover_ends() -> None:
+    rows = {
+        ASHA.employee_id: evaluation(
+            "MANAGER_EVALUATION_COMPLETED",
+            employee_id=ASHA.employee_id,
+            manager_reviewed_by=OLEVIA.employee_id,
+        ),
+    }
+    # The grant has ended — the stamp is the only truth left, and it says
+    # the delegate reviewed. The manager's own edit would re-stamp the row
+    # and flip the column back to their name.
+    client, _ = make_manager_client(
+        ROSTER, rows=rows, delegations=[delegation(status="ENDED")]
+    )
+
+    response = client.get(
+        "/api/manager/reportees/export/status", headers=MANAGER_HEADERS
+    )
+
+    assert response.status_code == 200
+    parsed = list(csv.DictReader(io.StringIO(response.text.lstrip("﻿"))))
+    by_id = {row["Employee ID"]: row["Reviewing Manager"] for row in parsed}
+    assert by_id[ASHA.employee_id] == "Olevia Fernandes"
+    # Olevia's own row carries no stamp — the manager's name answers.
+    assert by_id[OLEVIA.employee_id] == "Priya Raghavan"
