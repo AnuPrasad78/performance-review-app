@@ -7,6 +7,10 @@ tables can never disagree about what a status means. Meetings reuse the
 evaluations vocabulary for mode (ONLINE/IN_PERSON); they are fixed-length
 intervals — starts_at/ends_at instants with an explicit timezone, so the
 conflict comparison is SQL-side UTC math, not client-clock guesswork.
+
+The Manager Progress contracts ride the same vocabulary one level up: the
+per-manager counts key by the board's wire words, so the SPA's status
+tally reads both tables with one switch — no second status vocabulary.
 """
 
 import datetime
@@ -25,6 +29,11 @@ MeetingStatus = Literal["SCHEDULED", "CANCELLED"]
 
 class ManagerStatusOut(ApiModel):
     is_manager: bool
+    #: The Manager Progress tab's flag: this manager's direct reports are
+    #: themselves reporting managers. False — including for every plain
+    #: manager — keeps today's manager shell byte-identical; the SPA shows
+    #: the third tab only when this flag arrives true.
+    manages_managers: bool = False
 
 
 class ManagerReporteeList(ApiModel):
@@ -33,6 +42,28 @@ class ManagerReporteeList(ApiModel):
     #: the board footer's "1–6 of 6" and the page clamp read it. Equal to
     #: len(reportees) when the read carried no page params.
     total: int = 0
+
+
+class ManagerProgressEntry(ApiModel):
+    """One manager-report's roll-up row: the roster render (the same
+    RosterEmployeeOut every roster listing carries) beside their team's
+    status counts, keyed by the board's wire words in lifecycle order.
+    Counts-only by design — another manager's employee rows never cross
+    this wire; `teamSize` answers "how many people does this manager
+    review" without a second read."""
+
+    employee: RosterEmployeeOut
+    team_size: int
+    status_counts: dict[str, int]
+
+
+class ManagerProgressList(ApiModel):
+    """The Manager Progress read: one entry per manager-report, in the
+    listing convention's order. The KPI roll-up is deliberately absent —
+    the SPA sums the per-manager counts client-side, so the wire carries
+    the tallies once, never twice."""
+
+    managers: list[ManagerProgressEntry]
 
 
 class ManagerCommentsPatch(ApiModel):

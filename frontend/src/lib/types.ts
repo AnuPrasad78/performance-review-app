@@ -668,7 +668,21 @@ export type ManagerReporteesResult =
 /** GET /api/manager/status — the route-shell gate probe: the roster decides
     whether the signed-in employee is a reporting manager. */
 export type ManagerStatusResult =
-  | { ok: true; isManager: boolean }
+  | { ok: true; isManager: boolean; managesManagers: boolean }
+  | { ok: false; detail: string; code: string }
+
+/** GET /api/manager/manager-progress — the manager-of-managers roll-up:
+    one entry per manager-report, counts keyed by the board's wire words
+    (the awaiting/in-progress/completed buckets derive client-side; the
+    tallies cross the wire once). */
+export interface ManagerProgressEntry {
+  employee: Employee
+  teamSize: number
+  statusCounts: Record<string, number>
+}
+
+export type ManagerProgressResult =
+  | { ok: true; managers: readonly ManagerProgressEntry[] }
   | { ok: false; detail: string; code: string }
 
 /** POST /api/manager/reportees/{id}/reminder — the manager-sent nudge: the
