@@ -1127,9 +1127,8 @@ describe('ManagerSubmissionView summaries', () => {
 
     expect(screen.getByText('AI-Generated Document Summaries')).toBeInTheDocument()
     expect(screen.getByText('A dependable delivery record.')).toBeInTheDocument()
+    expect(screen.getByText('Exceeded every delivery commitment.')).toBeInTheDocument()
     // One summarized document: nothing to synthesize across, no header action.
-    // The individual row starts collapsed under the consolidated lead.
-    expect(screen.queryByText('Exceeded every delivery commitment.')).toBeNull()
     expect(document.querySelector('.summaries-panel .card__head')).toBeNull()
   })
 
