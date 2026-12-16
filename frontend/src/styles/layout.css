@@ -741,3 +741,22 @@
   .hero-card { width: calc(100% - 19.2px); margin: 0 auto 32px; }
   .hero-card__body { padding: 16px 12.8px 25.6px; }
 }
+
+/* sidebar shell — the admin console's nav pinned as a permanent left rail
+   beside the page; the drawer stays as the below-900px fallback. Sticky
+   under the 60px brand bar so the rail's border runs at every scroll depth. */
+.shell-body { display: flex; align-items: flex-start; }
+.side-nav {
+  position: sticky;
+  top: 60px;
+  width: 230.4px;
+  flex: none;
+  height: calc(100vh - 60px);
+  height: calc(100dvh - 60px);
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 0.8px solid var(--hairline-2);
+}
+@media (max-width: 899.98px) {
+  .side-nav { display: none; }
+}

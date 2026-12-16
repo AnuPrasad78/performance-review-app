@@ -84,6 +84,7 @@ function AdminLayout() {
     <AppShell
       brandLabel="MyPerformance Hub"
       navSections={adminNavSections(session?.role ?? 'admin', session?.accessLevel)}
+      navLayout="sidebar"
     >
       <Outlet />
     </AppShell>

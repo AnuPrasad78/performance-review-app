@@ -26,6 +26,11 @@ export interface AppShellProps {
   brandLabel?: string
   /** Single-page shells render without the drawer; nav sections opt the shell back in. */
   navSections?: readonly NavSection[]
+  /** Where the sections live at desktop widths: 'header' inlines them
+      across the brand bar (the manager view's layout), 'sidebar' pins them
+      as a permanent left rail beside the page. The drawer stays either way
+      as the below-900px fallback. */
+  navLayout?: 'header' | 'sidebar'
   /** An extra class on the header nav — the persona layer's own styling
       (the manager theme) rides here rather than on the page wrapper, so it
       holds wherever the shell renders, the /dashboard wrap included. */
@@ -33,8 +38,9 @@ export interface AppShellProps {
   children: ReactNode
 }
 
-export function AppShell({ brandLabel, navSections, navClassName, children }: AppShellProps) {
+export function AppShell({ brandLabel, navSections, navLayout = 'header', navClassName, children }: AppShellProps) {
   const hasDrawer = navSections !== undefined && navSections.length > 0
+  const sidebar = navLayout === 'sidebar'
   const [navOpen, setNavOpen] = useState(false)
   const { session } = useAuth()
 
@@ -54,9 +60,18 @@ export function AppShell({ brandLabel, navSections, navClassName, children }: Ap
       <BrandBar
         label={brandLabel ?? 'MyPerformance Hub'}
         leading={drawerOpener}
-        nav={hasDrawer ? <HeaderNav sections={navSections} className={navClassName} /> : undefined}
+        nav={hasDrawer && !sidebar ? <HeaderNav sections={navSections} className={navClassName} /> : undefined}
       />
-      <main className="content">{children}</main>
+      {hasDrawer && sidebar ? (
+        <div className="shell-body">
+          <aside className="side-nav">
+            <DrawerNav sections={navSections} label="Primary" closeDrawer={() => {}} />
+          </aside>
+          <main className="content">{children}</main>
+        </div>
+      ) : (
+        <main className="content">{children}</main>
+      )}
       {hasDrawer && navOpen ? (
         <>
           <div
@@ -85,28 +100,7 @@ export function AppShell({ brandLabel, navSections, navClassName, children }: Ap
                 <Icon name="close" size={20} />
               </button>
             </div>
-            <nav className="drawer__nav">
-              {navSections.map((section) =>
-                section.children === undefined || section.children.length === 0 ? (
-                  <NavLink
-                    key={section.to}
-                    to={section.to}
-                    className={({ isActive }) => `nav-item${isActive ? ' is-active' : ''}`}
-                    onClick={() => setNavOpen(false)}
-                  >
-                    <Icon name={section.icon} />
-                    <span className="nav-item__label">{section.label}</span>
-                  </NavLink>
-                ) : (
-                  <NavGroup
-                    key={section.to}
-                    section={section}
-                    items={section.children}
-                    closeDrawer={() => setNavOpen(false)}
-                  />
-                ),
-              )}
-            </nav>
+            <DrawerNav sections={navSections} closeDrawer={() => setNavOpen(false)} />
           </div>
         </>
       ) : null}
@@ -114,11 +108,52 @@ export function AppShell({ brandLabel, navSections, navClassName, children }: Ap
   )
 }
 
-/** The desktop half of the navigation: the drawer's sections inline across
-    the header, one link per section. A grouped section (Notify → Nudge ·
-    Logs) renders a toggle that opens onto its children; the route change
-    the child link causes closes the menu. Below 900px the stylesheet hides
-    this nav and the drawer owns the wayfinding again. */
+/** The drawer's nav body — the section list the drawer shows, and (with the
+    sidebar layout) the same list pinned as the permanent left rail: one
+    markup, two homes. closeDrawer is a no-op where the nav is pinned — the
+    rail never closes — and the real close where the drawer overlays. */
+function DrawerNav({
+  sections,
+  label,
+  closeDrawer,
+}: {
+  sections: readonly NavSection[]
+  label?: string
+  closeDrawer: () => void
+}): ReactNode {
+  return (
+    <nav className="drawer__nav" aria-label={label}>
+      {sections.map((section) =>
+        section.children === undefined || section.children.length === 0 ? (
+          <NavLink
+            key={section.to}
+            to={section.to}
+            className={({ isActive }) => `nav-item${isActive ? ' is-active' : ''}`}
+            onClick={closeDrawer}
+          >
+            <Icon name={section.icon} />
+            <span className="nav-item__label">{section.label}</span>
+          </NavLink>
+        ) : (
+          <NavGroup
+            key={section.to}
+            section={section}
+            items={section.children}
+            closeDrawer={closeDrawer}
+          />
+        ),
+      )}
+    </nav>
+  )
+}
+
+/** The desktop half of the header layout's navigation: the drawer's sections
+    inline across the header, one link per section. A grouped section
+    (Notify → Nudge · Logs) renders a toggle that opens onto its children;
+    the route change the child link causes closes the menu. Below 900px the
+    stylesheet hides this nav and the drawer owns the wayfinding again. The
+    sidebar layout ('navLayout="sidebar"') replaces it with the pinned left
+    rail instead. */
 function HeaderNav({ sections, className }: { sections: readonly NavSection[]; className?: string }): ReactNode {
   return (
     <nav className={className === undefined ? 'header-nav' : `header-nav ${className}`} aria-label="Primary">
