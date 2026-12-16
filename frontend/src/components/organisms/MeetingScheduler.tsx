@@ -33,7 +33,7 @@ const MODES: readonly { value: ManagerMeetingMode; label: string }[] = [
 /** The prefilled title and agenda — the corporate defaults every scheduling
     starts from; the manager edits them before sending. The note is what the
     invite mail quotes as the meeting's agenda. */
-const DEFAULT_TITLE = 'Annual Performance Review Discussion'
+const DEFAULT_TITLE = 'Annual Performance Review Discussion 2026'
 const DEFAULT_NOTE =
   'Discuss your self-evaluation, key achievements, and development areas ' +
   'for the review year. In case you are unable to attend, kindly reach out ' +

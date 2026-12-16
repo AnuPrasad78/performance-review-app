@@ -80,12 +80,14 @@ async def require_manager_window(
         ReviewCycleRepository, Depends(get_review_cycle_repository)
     ],
 ) -> None:
-    """Every /manager data route's shared window gate (router-level, so the
-    endpoints stay single-purpose): the manager view exists only once the
-    cycle's manager window has begun — the business word is services'
-    ensure_manager_window's to give. /manager/status deliberately sits
-    outside this gate: it is the SPA's route probe, not team data, and must
-    answer before the window has a verdict."""
+    """Every /manager action route's shared window gate (router-level, so the
+    endpoints stay single-purpose): manager-review actions (delegation, review
+    reads and writes, scheduling, exports) exist only once the cycle's
+    manager window has begun — the business word is services'
+    ensure_manager_window's to give. The window never hides the view itself:
+    the board and coverage reads, and the self-evaluation nudge, sit on
+    status_router — a manager watches their team and reminders unfinished
+    forms from the cycle's start, with the SPA locking the rest."""
     cycle = await current_cycle(cycle_repository)
     ensure_manager_window(cycle, datetime.datetime.now(datetime.UTC).date())
 
@@ -114,7 +116,7 @@ async def read_manager_status(
     )
 
 
-@router.get("/manager/reportees", response_model=ManagerReporteeList)
+@status_router.get("/manager/reportees", response_model=ManagerReporteeList)
 async def list_reportees(
     user: Annotated[AuthUser, Depends(get_manager_user)],
     employee_repository: Annotated[
@@ -250,7 +252,7 @@ async def export_reportee_status_csv(
     )
 
 
-@router.post(
+@status_router.post(
     "/manager/reportees/{employee_id}/reminder",
     response_model=ReporteeReminderOut,
 )
@@ -470,7 +472,7 @@ async def consolidate_reportee_document_summaries(
     )
 
 
-@router.get("/manager/delegations", response_model=DelegationListOut)
+@status_router.get("/manager/delegations", response_model=DelegationListOut)
 async def read_my_coverage(
     user: Annotated[AuthUser, Depends(get_manager_user)],
     employee_repository: Annotated[
@@ -536,7 +538,7 @@ async def end_coverage(
     )
 
 
-@router.get("/manager/delegated-reviews", response_model=DelegatedReviewList)
+@status_router.get("/manager/delegated-reviews", response_model=DelegatedReviewList)
 async def list_delegated_reviews(
     user: Annotated[AuthUser, Depends(get_manager_user)],
     employee_repository: Annotated[

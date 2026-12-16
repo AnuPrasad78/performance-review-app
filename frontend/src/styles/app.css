@@ -1768,7 +1768,7 @@ a { color: var(--teal-deep); }
 }
 .summaries-panel__speak:hover { background: var(--wash); color: var(--teal-deep); }
 .summaries-panel__speak--on { background: var(--wash); color: var(--teal-deep); }
-.summaries-panel__speak .icon { width: 14px; height: 14px; }
+.summaries-panel__speak .icon { width: 16px; height: 16px; }
 .summaries-panel__toggle--lead { justify-content: flex-start; gap: 8px; }
 .summaries-panel__toggle--lead .summaries-panel__lead { margin: 0; }
 .summaries-panel__toggle--lead .icon { color: var(--teal-deep); }

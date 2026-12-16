@@ -637,6 +637,15 @@
   color: var(--teal-deep);
   border-left-color: var(--teal);
 }
+/* A locked phase's nav row: visible but inert — the tooltip says when it
+   unlocks, so the wayfinding never lies about reachability. */
+.nav-item.is-disabled,
+.header-nav__item.is-disabled {
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+.nav-item.is-disabled:hover,
+.header-nav__item.is-disabled:hover { background: transparent; color: var(--ink-3); }
 .nav-item__label { flex: 1; }
 
 /* The in-drawer dropdown a grouped nav section (Notify → Nudge · Logs)

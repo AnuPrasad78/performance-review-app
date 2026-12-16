@@ -47,14 +47,12 @@ export interface ManagerSubmissionViewProps {
   /** The attachments' in-place preview: the page fetches the bytes, the
       panel opens its own reader over them. */
   onPreview?: (document: SupportingDocument) => Promise<SupportingDocumentDownloadResult>
-  /** The on-demand AI summaries, opened from the "View summary" action that
-      rides the attachments card; the first open fetches, nothing is
+  /** The on-demand AI summaries for the attached documents, fetched when the
+      review opens and shown in the always-present card below it; nothing is
       persisted. */
   summary: EvaluationDocumentSummary | null
   summaryLoading: boolean
   summaryError: string | null
-  summaryOpen: boolean
-  onToggleSummary: () => void
   /** The consolidated summary over the individual ones — generated with
       them (two or more summaries reduce into it) and led by the card. */
   consolidated: string | null
@@ -91,8 +89,6 @@ export function ManagerSubmissionView({
   summary,
   summaryLoading,
   summaryError,
-  summaryOpen,
-  onToggleSummary,
   consolidated,
   consolidatedError,
 }: ManagerSubmissionViewProps) {
@@ -496,16 +492,9 @@ export function ManagerSubmissionView({
           onDelete={() => undefined}
           onDownload={onDownload}
           onPreview={onPreview}
-          actionSlot={
-            hasDocuments ? (
-              <Button variant="ghost" onClick={onToggleSummary}>
-                {summaryOpen ? 'Hide summary' : 'Generate summary'}
-              </Button>
-            ) : undefined
-          }
         />
       ) : null}
-      {summaryOpen ? (
+      {hasDocuments ? (
         <DocumentSummariesPanel
           summary={summary}
           loading={summaryLoading}

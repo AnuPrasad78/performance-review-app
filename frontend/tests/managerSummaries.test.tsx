@@ -46,7 +46,7 @@ describe('DocumentSummariesPanel', () => {
 
     expect(screen.getByText('goals.docx')).toBeInTheDocument()
     expect(screen.getByText('Delivered the intake rewrite on time.')).toBeInTheDocument()
-    expect(screen.getByText('Summarised')).toBeInTheDocument()
+    expect(screen.queryByText('Summarised')).toBeNull()
     expect(screen.getByText('Not summarizable')).toBeInTheDocument()
     expect(screen.getByText('Empty document')).toBeInTheDocument()
     expect(screen.getByText('AI-generated content. Please verify against the original document.')).toBeInTheDocument()
