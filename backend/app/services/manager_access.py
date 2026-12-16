@@ -9,13 +9,15 @@ normalized upstream; the employee's own row is excluded so someone who lists
 themselves as their own reporting manager does not become their own manager
 view's subject.
 
-The window rule: the manager view exists only while the cycle's
-manager_review_start has arrived (day-based, the same clock the deadline
-comparisons run on). Before that day the manager surface stays closed —
-including its data endpoints, so the gate holds even when a client calls
-the API directly. The window never re-closes on manager_review_end: the
-HR release phase follows it and a manager's own team record stays theirs
-to read.
+The window rule: the manager view is visible from the cycle's start, but
+its review actions (delegation, opening and editing reviews, scheduling,
+exports) exist only once the cycle's manager_review_start has arrived
+(day-based, the same clock the deadline comparisons run on) — the action
+routes hang the verdict on, so the gate holds even when a client calls
+the API directly. The self-evaluation reminder is deliberately exempt: a
+manager nudges unfinished employee forms before the window too. The
+window never re-closes on manager_review_end: the HR release phase
+follows it and a manager's own team record stays theirs to read.
 """
 
 import datetime

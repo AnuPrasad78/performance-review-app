@@ -281,6 +281,8 @@ Tag base: `.tag { display:inline-flex; font-size:12.5px; font-weight:700; paddin
 
 **Read-only regime:** once `manager_evaluation_completed`, every manager textarea and rating control renders disabled and the card's action becomes "View review".
 
+**Locked regime (before the manager window):** the manager view itself is visible from the cycle's start — the overview, team board and coverage counts read normally — but every manager-review action sits muted: "Delegated to me", "Set up delegation", per-row "Open review", "Schedule", the select-to-download entry, and the Meeting nav row. Each carries the unlock sentence as its tooltip ("Manager review opens on {date}."), and the team tab repeats it once in muted text above the board. The row's "Send reminder" is deliberately live in this regime: nudging an unfinished self-evaluation needs no window. Muted actions use the standard disabled treatment (`opacity:.45; cursor:not-allowed`); the server refuses the matching endpoints until the window, so the mute is the UI's word for a server-side rule.
+
 ## 7. Cross-cutting behaviors
 
 - **Autosave everywhere:** every manager comment, rating rationale, self-eval answer and goal field saves as typed and flashes the reserved `.saved` line ("Saved automatically" / "Draft saved"). Server contract: field-level persistence for manager reviews, draft persistence for self-eval.

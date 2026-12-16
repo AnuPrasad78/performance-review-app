@@ -13,6 +13,12 @@ export interface NavSection {
       Logs); present, the section renders as a small in-drawer dropdown that
       opens onto its first child. */
   children?: readonly NavSubItem[]
+  /** A muted, non-navigable row: the section stays visible but the surface
+      it opens is locked in the current phase — the title carries the word
+      on when it unlocks. */
+  disabled?: boolean
+  /** The disabled row's tooltip: why the section cannot open yet. */
+  title?: string
 }
 
 export interface NavSubItem {
@@ -125,15 +131,27 @@ function DrawerNav({
     <nav className="drawer__nav" aria-label={label}>
       {sections.map((section) =>
         section.children === undefined || section.children.length === 0 ? (
-          <NavLink
-            key={section.to}
-            to={section.to}
-            className={({ isActive }) => `nav-item${isActive ? ' is-active' : ''}`}
-            onClick={closeDrawer}
-          >
-            <Icon name={section.icon} />
-            <span className="nav-item__label">{section.label}</span>
-          </NavLink>
+          section.disabled === true ? (
+            <span
+              key={section.to}
+              className="nav-item is-disabled"
+              aria-disabled="true"
+              title={section.title}
+            >
+              <Icon name={section.icon} />
+              <span className="nav-item__label">{section.label}</span>
+            </span>
+          ) : (
+            <NavLink
+              key={section.to}
+              to={section.to}
+              className={({ isActive }) => `nav-item${isActive ? ' is-active' : ''}`}
+              onClick={closeDrawer}
+            >
+              <Icon name={section.icon} />
+              <span className="nav-item__label">{section.label}</span>
+            </NavLink>
+          )
         ) : (
           <NavGroup
             key={section.to}
@@ -159,14 +177,26 @@ function HeaderNav({ sections, className }: { sections: readonly NavSection[]; c
     <nav className={className === undefined ? 'header-nav' : `header-nav ${className}`} aria-label="Primary">
       {sections.map((section) =>
         section.children === undefined || section.children.length === 0 ? (
-          <NavLink
-            key={section.to}
-            to={section.to}
-            className={({ isActive }) => `header-nav__item${isActive ? ' is-active' : ''}`}
-          >
-            <Icon name={section.icon} size={16} />
-            <span className="nav-item__label">{section.label}</span>
-          </NavLink>
+          section.disabled === true ? (
+            <span
+              key={section.to}
+              className="header-nav__item is-disabled"
+              aria-disabled="true"
+              title={section.title}
+            >
+              <Icon name={section.icon} size={16} />
+              <span className="nav-item__label">{section.label}</span>
+            </span>
+          ) : (
+            <NavLink
+              key={section.to}
+              to={section.to}
+              className={({ isActive }) => `header-nav__item${isActive ? ' is-active' : ''}`}
+            >
+              <Icon name={section.icon} size={16} />
+              <span className="nav-item__label">{section.label}</span>
+            </NavLink>
+          )
         ) : (
           <HeaderGroup key={section.to} section={section} items={section.children} />
         ),
