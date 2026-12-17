@@ -149,6 +149,22 @@ function renderSignedInAsEmployee(initial: string[] = ['/']): React.ReactElement
   return renderApp(initial)
 }
 
+/** jsdom has no matchMedia — a wide-viewport stub before render puts the
+    admin shell's rail toggle in its folding regime. */
+function stubWideViewport(): void {
+  const listeners = new Set<(event: MediaQueryListEvent) => void>()
+  const query = {
+    matches: true,
+    addEventListener: (type: string, listener: (event: MediaQueryListEvent) => void) => {
+      if (type === 'change') listeners.add(listener)
+    },
+    removeEventListener: (type: string, listener: (event: MediaQueryListEvent) => void) => {
+      if (type === 'change') listeners.delete(listener)
+    },
+  }
+  vi.stubGlobal('matchMedia', vi.fn(() => query as unknown as MediaQueryList))
+}
+
 beforeEach(() => {
   // The dashboard's manager-home gate probes the roster on every load —
   // a plain employee verdict is the default every describe starts from.
@@ -308,6 +324,23 @@ describe('App — the manager view is gated on the roster and the cycle window',
     expect(
       await screen.findByRole('heading', { name: 'Annual Performance Review 2026', level: 1 }),
     ).toBeInTheDocument()
+  })
+
+  it('the admin sidebar folds away above 900px and the opener brings it back', async () => {
+    stubWideViewport()
+    try {
+      render(renderSignedInAsAdmin())
+      const user = userEvent.setup()
+
+      // jsdom applies no stylesheet — the fold shows as the shell-body class.
+      expect(document.querySelector('.shell-body--rail-closed')).toBeNull()
+      await user.click(screen.getByRole('button', { name: 'Close navigation' }))
+      expect(document.querySelector('.shell-body--rail-closed')).not.toBeNull()
+      await user.click(screen.getByRole('button', { name: 'Open navigation' }))
+      expect(document.querySelector('.shell-body--rail-closed')).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('renders the manager sidebar for a reporting manager inside the open window', async () => {

@@ -724,7 +724,9 @@
   .header-nav { display: none; }
 }
 @media (min-width: 900px) {
-  .brand-bar .icon-btn[aria-label='Open navigation'] { display: none; }
+  /* The admin rail keeps its toggle at every width (it folds the rail away
+     and back); the other shells' drawer opener still yields above 900px. */
+  .brand-bar .icon-btn[aria-label='Open navigation']:not(.admin-nav-toggle) { display: none; }
 }
 
 @media (max-width: 860px) {
@@ -769,3 +771,6 @@
 @media (max-width: 899.98px) {
   .side-nav { display: none; }
 }
+/* The rail folds away above 900px too — the brand bar's opener toggles it;
+   below 900px the drawer fallback still rules and the class is a no-op. */
+.shell-body--rail-closed .side-nav { display: none; }

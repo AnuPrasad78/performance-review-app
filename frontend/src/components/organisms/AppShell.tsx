@@ -48,14 +48,43 @@ export function AppShell({ brandLabel, navSections, navLayout = 'header', navCla
   const hasDrawer = navSections !== undefined && navSections.length > 0
   const sidebar = navLayout === 'sidebar'
   const [navOpen, setNavOpen] = useState(false)
+  const [railOpen, setRailOpen] = useState(true)
   const { session } = useAuth()
+
+  // The admin rail's toggle must know which regime it sits in: wide, it
+  // folds the pinned rail away and back; narrow, it opens the drawer
+  // (jsdom has no matchMedia — there the drawer always rules, as the tests
+  // exercise it).
+  const [wide, setWide] = useState(
+    typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 900px)').matches
+      : false,
+  )
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia('(min-width: 900px)')
+    const onChange = (event: MediaQueryListEvent) => setWide(event.matches)
+    query.addEventListener('change', onChange)
+    return () => query.removeEventListener('change', onChange)
+  }, [])
 
   const drawerOpener = hasDrawer ? (
     <button
-      className="icon-btn"
-      aria-label="Open navigation"
-      aria-expanded={navOpen}
-      onClick={() => setNavOpen(true)}
+      className={sidebar ? 'icon-btn admin-nav-toggle' : 'icon-btn'}
+      aria-label={sidebar && wide && railOpen ? 'Close navigation' : 'Open navigation'}
+      aria-expanded={sidebar && wide ? railOpen : navOpen}
+      onClick={() => {
+        // The regime reads fresh at click: the listener above keeps the
+        // label honest, but the fold must not ride a missed resize event.
+        const isWide =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(min-width: 900px)').matches
+        if (sidebar && isWide) {
+          setRailOpen((open) => !open)
+        } else {
+          setNavOpen(true)
+        }
+      }}
     >
       <Icon name="menu" size={22} />
     </button>
@@ -69,7 +98,7 @@ export function AppShell({ brandLabel, navSections, navLayout = 'header', navCla
         nav={hasDrawer && !sidebar ? <HeaderNav sections={navSections} className={navClassName} /> : undefined}
       />
       {hasDrawer && sidebar ? (
-        <div className="shell-body">
+        <div className={railOpen ? 'shell-body' : 'shell-body shell-body--rail-closed'}>
           <aside className="side-nav">
             <DrawerNav sections={navSections} label="Primary" closeDrawer={() => {}} />
           </aside>
