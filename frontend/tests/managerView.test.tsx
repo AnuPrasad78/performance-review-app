@@ -345,6 +345,10 @@ describe('ReporteesBoard', () => {
         onSendReminder={sendReminderStub}
         search=""
         onSearchChange={() => undefined}
+        facets={BOARD_DEFAULTS.facets}
+        facetOptions={BOARD_DEFAULTS.facetOptions}
+        onFacetChange={BOARD_DEFAULTS.onFacetChange}
+        onClearFacets={BOARD_DEFAULTS.onClearFacets}
       />,
     )
 
