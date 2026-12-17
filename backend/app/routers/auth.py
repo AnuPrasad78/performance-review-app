@@ -13,7 +13,9 @@ The session answers carry access_level (pr_0022) and the three scope
 words (pr_0023/pr_0024: business_unit, business_partner, delivery_head)
 for the console personas — the Users-surface capability word and the data
 scope the browser can hide what the backend would refuse and label what
-it narrows; employees carry them all as null.
+it narrows; employees carry them all as null. The review-document
+download permission (pr_0030: can_download_reviews) rides the same way —
+whether the persona may download employees' evaluation forms.
 """
 
 from typing import Annotated
@@ -90,12 +92,14 @@ async def _session_out(
     business_unit = None
     business_partner = None
     delivery_head = None
+    can_download_reviews = None
     if user.role != "employee":
         access = await console_access_for(user, admin_accounts)
         access_level = access.level
         business_unit = access.business_unit
         business_partner = access.business_partner
         delivery_head = access.delivery_head
+        can_download_reviews = access.can_download_reviews
     return SessionOut(
         employee_id=user.employee_id,
         name=user.name,
@@ -105,6 +109,7 @@ async def _session_out(
         business_unit=business_unit,
         business_partner=business_partner,
         delivery_head=delivery_head,
+        can_download_reviews=can_download_reviews,
     )
 
 

@@ -79,6 +79,7 @@ const ADMIN_ROWS: AdminUserRecord[] = [
     businessUnit: null,
     businessPartner: null,
     deliveryHead: null,
+    canDownloadReviews: true,
     createdBy: null,
     createdAt: null,
     deactivatedAt: null,
@@ -94,6 +95,7 @@ const ADMIN_ROWS: AdminUserRecord[] = [
     businessUnit: null,
     businessPartner: null,
     deliveryHead: null,
+    canDownloadReviews: true,
     createdBy: 'boss@emids.com',
     createdAt: '2026-12-11T09:00:00Z',
     deactivatedAt: null,
@@ -347,6 +349,7 @@ describe('master admin — the Admin users page', () => {
       businessUnit: null,
       businessPartner: null,
       deliveryHead: null,
+      canDownloadReviews: true,
       createdBy: 'boss@emids.com',
       createdAt: '2026-12-11T09:00:00Z',
       deactivatedAt: null,
@@ -380,7 +383,14 @@ describe('master admin — the Admin users page', () => {
     await user.selectOptions(within(dialog).getByLabelText('USERS ACCESS'), 'view_only')
     await user.click(within(dialog).getByRole('button', { name: 'Add admin' }))
 
-    expect(createAdminUserMock).toHaveBeenCalledWith('new.admin@emids.com', 'view_only', undefined, undefined, undefined)
+    expect(createAdminUserMock).toHaveBeenCalledWith(
+      'new.admin@emids.com',
+      'view_only',
+      undefined,
+      undefined,
+      undefined,
+      true,
+    )
     expect(await screen.findByText('new.admin@emids.com can use the review console now, on All business units.')).toBeInTheDocument()
   })
 
@@ -395,9 +405,11 @@ describe('master admin — the Admin users page', () => {
     await user.selectOptions(within(dialog).getByLabelText('USERS ACCESS'), 'view_only')
     await user.click(within(dialog).getByRole('button', { name: 'Update access' }))
 
-    expect(setAdminUserAccessMock).toHaveBeenCalledWith(1, 'view_only')
+    expect(setAdminUserAccessMock).toHaveBeenCalledWith(1, 'view_only', true)
     expect(
-      await screen.findByText('team.admin@emids.com now reads: View only. The change applies at their next action.'),
+      await screen.findByText(
+        'team.admin@emids.com now reads: View only · Can download reviews. The change applies at their next action.',
+      ),
     ).toBeInTheDocument()
   })
 

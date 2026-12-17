@@ -1178,12 +1178,55 @@ def test_reportee_status_export_speaks_the_board_words() -> None:
     assert response.status_code == 200
     assert (response.headers.get("content-type") or "").startswith("application/csv")
     assert response.headers["content-disposition"].endswith('team-review-status.csv"')
-    assert "Form Status,Submitted Date" in response.text
+    assert "Form Status,Submitted Date,Edited By,Last Edited At" in response.text
     assert "Ready for your review" in response.text
     assert "2026-12-07" in response.text
     assert "Self-evaluation not started" in response.text
     # Only the manager's direct reports ride the export.
     assert VIKRAM.employee_id not in response.text
+
+
+def test_reportee_status_export_carries_the_edit_trail() -> None:
+    # One review edited by two people (the delegate's touch newest), one
+    # never touched — the column pair answers "who edited this person" and
+    # stays blank where no save has happened.
+    rows = {
+        ASHA.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED",
+            employee_id=ASHA.employee_id,
+            edit_history=[
+                {
+                    "by": OLEVIA.employee_id,
+                    "name": OLEVIA.employee_name,
+                    "at": "2026-12-10T10:00:00+00:00",
+                    "viaDelegation": True,
+                },
+                {
+                    "by": MANAGER.employee_id,
+                    "name": MANAGER.employee_name,
+                    "at": "2026-12-09T09:00:00+00:00",
+                    "viaDelegation": False,
+                },
+            ],
+        ),
+        OLEVIA.employee_id: evaluation("NOT_STARTED", employee_id=OLEVIA.employee_id),
+    }
+    client, _ = make_manager_client(ROSTER, rows=rows)
+
+    response = client.get("/api/manager/reportees/export/status", headers=MANAGER_HEADERS)
+
+    assert response.status_code == 200
+    parsed = list(csv.DictReader(io.StringIO(response.text.lstrip("\ufeff"))))
+    by_id = {row["Employee ID"]: row for row in parsed}
+    # Newest first, one cell per editor, "; "-joined so commas in names
+    # never split the cell.
+    assert by_id[ASHA.employee_id]["Edited By"] == (
+        "Olevia Fernandes; Priya Raghavan"
+    )
+    assert by_id[ASHA.employee_id]["Last Edited At"] == "2026-12-10T10:00:00+00:00"
+    # The untouched review answers blank, not a placeholder word.
+    assert by_id[OLEVIA.employee_id]["Edited By"] == ""
+    assert by_id[OLEVIA.employee_id]["Last Edited At"] == ""
 
 
 def test_reportee_status_export_narrows_by_the_board_words() -> None:
@@ -1365,28 +1408,107 @@ def test_manager_comments_save_stamps_the_owner() -> None:
     assert rows[ASHA.employee_id].manager_reviewed_by == MANAGER.employee_id
 
 
-def test_status_export_names_the_stamped_reviewer_after_the_cover_ends() -> None:
+# The edit history trail --------------------------------------------------------
+
+
+def test_manager_comments_save_records_the_owner_in_the_edit_history() -> None:
     rows = {
         ASHA.employee_id: evaluation(
-            "MANAGER_EVALUATION_COMPLETED",
-            employee_id=ASHA.employee_id,
-            manager_reviewed_by=OLEVIA.employee_id,
-        ),
+            "SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id
+        )
     }
-    # The grant has ended — the stamp is the only truth left, and it says
-    # the delegate reviewed. The manager's own edit would re-stamp the row
-    # and flip the column back to their name.
-    client, _ = make_manager_client(
-        ROSTER, rows=rows, delegations=[delegation(status="ENDED")]
-    )
+    client, _ = make_manager_client(ROSTER, rows=rows)
 
-    response = client.get(
-        "/api/manager/reportees/export/status", headers=MANAGER_HEADERS
+    response = client.patch(
+        f"/api/manager/reportees/{ASHA.employee_id}/manager-comments",
+        json={
+            "managerComments": {
+                "contribution": "x",
+                "strengths": "",
+                "development": "",
+                "support": "",
+            }
+        },
+        headers=MANAGER_HEADERS,
     )
 
     assert response.status_code == 200
-    parsed = list(csv.DictReader(io.StringIO(response.text.lstrip("﻿"))))
-    by_id = {row["Employee ID"]: row["Reviewing Manager"] for row in parsed}
-    assert by_id[ASHA.employee_id] == "Olevia Fernandes"
-    # Olevia's own row carries no stamp — the manager's name answers.
-    assert by_id[OLEVIA.employee_id] == "Priya Raghavan"
+    row = rows[ASHA.employee_id]
+    history = row.edit_history
+    assert history is not None and len(history) == 1
+    assert history[0]["by"] == MANAGER.employee_id
+    assert history[0]["name"] == MANAGER.employee_name
+    assert history[0]["viaDelegation"] is False
+    assert row.manager_edited_at is not None
+    # The wire carries the trail too — the newest entry first.
+    payload = response.json()
+    assert payload["editHistory"][0]["name"] == MANAGER.employee_name
+    assert payload["editHistory"][0]["viaDelegation"] is False
+    assert payload["managerEditedAt"] is not None
+
+
+def test_edit_history_keeps_one_entry_per_editor_newest_first() -> None:
+    rows = {
+        ASHA.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id
+        )
+    }
+    client, _ = make_manager_client(ROSTER, rows=rows)
+    patch = {
+        "managerComments": {
+            "contribution": "x",
+            "strengths": "",
+            "development": "",
+            "support": "",
+        }
+    }
+
+    first = client.patch(
+        f"/api/manager/reportees/{ASHA.employee_id}/manager-comments",
+        json=patch,
+        headers=MANAGER_HEADERS,
+    )
+    second = client.patch(
+        f"/api/manager/reportees/{ASHA.employee_id}/manager-comments",
+        json=patch,
+        headers=MANAGER_HEADERS,
+    )
+
+    assert first.status_code == 200 and second.status_code == 200
+    history = rows[ASHA.employee_id].edit_history
+    # One entry per editor: the manager's second save updates their
+    # timestamp in place instead of stacking a duplicate row.
+    assert history is not None and len(history) == 1
+    assert history[0]["by"] == MANAGER.employee_id
+    # The second save's timestamp wins.
+    assert history[0]["at"] >= first.headers.get("date", "")
+
+
+def test_submit_records_the_editor_in_the_edit_history() -> None:
+    rows = {
+        ASHA.employee_id: evaluation(
+            "MANAGER_EVALUATION_IN_PROGRESS",
+            employee_id=ASHA.employee_id,
+            manager_rating=4,
+            manager_overall_comments="A strong year.",
+            promotion_recommendation="NO",
+            q1_manager_comments="Drove the intake rewrite.",
+            q2_manager_comments="Dependable.",
+            q3_manager_comments="Grows into design reviews.",
+            q4_manager_comments="Mentors well.",
+        )
+    }
+    client, _ = make_manager_client(ROSTER, rows=rows)
+
+    response = client.post(
+        f"/api/manager/reportees/{ASHA.employee_id}/submit-review",
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 200
+    row = rows[ASHA.employee_id]
+    history = row.edit_history
+    assert history is not None and len(history) == 1
+    assert history[0]["by"] == MANAGER.employee_id
+    assert history[0]["name"] == MANAGER.employee_name
+    assert row.manager_edited_at is not None

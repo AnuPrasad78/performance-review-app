@@ -51,6 +51,20 @@ const ACCESS_OPTIONS: readonly { value: AdminAccessLevel; label: string }[] = [
   { value: 'full', label: 'Can edit + upload' },
 ]
 
+/** The review-document download permission's dropdown (pr_0030): whether
+    the admin may download employees' evaluation forms — the review status
+    page's "Download submitted reviews" bulk ZIP and the profile card's
+    per-employee PDF. Same shape as the access ladder's dropdown. */
+const DOWNLOAD_OPTIONS: readonly { value: string; label: string }[] = [
+  { value: 'yes', label: 'Can download reviews' },
+  { value: 'no', label: 'Cannot download reviews' },
+]
+
+const DOWNLOAD_WORDS: Record<string, string> = {
+  yes: 'Can download reviews',
+  no: 'Cannot download reviews',
+}
+
 /** The scope dropdowns' no-constraint option (pr_0024): each of the three
     dimensions reads "All …" when left open, and the option lists come from
     the roster's own facets — the vocabulary a scope can narrow to is the
@@ -115,6 +129,12 @@ const baseColumns: readonly DataTableColumn<AdminUserRecord>[] = [
     cell: (row) => scopeCellWord(row.deliveryHead),
   },
   {
+    key: 'canDownloadReviews',
+    header: 'Review downloads',
+    cell: (row) =>
+      row.source === 'config' ? 'Allowed' : DOWNLOAD_WORDS[row.canDownloadReviews ? 'yes' : 'no'],
+  },
+  {
     key: 'status',
     header: 'Status',
     cell: (row) => (row.status === 'ACTIVE' ? 'Active' : 'Inactive'),
@@ -163,6 +183,9 @@ export function AdminUsersPage() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [emailInput, setEmailInput] = useState('')
   const [createLevel, setCreateLevel] = useState<AdminAccessLevel>('full')
+  /** The create dialog's download-permission choice (pr_0030): 'yes' =
+      may download employees' evaluation forms, the create-time default. */
+  const [createDownload, setCreateDownload] = useState('yes')
   /** The create dialog's scope choices: '' = no constraint on that
       dimension. The option lists come from the roster's own facets. */
   const [businessUnits, setBusinessUnits] = useState<string[]>([])
@@ -175,6 +198,9 @@ export function AdminUsersPage() {
   /** The change-access dialog: the row it serves and the word chosen in it. */
   const [accessForRow, setAccessForRow] = useState<AdminUserRecord | null>(null)
   const [accessChoice, setAccessChoice] = useState<AdminAccessLevel>('full')
+  /** The same dialog's download-permission choice (pr_0030): the dialog
+      submits both words, one request records both decisions. */
+  const [accessDownloadChoice, setAccessDownloadChoice] = useState('yes')
   const [accessBusy, setAccessBusy] = useState(false)
   /** The change-scope dialog: the row it serves and the three words chosen
       in it — the dialog submits the whole scope, the full-replace rule. */
@@ -268,6 +294,7 @@ export function AdminUsersPage() {
       createBusinessUnit === '' ? undefined : createBusinessUnit,
       createBusinessPartner === '' ? undefined : createBusinessPartner,
       createDeliveryHead === '' ? undefined : createDeliveryHead,
+      createDownload === 'yes',
     )
     setCreating(false)
     if (!result.ok) {
@@ -277,6 +304,7 @@ export function AdminUsersPage() {
     setDialogOpen(false)
     setEmailInput('')
     setCreateLevel('full')
+    setCreateDownload('yes')
     setCreateBusinessUnit('')
     setCreateBusinessPartner('')
     setCreateDeliveryHead('')
@@ -291,7 +319,11 @@ export function AdminUsersPage() {
     const row = accessForRow
     if (row === null || row.adminAccountId === null) return
     setAccessBusy(true)
-    const result = await setAdminUserAccess(row.adminAccountId, accessChoice)
+    const result = await setAdminUserAccess(
+      row.adminAccountId,
+      accessChoice,
+      accessDownloadChoice === 'yes',
+    )
     setAccessBusy(false)
     if (!result.ok) {
       notify('error', result.detail)
@@ -300,7 +332,9 @@ export function AdminUsersPage() {
     setAccessForRow(null)
     notify(
       'success',
-      `${row.email} now reads: ${ACCESS_WORDS[result.admin.accessLevel]}. The change applies at their next action.`,
+      `${row.email} now reads: ${ACCESS_WORDS[result.admin.accessLevel]} · ${
+        DOWNLOAD_WORDS[result.admin.canDownloadReviews ? 'yes' : 'no']
+      }. The change applies at their next action.`,
     )
     void load()
   }
@@ -365,6 +399,7 @@ export function AdminUsersPage() {
                   variant="ghost"
                   onClick={() => {
                     setAccessChoice(row.accessLevel)
+                    setAccessDownloadChoice(row.canDownloadReviews ? 'yes' : 'no')
                     setAccessForRow(row)
                   }}
                 >
@@ -401,6 +436,7 @@ export function AdminUsersPage() {
           onClick={() => {
             setEmailInput('')
             setCreateLevel('full')
+            setCreateDownload('yes')
             setCreateBusinessUnit('')
             setCreateBusinessPartner('')
             setCreateDeliveryHead('')
@@ -432,6 +468,7 @@ export function AdminUsersPage() {
                   { weight: 1.4 },
                   { weight: 1.4 },
                   { weight: 1.4 },
+                  { weight: 1.6 },
                   { weight: 1.6 },
                   { weight: 2.2 },
                   { weight: 1.8 },
@@ -486,6 +523,23 @@ export function AdminUsersPage() {
               style={{ width: '100%', padding: '8px', borderRadius: 8 }}
             >
               {ACCESS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="notify-schedule-field">
+            <label className="notify-schedule-field__label mono" htmlFor="admin-user-download">
+              REVIEW DOWNLOADS
+            </label>
+            <select
+              id="admin-user-download"
+              value={createDownload}
+              onChange={(event) => setCreateDownload(event.target.value)}
+              style={{ width: '100%', padding: '8px', borderRadius: 8 }}
+            >
+              {DOWNLOAD_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
@@ -548,7 +602,9 @@ export function AdminUsersPage() {
           </div>
           <p style={{ color: 'var(--ink-3)', marginBottom: 0 }}>
             View only reads the roster; Can edit adds single-row changes; Can edit + upload also allows
-            roster CSV imports. Every dimension left on "All" sees that whole axis; each one you pick
+            roster CSV imports. Can download reviews lets this admin download employees' evaluation
+            forms — the review status page's Download submitted reviews and the profile card's PDF.
+            Every dimension left on "All" sees that whole axis; each one you pick
             narrows everything this admin sees — and what their uploads may change — to the employees
             matching every picked dimension together.
           </p>
@@ -571,8 +627,9 @@ export function AdminUsersPage() {
           <>
             <div className="modal__body">
               <p>
-                What may <strong>{accessForRow.email}</strong> do on the Users surface? The change
-                applies at their next action — no re-sign-in needed.
+                What may <strong>{accessForRow.email}</strong> do on the Users surface, and may they
+                download employees' evaluation forms? The change applies at their next action — no
+                re-sign-in needed.
               </p>
               <div className="notify-schedule-field">
                 <label className="notify-schedule-field__label mono" htmlFor="admin-access-level">
@@ -585,6 +642,23 @@ export function AdminUsersPage() {
                   style={{ width: '100%', padding: '8px', borderRadius: 8 }}
                 >
                   {ACCESS_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="notify-schedule-field">
+                <label className="notify-schedule-field__label mono" htmlFor="admin-access-download">
+                  REVIEW DOWNLOADS
+                </label>
+                <select
+                  id="admin-access-download"
+                  value={accessDownloadChoice}
+                  onChange={(event) => setAccessDownloadChoice(event.target.value)}
+                  style={{ width: '100%', padding: '8px', borderRadius: 8 }}
+                >
+                  {DOWNLOAD_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>

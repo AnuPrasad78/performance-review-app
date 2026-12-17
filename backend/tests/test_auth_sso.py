@@ -417,6 +417,7 @@ def test_sso_off_roster_master_gets_the_master_admin_view(
         "email": "master@emids.com",
         "role": "master_admin",
         "accessLevel": "full",
+        "canDownloadReviews": True,
     }
 
 

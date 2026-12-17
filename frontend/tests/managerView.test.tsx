@@ -618,6 +618,69 @@ describe('ManagerSubmissionView', () => {
     expect(screen.queryByRole('button', { name: 'Submit review' })).toBeNull()
   })
 
+  it('shows the last editor and timestamp when the edit trail exists', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument({
+          editHistory: [
+            { by: 'EMP-M001', name: 'Priya Raghavan', at: '2026-12-17T10:32:00+00:00', viaDelegation: false },
+          ],
+          managerEditedAt: '2026-12-17T10:32:00+00:00',
+        })}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        {...NO_DOCS}
+      />,
+    )
+
+    expect(screen.getByText(/Last edited by/)).toBeInTheDocument()
+    expect(screen.getByText('Priya Raghavan')).toBeInTheDocument()
+    // A single entry renders no history expander.
+    expect(screen.queryByText(/Edit history/)).toBeNull()
+  })
+
+  it('marks a delegated edit and expands the full trail', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument({
+          editHistory: [
+            { by: 'EMP-M004', name: 'Devika Menon', at: '2026-12-17T10:32:00+00:00', viaDelegation: true },
+            { by: 'EMP-M001', name: 'Priya Raghavan', at: '2026-12-16T09:00:00+00:00', viaDelegation: false },
+          ],
+          managerEditedAt: '2026-12-17T10:32:00+00:00',
+        })}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        {...NO_DOCS}
+      />,
+    )
+
+    // The header line and the (collapsed) trail item both mention it.
+    expect(screen.getAllByText(/via delegation/)).toHaveLength(2)
+    fireEvent.click(screen.getByText(/Edit history \(2\)/))
+    expect(screen.getByText(/Devika Menon — /)).toBeInTheDocument()
+    expect(screen.getByText(/Priya Raghavan — /)).toBeInTheDocument()
+  })
+
+  it('renders no reviewing-manager card before any manager save', () => {
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={() => Promise.resolve({ ok: true })}
+        {...NO_DOCS}
+      />,
+    )
+
+    expect(screen.queryByText(/Last edited by/)).toBeNull()
+  })
+
   it('shows the employee response and lays the comments field beside it', () => {
     render(
       <ManagerSubmissionView

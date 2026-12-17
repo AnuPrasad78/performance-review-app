@@ -32,6 +32,7 @@ from app.core.errors import AppError
 from app.models.document_summary import DocumentSummaryRecord
 from app.models.employee import Employee
 from app.models.evaluation import (
+    EDIT_HISTORY_LIMIT,
     RESPONSE_TOPICS,
     STATUS_IN_MANAGER_REVIEW,
     STATUS_MANAGER_EVALUATION_COMPLETED,
@@ -99,6 +100,34 @@ def _document_missing() -> AppError:
         code="document_missing",
         status_code=404,
     )
+
+
+def _record_edit(
+    evaluation: Evaluation,
+    *,
+    editor_id: str,
+    editor_name: str,
+    via_delegation: bool,
+) -> None:
+    """Record one touch of the manager columns in the review's edit trail —
+    one entry per editor, keyed by employee id, so repeated edits by the
+    same person update their timestamp in place instead of stacking
+    duplicate rows. The name is stored at edit time so the display list
+    survives roster renames; the list keeps the most recently active
+    editors first and drops the stalest beyond EDIT_HISTORY_LIMIT.
+    manager_edited_at mirrors the newest entry's timestamp so reads never
+    parse JSON to answer "last edited when"."""
+    now = datetime.datetime.now(datetime.UTC)
+    entry = {
+        "by": editor_id,
+        "name": editor_name,
+        "at": now.isoformat(),
+        "viaDelegation": via_delegation,
+    }
+    history = [e for e in (evaluation.edit_history or []) if e.get("by") != editor_id]
+    history.insert(0, entry)
+    evaluation.edit_history = history[:EDIT_HISTORY_LIMIT]
+    evaluation.manager_edited_at = now
 
 
 async def _manager_employee(
@@ -333,8 +362,10 @@ async def reportee_status_csv(
     delegation_repository: ManagerDelegationRepository,
 ) -> str:
     """CSV text of the whole filtered reportee set — the roster columns the
-    admin exports use, then the board's tag word and the employee's submitted
-    date, blank while the form is still theirs."""
+    admin exports use, then the board's tag word, the employee's submitted
+    date (blank while the form is still theirs), and the manager phase's
+    edit trail: every editor's name newest first plus the newest touch's
+    timestamp, both blank until a save has touched the row."""
     _cycle, pairs = await _filtered_reportee_pairs(
         user,
         employee_repository,
@@ -387,7 +418,9 @@ async def reportee_status_csv(
         else {}
     )
     headers = [header for header, _field in EXPORT_COLUMNS]
-    headers.extend(("Reviewing Manager", "Form Status", "Submitted Date"))
+    headers.extend(
+        ("Reviewing Manager", "Form Status", "Submitted Date", "Edited By", "Last Edited At")
+    )
     rows: list[list[object]] = []
     for employee, evaluation in pairs:
         if evaluation is None:
@@ -412,7 +445,33 @@ async def reportee_status_csv(
             )
         else:
             reviewing = user.name
-        rows.append([*roster_cells(employee), reviewing, status_word, submitted])
+        # The edit trail: the stored entries already carry the denormalized
+        # roster name at edit time, so the column needs no roster lookups —
+        # newest first (the stored order), joined with "; " so a name with a
+        # comma still parses as one cell. The timestamp is the newest
+        # entry's, the same instant manager_edited_at mirrors.
+        edited_by = ""
+        last_edited = ""
+        if evaluation is not None and evaluation.edit_history:
+            edited_by = "; ".join(
+                str(entry.get("name") or "").strip()
+                for entry in evaluation.edit_history
+                if str(entry.get("name") or "").strip() != ""
+            )
+            newest = evaluation.edit_history[0]
+            stamp = newest.get("at")
+            if isinstance(stamp, str) and stamp != "":
+                last_edited = stamp
+        rows.append(
+            [
+                *roster_cells(employee),
+                reviewing,
+                status_word,
+                submitted,
+                edited_by,
+                last_edited,
+            ]
+        )
     return export_csv(headers, rows)
 
 
@@ -649,7 +708,12 @@ async def save_manager_comments(
     reportee, evaluation = _reportee_pair(employee_id, pairs)
     evaluation = _submitted_evaluation(evaluation)
     return save_columns(
-        reportee, cycle, evaluation, patch, reviewed_by=user.employee_id
+        reportee,
+        cycle,
+        evaluation,
+        patch,
+        reviewed_by=user.employee_id,
+        reviewer_name=user.name,
     )
 
 
@@ -660,10 +724,14 @@ def save_columns(
     patch: ManagerCommentsPatch,
     *,
     reviewed_by: str,
+    reviewer_name: str = "",
+    via_delegation: bool = False,
 ) -> SelfEvaluationOut:
     """The manager columns' rule set the two authorized paths share — the
     owner's save here and the covered save through the delegations
-    service — so the stamps and validations exist once, in save order."""
+    service — so the stamps and validations exist once, in save order.
+    reviewer_name and via_delegation ride along for the edit trail: the
+    owner path passes its own name, the covered path the delegate's."""
     if (
         patch.manager_comments is None
         and patch.manager_rating is None
@@ -694,6 +762,12 @@ def save_columns(
     # Every save is a reviewer's touch: the stamp says who — the owner here,
     # the delegate on the covered path (both callers pass their own id).
     evaluation.manager_reviewed_by = reviewed_by
+    _record_edit(
+        evaluation,
+        editor_id=reviewed_by,
+        editor_name=reviewer_name,
+        via_delegation=via_delegation,
+    )
     if evaluation.status in (STATUS_SELF_EVALUATION_COMPLETED, STATUS_IN_MANAGER_REVIEW):
         # The first save opens the manager's own stage of the lifecycle, so
         # the board reads "You're reviewing" from the moment work begins.
@@ -723,6 +797,7 @@ async def submit_reportee_review(
     *,
     employee_repository: EmployeeRepository,
     cycle_repository: ReviewCycleRepository,
+    via_delegation: bool = False,
 ) -> SelfEvaluationOut:
     """The manager's Submit: closes their evaluation of one reportee for
     good — the row's lifecycle word becomes MANAGER_EVALUATION_COMPLETED and
@@ -784,6 +859,12 @@ async def submit_reportee_review(
     # The submit is the reviewer's last word: whoever signs the review off
     # is stamped — owner or, under an active grant, delegate alike.
     evaluation.manager_reviewed_by = user.employee_id
+    _record_edit(
+        evaluation,
+        editor_id=user.employee_id,
+        editor_name=user.name,
+        via_delegation=via_delegation,
+    )
     evaluation.status = STATUS_MANAGER_EVALUATION_COMPLETED
     return render_document(reportee, cycle, evaluation)
 

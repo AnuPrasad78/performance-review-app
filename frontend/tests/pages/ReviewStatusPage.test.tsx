@@ -5,6 +5,13 @@ import { AdminStoreProvider } from '../../src/state/AdminContext'
 import { ReviewStatusPage } from '../../src/pages/ReviewStatusPage'
 import type { ReviewBoardPage, ReviewStatusWire } from '../../src/lib/types'
 
+const { useAuthMock } = vi.hoisted(() => ({
+  useAuthMock: vi.fn(),
+}))
+vi.mock('../../src/state/AuthContext', () => ({
+  useAuth: useAuthMock,
+}))
+
 const {
   fetchReviewBoardMock,
   fetchEmployeeFacetsMock,
@@ -116,6 +123,10 @@ function page(): React.ReactElement {
 
 beforeEach(() => {
   window.localStorage.clear()
+  // The page reads the download permission (pr_0030) off the session; the
+  // default session carries it on, so the page's download buttons render.
+  useAuthMock.mockReset()
+  useAuthMock.mockReturnValue({ session: { role: 'admin', canDownloadReviews: true } })
   fetchReviewBoardMock.mockReset()
   fetchReviewBoardMock.mockResolvedValue({ ok: true, board: PAGE_ONE })
   fetchEmployeeFacetsMock.mockReset()

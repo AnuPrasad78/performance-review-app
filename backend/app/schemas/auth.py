@@ -43,3 +43,7 @@ class SessionOut(ApiModel):
     business_unit: str | None = None
     business_partner: str | None = None
     delivery_head: str | None = None
+    #: pr_0030 — whether the persona may download employees' evaluation
+    #: forms (the review status page's bulk ZIP and the profile card's
+    #: PDF); only meaningful for the console personas, null for employees.
+    can_download_reviews: bool | None = None

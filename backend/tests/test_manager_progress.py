@@ -7,12 +7,18 @@ member matched by the reportee's name, the reportee's own row excluded
 from the inner match) the way test_manager_view.py mirrors its pair."""
 
 
+import datetime
+
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.models.employee import Employee
+from app.models.manager_delegation import ManagerDelegation
 from app.repositories.employee_repository import get_employee_repository
+from app.repositories.manager_delegation_repository import (
+    get_manager_delegation_repository,
+)
 from app.repositories.review_cycle_repository import get_review_cycle_repository
 from tests.evaluation_fixtures import (
     CYCLE,
@@ -77,6 +83,13 @@ class StubRosterRepository:
     async def get(self, employee_id: str) -> Employee | None:
         return self._employees.get(employee_id)
 
+    async def get_many(self, employee_ids: list[str]) -> dict[str, Employee]:
+        return {
+            one_id: self._employees[one_id]
+            for one_id in employee_ids
+            if one_id in self._employees
+        }
+
     async def get_by_email(self, email: str) -> Employee | None:
         return next(
             (
@@ -99,6 +112,17 @@ class StubRosterRepository:
         self, manager_name: str, *, exclude_employee_id: str
     ) -> bool:
         return bool(self._direct_reportees(manager_name, exclude_employee_id))
+
+    async def direct_reportees(
+        self, manager_name: str, exclude_employee_id: str, review_year: int
+    ) -> list[tuple[Employee, object | None]]:
+        pairs = [
+            (one, self._rows.get(one.employee_id))
+            for one in self._direct_reportees(manager_name, exclude_employee_id)
+        ]
+        return sorted(
+            pairs, key=lambda pair: (pair[0].employee_name, pair[0].employee_id)
+        )
 
     async def has_manager_reportees(
         self, manager_name: str, *, exclude_employee_id: str
@@ -156,6 +180,7 @@ class StubRosterRepository:
 def make_progress_client(
     cycle: object = MANAGER_OPEN_CYCLE,
     rows: dict[str, object] | None = None,
+    delegations: list[ManagerDelegation] | None = None,
 ) -> TestClient:
     settings = Settings(
         database_url="postgresql+asyncpg://ignored:ignored@localhost:5432/ignored",
@@ -167,7 +192,48 @@ def make_progress_client(
         ROSTER, rows or {}
     )
     app.dependency_overrides[get_review_cycle_repository] = lambda: CycleRepository(cycle)
+    app.dependency_overrides[get_manager_delegation_repository] = (
+        lambda: StubDelegationRepository(delegations or [])
+    )
     return TestClient(app)
+
+
+class StubDelegationRepository:
+    """The delegating side's read mirrored: ACTIVE grants of the asked
+    managers, inside their window — the temporal rule the real repository
+    applies, widened to the many-manager form the progress read calls."""
+
+    def __init__(self, rows: list[ManagerDelegation]) -> None:
+        self.rows = rows
+
+    async def active_for_delegating_managers(
+        self, manager_ids: list[str], today: datetime.date
+    ) -> list[ManagerDelegation]:
+        return [
+            row
+            for row in self.rows
+            if row.delegating_manager_id in manager_ids
+            and row.status == "ACTIVE"
+            and (row.starts_on is None or row.starts_on <= today)
+            and (row.ends_on is None or row.ends_on >= today)
+        ]
+
+
+def delegation(**overrides: object) -> ManagerDelegation:
+    row = ManagerDelegation(
+        delegation_id=1,
+        delegating_manager_id=ASHA.employee_id,
+        delegate_id=MEERA.employee_id,
+        employee_ids=None,
+        cycle_id=1,
+        assigned_by="MANAGER",
+        status="ACTIVE",
+        starts_on=None,
+        ends_on=None,
+    )
+    for key, value in overrides.items():
+        setattr(row, key, value)
+    return row
 
 
 def test_progress_lists_manager_reportees_with_team_counts() -> None:
@@ -210,6 +276,79 @@ def test_progress_lists_manager_reportees_with_team_counts() -> None:
     assert payload["managers"][1]["statusCounts"] == {"not_started": 1}
     assert payload["managers"][1]["teamSize"] == 1
     assert payload["managers"][2]["statusCounts"] == {"in_manager_review": 1}
+
+
+def test_progress_carries_the_coverage_counts() -> None:
+    # Asha's whole team covered by Meera; Ravi's named subset (Kavya only)
+    # covered by Deepa; Deepa reviews her own team — zero coverage.
+    rows = {
+        OLEVIA.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED", employee_id=OLEVIA.employee_id
+        ),
+        VIKRAM.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED", employee_id=VIKRAM.employee_id
+        ),
+        KAVYA.employee_id: evaluation(
+            "IN_MANAGER_REVIEW", employee_id=KAVYA.employee_id
+        ),
+    }
+    grants = [
+        delegation(),  # Asha -> Meera, team-wide
+        delegation(
+            delegation_id=2,
+            delegating_manager_id=RAVI.employee_id,
+            delegate_id=DEEPA.employee_id,
+            employee_ids=[KAVYA.employee_id],
+        ),
+    ]
+    client = make_progress_client(rows=rows, delegations=grants)
+
+    response = client.get("/api/manager/manager-progress", headers=PRIYA_HEADERS)
+
+    assert response.status_code == 200
+    by_id = {
+        one["employee"]["employeeId"]: one for one in response.json()["managers"]
+    }
+    # The team-wide grant covers Asha's whole direct-report team.
+    assert by_id[ASHA.employee_id]["delegatedCount"] == 2
+    assert by_id[ASHA.employee_id]["delegates"] == ["Meera Pillai"]
+    # The named grant covers exactly the listed employees.
+    assert by_id[RAVI.employee_id]["delegatedCount"] == 1
+    assert by_id[RAVI.employee_id]["delegates"] == ["Deepa Nair"]
+    # An uncovered manager reads zero with no delegate names.
+    assert by_id[DEEPA.employee_id]["delegatedCount"] == 0
+    assert by_id[DEEPA.employee_id]["delegates"] == []
+
+
+def test_progress_coverage_ignores_ended_and_future_grants() -> None:
+    # An ENDED grant and one whose window has not begun cover nobody —
+    # the same temporal rule the covered board resolves by.
+    rows = {
+        OLEVIA.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED", employee_id=OLEVIA.employee_id
+        ),
+        VIKRAM.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED", employee_id=VIKRAM.employee_id
+        ),
+    }
+    grants = [
+        delegation(status="ENDED"),
+        delegation(
+            delegation_id=2,
+            delegate_id=DEEPA.employee_id,
+            starts_on=datetime.date(2027, 6, 1),
+        ),
+    ]
+    client = make_progress_client(rows=rows, delegations=grants)
+
+    response = client.get("/api/manager/manager-progress", headers=PRIYA_HEADERS)
+
+    assert response.status_code == 200
+    by_id = {
+        one["employee"]["employeeId"]: one for one in response.json()["managers"]
+    }
+    assert by_id[ASHA.employee_id]["delegatedCount"] == 0
+    assert by_id[ASHA.employee_id]["delegates"] == []
 
 
 def test_status_carries_the_manages_managers_flag() -> None:
