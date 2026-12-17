@@ -29,6 +29,29 @@ class ManagerDelegationRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
+    async def active_for_delegating_managers(
+        self, manager_ids: Sequence[str], today: datetime.date
+    ) -> Sequence[ManagerDelegation]:
+        """The grants a set of managers holds in force today: ACTIVE and
+        inside the window — the same temporal rule active_for_delegating
+        applies, widened to many delegating managers in one statement so a
+        roll-up read never round-trips per manager. Empty ids answer empty."""
+        if not manager_ids:
+            return []
+        statement = (
+            select(ManagerDelegation)
+            .where(
+                ManagerDelegation.delegating_manager_id.in_(manager_ids),
+                ManagerDelegation.status == DELEGATION_ACTIVE,
+                ManagerDelegation.starts_on.is_(None)
+                | (ManagerDelegation.starts_on <= today),
+                ManagerDelegation.ends_on.is_(None)
+                | (ManagerDelegation.ends_on >= today),
+            )
+            .order_by(ManagerDelegation.delegation_id)
+        )
+        return (await self._session.scalars(statement)).all()
+
     async def active_by_manager(
         self, manager_id: str
     ) -> Sequence[ManagerDelegation]:

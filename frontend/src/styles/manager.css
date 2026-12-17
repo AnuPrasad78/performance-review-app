@@ -179,6 +179,25 @@
    digital-city gradient the employee dashboard's band uses */
 .theme-manager .card { background: var(--surface);  border-radius: 14px; }
 .theme-manager .manager-submission > .card + .card { margin-top: 22px; }
+
+/* The reviewing-manager card: the last-edit line and the expandable edit
+   history trail (who touched the manager columns, when, via delegation). */
+.theme-manager .edit-history { margin-top: 10px; }
+.theme-manager .edit-history summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.theme-manager .edit-history__list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--ink-2);
+  display: grid;
+  gap: 4px;
+}
+
 .theme-manager {
   background: linear-gradient(180deg, rgba(8, 24, 32, 0.86) 0%, rgba(8, 24, 32, 0.92) 46.36%, rgba(8, 24, 32, 0.91) 103.03%),
     url('../assets/manager-backdrop.jpg') center 35% / cover no-repeat fixed;
@@ -1173,6 +1192,11 @@
 }
 .theme-manager .mgr-progress__row-who b { font-size: 14px; }
 .theme-manager .mgr-progress__row-meta { font-size: 12px; color: #4a5c63; }
+.theme-manager .mgr-progress__row-coverage {
+  font-size: 12px;
+  font-weight: 600;
+  color: #47a2b0;
+}
 .theme-manager .mgr-progress__row-counts {
   display: flex;
   align-items: center;

@@ -104,6 +104,11 @@ def admin_row(account: AdminAccount) -> AdminUserOut:
         business_unit=account.business_unit,
         business_partner=account.business_partner,
         delivery_head=account.delivery_head,
+        #: None (a row the column never touched — a test stub, or a row from
+        #: before the server default existed) reads as allowed: the
+        #: migration's own default, so no pre-existing admin loses the
+        #: capability the day the column lands.
+        can_download_reviews=account.can_download_reviews is not False,
         created_by=account.created_by_email,
         created_at=account.created_at,
         deactivated_at=account.deactivated_at,
@@ -128,6 +133,7 @@ async def list_admins(
             business_unit=None,  # masters are unscoped by definition
             business_partner=None,
             delivery_head=None,
+            can_download_reviews=True,  # masters are full by definition
         )
         for email in sorted(settings.master_admin_emails_normalized)
     ]
@@ -141,6 +147,7 @@ async def create_admin(
     business_unit: str | None,
     business_partner: str | None,
     delivery_head: str | None,
+    can_download_reviews: bool,
     actor: AuthUser,
     admin_accounts: AdminAccountRepository,
     employees: EmployeeRepository,
@@ -176,6 +183,7 @@ async def create_admin(
         business_unit=normalized_scope("business_unit", business_unit),
         business_partner=normalized_scope("business_partner", business_partner),
         delivery_head=normalized_scope("delivery_head", delivery_head),
+        can_download_reviews=can_download_reviews,
         created_by_email=actor.email,
     )
     try:
@@ -194,15 +202,19 @@ async def create_admin(
 async def set_admin_access(
     admin_account_id: int,
     access_level: AccessLevel,
+    can_download_reviews: bool,
     actor: AuthUser,
     admin_accounts: AdminAccountRepository,
 ) -> AdminAccount:
-    """Move an admin along the Users-surface ladder. Setting the word the
-    row already carries is not an error — the ledger row records the master's
-    decision either way. The change applies at the admin's next request:
-    every capability gate re-reads the column."""
+    """Move an admin along the Users-surface ladder, and set the review-
+    document download permission alongside it (pr_0030) — the master's
+    access dialog submits both words, one request records both decisions.
+    Setting the words the row already carries is not an error — the ledger
+    row records the master's decision either way. The change applies at the
+    admin's next request: every capability gate re-reads the column."""
     account = await _get_or_404(admin_account_id, admin_accounts)
     account.access_level = access_level
+    account.can_download_reviews = can_download_reviews
     await admin_accounts.save(account)
     return account
 

@@ -31,11 +31,14 @@ function manager(
   employeeId: string,
   name: string,
   statusCounts: Record<string, number>,
+  coverage?: { delegatedCount: number; delegates: string[] },
 ): ManagerProgressEntry {
   return {
     employee: employee(employeeId, name),
     teamSize: Object.values(statusCounts).reduce((sum, count) => sum + count, 0),
     statusCounts,
+    delegatedCount: coverage?.delegatedCount,
+    delegates: coverage?.delegates,
   }
 }
 
@@ -72,8 +75,30 @@ describe('ManagerProgressBoard', () => {
     expect(screen.getByText('1/1 submitted')).toBeInTheDocument()
   })
 
-  it('keeps an unsigned team on the wire as not started, not an error', () => {
+  it('shows the coverage tail on a covered manager and nothing on an uncovered one', () => {
     render(
+      <ManagerProgressBoard
+        managers={[
+          manager('EMP-A', 'Asha Menon', { self_evaluation_completed: 2 }, {
+            delegatedCount: 2,
+            delegates: ['Meera Pillai'],
+          }),
+          manager('EMP-R', 'Ravi Kumar', { in_manager_review: 1 }),
+        ]}
+        loaded
+        error={null}
+        dueDate={null}
+      />,
+    )
+
+    // The covered manager's row carries the count and the delegate's name;
+    // the uncovered manager's row stays clean — exactly one coverage line.
+    expect(screen.getByText('2 covered by Meera Pillai')).toBeInTheDocument()
+    const coverageLines = screen.getAllByText(/covered by/)
+    expect(coverageLines).toHaveLength(1)
+  })
+
+  it('keeps an unsigned team on the wire as not started, not an error', () => {    render(
       <ManagerProgressBoard
         managers={[manager('EMP-D', 'Deepa Nair', { not_started: 2 })]}
         loaded

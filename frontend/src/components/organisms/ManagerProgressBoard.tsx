@@ -78,6 +78,23 @@ function metaLine(employee: ManagerProgressEntry['employee']): string {
     .join(' · ')
 }
 
+/** The row's coverage tail: "N covered by <delegate>" while an active
+    grant covers this manager's reportees, null when they review their
+    own team. The names ride the wire denormalized (the same roster
+    render the banner reads), so no second lookup happens here. */
+function coverageLine(manager: ManagerProgressEntry) {
+  const count = manager.delegatedCount ?? 0
+  const delegates = manager.delegates ?? []
+  if (count === 0 || delegates.length === 0) return null
+  const who = delegates.filter((name) => name.trim() !== '').join(', ')
+  if (who === '') return null
+  return (
+    <span className="mgr-progress__row-coverage">
+      {count} covered by {who}
+    </span>
+  )
+}
+
 export function ManagerProgressBoard({
   managers,
   loaded,
@@ -174,6 +191,7 @@ export function ManagerProgressBoard({
                     <span className="mgr-progress__row-meta">
                       {metaLine(manager.employee)}
                     </span>
+                    {coverageLine(manager)}
                   </div>
                   <div className="mgr-progress__row-counts">
                     <span>

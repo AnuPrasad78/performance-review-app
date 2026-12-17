@@ -28,10 +28,14 @@ definition).
 
 import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, Index, Integer, String, func
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Index, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
+
+#: The download permission's server default as a SQL expression — the
+#: migration and the column's server_default must state the same truth.
+CAN_DOWNLOAD_REVIEWS_DEFAULT = "true"
 
 STATUS_ACTIVE = "ACTIVE"
 STATUS_INACTIVE = "INACTIVE"
@@ -85,6 +89,16 @@ class AdminAccount(Base):
     #: long, and a scope must be able to hold any token the roster can.
     business_partner: Mapped[str | None] = mapped_column(String(500), nullable=True)
     delivery_head: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    #: The review-document download permission (pr_0030): whether this admin
+    #: may download employees' evaluation forms — the review status page's
+    #: "Download submitted reviews" bulk ZIP and the profile card's
+    #: per-employee PDF. True is the create-time default, so pre-existing
+    #: admins and a bare create keep the capability they always had; a
+    #: master admin is never constrained by it (configuration outranks the
+    #: table, the same rule the scope words follow).
+    can_download_reviews: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=CAN_DOWNLOAD_REVIEWS_DEFAULT
+    )
     #: The master admin who ran the create — the ledger's "who did this".
     created_by_email: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime.datetime | None] = mapped_column(

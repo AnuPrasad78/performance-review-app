@@ -684,7 +684,15 @@ function managerProgressEntryFrom(value: unknown): ManagerProgressEntry | null {
     if (typeof count !== 'number') return null
     statusCounts[word] = count
   }
-  return { employee, teamSize: value.teamSize, statusCounts }
+  // The coverage pair: optional on the wire (older backends omit it), and
+  // only trusted when every element is a name string.
+  let delegatedCount: number | undefined
+  let delegates: string[] | undefined
+  if (typeof value.delegatedCount === 'number') delegatedCount = value.delegatedCount
+  if (Array.isArray(value.delegates) && value.delegates.every((one) => typeof one === 'string')) {
+    delegates = value.delegates as string[]
+  }
+  return { employee, teamSize: value.teamSize, statusCounts, delegatedCount, delegates }
 }
 
 /** GET /api/manager/delegated-reviews/{id}/evaluation — the covered read. */

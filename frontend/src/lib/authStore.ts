@@ -16,6 +16,10 @@ export interface AuthSession {
   businessUnit?: string
   businessPartner?: string
   deliveryHead?: string
+  /** pr_0030 — whether the persona may download employees' evaluation
+      forms; undefined on sessions remembered before it landed — treated
+      as true, the migration's own default. */
+  canDownloadReviews?: boolean
 }
 
 const STORAGE_KEY = 'performance-review.session.v1'
@@ -49,6 +53,7 @@ function sessionShape(value: unknown): AuthSession | null {
     businessUnit: sessionBusinessUnit(candidate.businessUnit),
     businessPartner: sessionBusinessUnit(candidate.businessPartner),
     deliveryHead: sessionBusinessUnit(candidate.deliveryHead),
+    canDownloadReviews: candidate.canDownloadReviews !== false,
   }
 }
 

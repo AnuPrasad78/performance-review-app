@@ -33,6 +33,9 @@ export interface LoginAccount {
   businessUnit?: string
   businessPartner?: string
   deliveryHead?: string
+  /** pr_0030 — whether the persona may download employees' evaluation
+      forms; undefined = the migration's own default (true). */
+  canDownloadReviews?: boolean
 }
 
 export type AuthResult = { ok: true; account: LoginAccount } | { ok: false; error: string }
@@ -59,6 +62,7 @@ export async function authenticate(email: string, password: string): Promise<Aut
       businessUnit: result.session.businessUnit ?? undefined,
       businessPartner: result.session.businessPartner ?? undefined,
       deliveryHead: result.session.deliveryHead ?? undefined,
+      canDownloadReviews: result.session.canDownloadReviews !== false,
     },
   }
 }

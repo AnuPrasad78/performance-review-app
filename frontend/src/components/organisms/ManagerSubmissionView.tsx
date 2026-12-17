@@ -8,6 +8,7 @@ import { ReviewQuestionPanel } from './ReviewQuestionPanel'
 import { ReviewScoreSelector } from '../molecules/ReviewScoreSelector'
 import { Textarea } from '../atoms/Textarea'
 import { AUTO_SAVE_DELAY_MS, useAutoSave } from '../../hooks/useAutoSave'
+import { formatInstant } from '../../lib/dates'
 import { OverallRatingPanel } from './OverallRatingPanel'
 import { ForwardCommitmentsPanel } from './ForwardCommitmentsPanel'
 import { SupportingDocumentsPanel } from './SupportingDocumentsPanel'
@@ -344,6 +345,12 @@ export function ManagerSubmissionView({
       employee attached documents; the first open fetches them. */
   const hasDocuments = !docsLoading && documents.length > 0
 
+  /** The edit trail's newest entry — "last edited by X at Y" — and the
+      rest of the trail for the expandable history. Absent until a
+      manager save has touched the review. */
+  const editHistory = data.editHistory ?? []
+  const lastEdit = editHistory[0] ?? null
+
   return (
     <div className="manager-submission" onBlur={() => autoSave.settle()}>
       <div className="form-actions wizard-actions">
@@ -354,6 +361,28 @@ export function ManagerSubmissionView({
           Schedule meeting
         </Button>
       </div>
+      {lastEdit !== null ? (
+        <Card caption="Reviewing manager" captionAccent>
+          <p className="muted" role="status">
+            Last edited by <strong>{lastEdit.name}</strong> at{' '}
+            {formatInstant(lastEdit.at)}
+            {lastEdit.viaDelegation ? ' (via delegation)' : ''}.
+          </p>
+          {editHistory.length > 1 ? (
+            <details className="edit-history">
+              <summary>Edit history ({editHistory.length})</summary>
+              <ul className="edit-history__list">
+                {editHistory.map((entry, index) => (
+                  <li key={`${entry.by}-${entry.at}-${index}`}>
+                    {entry.name} — {formatInstant(entry.at)}
+                    {entry.viaDelegation ? ' (via delegation)' : ''}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </Card>
+      ) : null}
       <Card caption="Employee self-evaluation & Manager comments" captionAccent className="manager-questions">
         {REVIEW_QUESTIONS.map((formQuestion) => (
           <ReviewQuestionPanel

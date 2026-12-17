@@ -86,6 +86,7 @@ def account(
         display_name=None,
         status=STATUS_ACTIVE,
         access_level="full",
+        can_download_reviews=True,
         business_unit=scope.business_unit if scope else None,
         business_partner=scope.business_partner if scope else None,
         delivery_head=scope.delivery_head if scope else None,

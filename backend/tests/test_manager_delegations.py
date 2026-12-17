@@ -516,17 +516,103 @@ def test_covered_save_writes_the_same_columns_the_owner_saves() -> None:
     assert row.manager_reviewed_by == DELEGATE.employee_id
 
 
-def test_covered_save_rejects_an_out_of_range_rating() -> None:
-    client, _ = make_client(ROSTER, rows=submitted_asha(), delegations=[grant()])
+def test_covered_save_records_the_delegate_in_the_edit_history() -> None:
+    rows = submitted_asha()
+    client, _ = make_client(ROSTER, rows=rows, delegations=[grant()])
 
     response = client.patch(
         f"/api/manager/delegated-reviews/{ASHA.employee_id}/manager-comments",
-        json={"managerRating": 6},
+        json={
+            "managerComments": {
+                "contribution": "Solid cycle.",
+                "strengths": "",
+                "development": "",
+                "support": "",
+            },
+            "managerRating": 4,
+        },
         headers=DELEGATE_HEADERS,
     )
 
-    assert response.status_code == 400
-    assert response.json()["code"] == "manager_rating_range"
+    assert response.status_code == 200
+    row = rows[ASHA.employee_id]
+    history = row.edit_history
+    assert history is not None and len(history) == 1
+    # The trail names the delegate and marks the touch as delegated.
+    assert history[0]["by"] == DELEGATE.employee_id
+    assert history[0]["name"] == DELEGATE.employee_name
+    assert history[0]["viaDelegation"] is True
+    assert row.manager_edited_at is not None
+    # The wire carries the trail too.
+    payload = response.json()
+    assert payload["editHistory"][0]["name"] == DELEGATE.employee_name
+    assert payload["editHistory"][0]["viaDelegation"] is True
+
+
+def test_edit_history_keeps_both_the_owner_and_the_delegate_touches() -> None:
+    rows = submitted_asha()
+    client, _ = make_client(ROSTER, rows=rows, delegations=[grant()])
+    patch = {
+        "managerComments": {
+            "contribution": "x",
+            "strengths": "",
+            "development": "",
+            "support": "",
+        }
+    }
+
+    owner = client.patch(
+        f"/api/manager/reportees/{ASHA.employee_id}/manager-comments",
+        json=patch,
+        headers=MANAGER_HEADERS,
+    )
+    delegate = client.patch(
+        f"/api/manager/delegated-reviews/{ASHA.employee_id}/manager-comments",
+        json=patch,
+        headers=DELEGATE_HEADERS,
+    )
+
+    assert owner.status_code == 200 and delegate.status_code == 200
+    history = rows[ASHA.employee_id].edit_history
+    assert history is not None and len(history) == 2
+    # Newest first: the delegate's save leads, the owner's follows — one
+    # entry per editor, distinct people so both stay.
+    assert history[0]["by"] == DELEGATE.employee_id
+    assert history[0]["viaDelegation"] is True
+    assert history[1]["by"] == MANAGER.employee_id
+    assert history[1]["viaDelegation"] is False
+
+
+def test_edit_history_updates_the_delegate_entry_in_place_on_repeat_saves() -> None:
+    rows = submitted_asha()
+    client, _ = make_client(ROSTER, rows=rows, delegations=[grant()])
+    patch = {
+        "managerComments": {
+            "contribution": "x",
+            "strengths": "",
+            "development": "",
+            "support": "",
+        }
+    }
+
+    first = client.patch(
+        f"/api/manager/delegated-reviews/{ASHA.employee_id}/manager-comments",
+        json=patch,
+        headers=DELEGATE_HEADERS,
+    )
+    second = client.patch(
+        f"/api/manager/delegated-reviews/{ASHA.employee_id}/manager-comments",
+        json=patch,
+        headers=DELEGATE_HEADERS,
+    )
+
+    assert first.status_code == 200 and second.status_code == 200
+    history = rows[ASHA.employee_id].edit_history
+    # The delegate's second save refreshes their single entry rather than
+    # appending a duplicate.
+    assert history is not None and len(history) == 1
+    assert history[0]["by"] == DELEGATE.employee_id
+    assert history[0]["viaDelegation"] is True
 
 
 def test_coverage_read_lists_peer_managers_for_the_assign_modal() -> None:

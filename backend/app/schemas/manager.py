@@ -50,11 +50,20 @@ class ManagerProgressEntry(ApiModel):
     status counts, keyed by the board's wire words in lifecycle order.
     Counts-only by design — another manager's employee rows never cross
     this wire; `teamSize` answers "how many people does this manager
-    review" without a second read."""
+    review" without a second read. The coverage pair rides the same row:
+    `delegatedCount` is how many of that manager's reportees an active
+    grant covers today, and `delegates` names the delegate(s) — blank
+    while the manager reviews their own team."""
 
     employee: RosterEmployeeOut
     team_size: int
     status_counts: dict[str, int]
+    #: How many of this manager's reportees an ACTIVE, in-window grant
+    #: covers today. 0 while the manager reviews their own team.
+    delegated_count: int = 0
+    #: The covering delegate(s)' roster names, newest grant first — the
+    #: display pair for delegated_count. Empty when nothing is covered.
+    delegates: list[str] = []
 
 
 class ManagerProgressList(ApiModel):

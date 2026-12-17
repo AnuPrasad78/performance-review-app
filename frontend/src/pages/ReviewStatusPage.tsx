@@ -22,6 +22,7 @@ import { rosterTotal } from '../lib/reviewStatusStore'
 import { saveReviewPdf } from '../lib/reviewDownloads'
 import { COMPLETION_FILTERS, type CompletionFilter } from '../lib/reviewStatusStore'
 import { useAdminStore } from '../state/AdminContext'
+import { useAuth } from '../state/AuthContext'
 import type {
   RosterFacets,
   RosterQuery,
@@ -95,6 +96,13 @@ export function ReviewStatusPage() {
   )
   const [facets, setFacets] = useState<RosterFacets | null>(null)
   const { notify } = useAdminStore()
+  const { session } = useAuth()
+  // The review-document download permission (pr_0030): the master admin set
+  // it on this admin's row — the backend refuses the exports with the one
+  // 403 word, so the page hides the buttons rather than show them to end in
+  // an error. Masters and sessions remembered before the permission landed
+  // read as allowed (the migration's own default).
+  const canDownloadReviews = session?.canDownloadReviews !== false
   const { pieBoard, tableBoard, error } = state
   const completedReviews = useCompletedReviews(tableQuery)
 
@@ -125,10 +133,15 @@ export function ReviewStatusPage() {
   /** One employee's review document: the page reads and saves a single
       profile card's PDF through the shared review downloads seam; the card
       shows the download only when the row's pill reads a past-submission
-      stage (self_evaluation_completed on, whatever the manager phase). */
+      stage (self_evaluation_completed on, whatever the manager phase) and
+      this admin carries the download permission (pr_0030). */
   const reviewActions = useMemo<ProfileReviewActions>(
     () => ({
       download: async (employee) => {
+        if (!canDownloadReviews) {
+          notify('error', 'Your admin access does not allow downloading reviews.')
+          return
+        }
         const result = await fetchEmployeeEvaluation(employee.employeeId)
         if (result.ok) {
           saveReviewPdf(result.data)
@@ -137,7 +150,7 @@ export function ReviewStatusPage() {
         notify('error', result.detail)
       },
     }),
-    [notify],
+    [notify, canDownloadReviews],
   )
 
   // The filter dropdowns serve whole-roster values once; they never change
@@ -357,11 +370,13 @@ export function ReviewStatusPage() {
             onChange: (status) => updateTableQuery({ status: status as CompletionFilter }),
           }}
           tableActions={
-            <ReviewDownloadsButton
-              count={completedReviews.count}
-              busy={completedReviews.busy}
-              onDownload={() => void downloadCompletedZips()}
-            />
+            canDownloadReviews ? (
+              <ReviewDownloadsButton
+                count={completedReviews.count}
+                busy={completedReviews.busy}
+                onDownload={() => void downloadCompletedZips()}
+              />
+            ) : null
           }
           review={reviewActions}
         />
