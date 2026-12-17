@@ -542,6 +542,22 @@ def test_covered_evaluation_read_serves_the_document() -> None:
     ]
 
 
+def test_covered_open_flips_the_lifecycle_word_for_the_delegate() -> None:
+    rows = submitted_asha()
+    row = rows[ASHA.employee_id]
+    client, _ = make_client(ROSTER, rows=rows, delegations=[grant()])
+
+    response = client.get(
+        f"/api/manager/delegated-reviews/{ASHA.employee_id}/evaluation",
+        headers=DELEGATE_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "manager_evaluation_in_progress"
+    assert row.status == "MANAGER_EVALUATION_IN_PROGRESS"
+    assert row.manager_started_at is not None
+
+
 def test_an_uncovered_manager_cannot_open_a_delegated_review() -> None:
     # Asha is the manager's OWN reportee — the delegated route still
     # refuses, object-level: this surface is coverage, not a synonym.

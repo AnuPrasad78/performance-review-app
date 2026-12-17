@@ -218,9 +218,9 @@ export function deriveReviewStatus(record: SelfEvaluationRecord): ReviewStatus {
 
 /** The stored lifecycle words as the board's vocabulary mirrors them; keyed
     by the wire word, verbatim — lib/reviewStatusStore owns the same
-    vocabulary's workflow order and filter nouns. The manager-phase entries
-    below stay for the vocabulary's completeness; the board's own display
-    folds them through reviewStatusDisplayWord before it reads this map. */
+    vocabulary's workflow order and filter nouns. All six entries render;
+    only the dead in_manager_review folds through reviewStatusDisplayWord
+    before this map is read. */
 export const REVIEW_STATUS_LABELS: Record<ReviewStatus, string> = {
   not_started: 'Self-evaluation not started',
   self_evaluation_in_progress: 'Self-evaluation in progress',
@@ -230,19 +230,19 @@ export const REVIEW_STATUS_LABELS: Record<ReviewStatus, string> = {
   manager_evaluation_completed: 'Manager evaluation completed',
 }
 
-/** The employee-facing display collapse: a row whose employee submitted —
-    self_evaluation_completed on — reads the completed word on the board no
-    matter what the manager phase is doing afterwards, matching the
-    completed tile's submitted-counting rule. The wire word itself never
-    collapses: rows, exports, and the lib layer parse and ship the stored
-    word; only what a pill renders folds. */
+/** The pill's display word: only the dead `in_manager_review` folds onto
+    self_evaluation_completed (nothing ever stores it) — the manager-phase
+    words the workflow actually moves through render as themselves, so the
+    board's pill reads Manager evaluation in progress / completed the way
+    the pie already charts them. The wire word itself never collapses:
+    rows, exports, and the lib layer parse and ship the stored word. */
 export const REVIEW_STATUS_DISPLAY_WORD: Record<ReviewStatus, ReviewStatus> = {
   not_started: 'not_started',
   self_evaluation_in_progress: 'self_evaluation_in_progress',
   self_evaluation_completed: 'self_evaluation_completed',
   in_manager_review: 'self_evaluation_completed',
-  manager_evaluation_in_progress: 'self_evaluation_completed',
-  manager_evaluation_completed: 'self_evaluation_completed',
+  manager_evaluation_in_progress: 'manager_evaluation_in_progress',
+  manager_evaluation_completed: 'manager_evaluation_completed',
 }
 
 export function reviewStatusDisplayWord(status: ReviewStatus): ReviewStatus {
@@ -251,7 +251,7 @@ export function reviewStatusDisplayWord(status: ReviewStatus): ReviewStatus {
 
 /** Fixed pill vocabulary only (ui.md §4.1): approved / pending / cancelled wash+text pairs.
     The tone follows the display word, not the stored one: the never-opened
-    word wears cancelled; everything submitted wears approved (the manager
+    word wears cancelled; both completed words wear approved (the manager
     phase never un-submits the employee's half); the still-open words wear
     pending. */
 export type ReviewStatusTone = 'approved' | 'pending' | 'cancelled'
@@ -259,6 +259,8 @@ export type ReviewStatusTone = 'approved' | 'pending' | 'cancelled'
 export function reviewStatusTone(status: ReviewStatus): ReviewStatusTone {
   const word = reviewStatusDisplayWord(status)
   if (word === 'not_started') return 'cancelled'
-  if (word === 'self_evaluation_completed') return 'approved'
+  if (word === 'self_evaluation_completed' || word === 'manager_evaluation_completed') {
+    return 'approved'
+  }
   return 'pending'
 }

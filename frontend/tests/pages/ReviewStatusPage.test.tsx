@@ -332,13 +332,12 @@ it('the pie card veils its stale numbers while a filtered read is in flight', as
     expect(fetchReviewBoardMock).toHaveBeenLastCalledWith({ page: 2, status: 'all' })
     expect(await screen.findByText('Cara Fernandes')).toBeInTheDocument()
 
-    // The Evaluation-status pill collapses: Devika's stored word is
-    // manager_evaluation_in_progress, and her row still reads the
-    // employee-facing word.
+    // The Evaluation-status pill reads the stored word: Devika's stored word
+    // is manager_evaluation_in_progress, and her row says so.
     const rows = within(screen.getByRole('table')).getAllByRole('row')
     const devikaRow = rows.find((row) => row.textContent?.includes('Devika Nair'))
     expect(devikaRow instanceof HTMLElement).toBe(true)
-    expect((devikaRow as HTMLElement).textContent).toContain('Self-evaluation completed')
+    expect((devikaRow as HTMLElement).textContent).toContain('Manager evaluation in progress')
 
     // The status filter hangs off the Evaluation status column's funnel: picking
     // one lifecycle word rides it, and the query change hands the read back

@@ -50,7 +50,7 @@ from app.schemas.delegations import (
 from app.schemas.manager import ManagerCommentsPatch
 from app.schemas.self_evaluation import SelfEvaluationOut
 from app.services.mail import send_delegation_bp_notice, send_delegation_notice
-from app.services.manager_view import save_columns, submit_columns
+from app.services.manager_view import open_for_review, save_columns, submit_columns
 from app.services.roster_mapping import to_row
 from app.services.self_evaluation import (
     PAST_SUBMISSION_WORDS,
@@ -468,6 +468,7 @@ async def delegated_evaluation(
     if evaluation is None or evaluation.status.lower() not in PAST_SUBMISSION_WORDS:
         raise _review_not_submitted()
     cycle = await current_cycle(cycle_repository)
+    open_for_review(evaluation, cycle)
     return render_document(employee, cycle, evaluation)
 
 
