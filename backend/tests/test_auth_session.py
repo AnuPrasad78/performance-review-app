@@ -135,6 +135,7 @@ def test_off_roster_master_admin_still_signs_in() -> None:
         "email": "console.admin@emids.com",
         "role": "master_admin",
         "accessLevel": "full",
+        "canDownloadReviews": True,
     }
 
 

@@ -158,17 +158,23 @@ async def read_manager_progress(
     cycle_repository: Annotated[
         ReviewCycleRepository, Depends(get_review_cycle_repository)
     ],
+    delegation_repository: Annotated[
+        ManagerDelegationRepository,
+        Depends(get_manager_delegation_repository),
+    ],
 ) -> ManagerProgressList:
     """The Manager Progress tab's read: the direct reports who are
-    themselves reporting managers, each beside their team's status counts.
-    The role gate is the same get_manager_user every /manager route stacks
-    (a plain manager passing it finds their list empty — no special gate
-    for this one), and the window gate is the router-level one every
+    themselves reporting managers, each beside their team's status counts
+    and their active coverage (how many reportees a delegate covers, and
+    who). The role gate is the same get_manager_user every /manager route
+    stacks (a plain manager passing it finds their list empty — no special
+    gate for this one), and the window gate is the router-level one every
     /manager data route shares."""
     return await manager_progress.manager_progress(
         user,
         employee_repository=employee_repository,
         cycle_repository=cycle_repository,
+        delegation_repository=delegation_repository,
     )
 
 

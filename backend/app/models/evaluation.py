@@ -79,6 +79,11 @@ EVALUATION_STATUSES = (
     STATUS_MANAGER_EVALUATION_COMPLETED,
 )
 
+#: The edit trail's depth cap — the list keeps the newest entries and drops
+#: the oldest beyond this. A display list, not an audit ledger: twenty
+#: touches answer "who worked on this and when" without growing unbounded.
+EDIT_HISTORY_LIMIT = 20
+
 
 class Evaluation(Base):
     __tablename__ = "evaluations"
@@ -155,6 +160,20 @@ class Evaluation(Base):
             ondelete="RESTRICT",
             onupdate="CASCADE",
         )
+    )
+    #: The append-only edit trail of the manager phase — one entry per save
+    #: or submit of the manager columns, owner or delegate alike. Each entry
+    #: is {"by": employee_id, "name": roster name at edit time, "at": UTC
+    #: timestamp, "viaDelegation": bool}; the name is denormalized so the
+    #: display list survives roster renames. Newest first, capped at
+    #: EDIT_HISTORY_LIMIT entries. Nullable: rows written before pr_0029
+    #: carry no history until a save touches them.
+    edit_history: Mapped[list | None] = mapped_column(JSONB())
+    #: The newest edit_history entry's timestamp as a plain column — the
+    #: "last edited at" the board and detail views display without parsing
+    #: JSON. Set on every manager save/submit; nullable like the history.
+    manager_edited_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True)
     )
     forward_commitments: Mapped[list] = mapped_column(JSONB())
     #: The manager's per-row words on the goal sheet — a parallel array to

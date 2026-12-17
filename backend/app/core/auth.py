@@ -358,6 +358,11 @@ class ConsoleAccess:
     level: str
     can_edit_users: bool
     can_upload_users: bool
+    #: pr_0030: whether the persona may download employees' evaluation
+    #: forms — the review status page's bulk ZIP and the profile card's
+    #: per-employee PDF. Masters are true by definition (configuration
+    #: outranks the table); a DB admin reads their row's column.
+    can_download_reviews: bool
     #: pr_0023/pr_0024: the persona's data scope — the three words every
     #: employee-data surface narrows to, matched as comma-tokens (the roster
     #: cells are ", "-joined lists). None = no constraint on that dimension;
@@ -385,6 +390,7 @@ async def console_access_for(
             level=ACCESS_LEVEL_FULL,
             can_edit_users=True,
             can_upload_users=True,
+            can_download_reviews=True,
             business_unit=None,
             business_partner=None,
             delivery_head=None,
@@ -395,6 +401,9 @@ async def console_access_for(
         level=level,
         can_edit_users=level != ACCESS_LEVEL_VIEW_ONLY,
         can_upload_users=level == ACCESS_LEVEL_FULL,
+        can_download_reviews=(
+            account.can_download_reviews if account is not None else True
+        ),
         business_unit=account.business_unit if account is not None else None,
         business_partner=account.business_partner if account is not None else None,
         delivery_head=account.delivery_head if account is not None else None,
@@ -428,6 +437,26 @@ async def get_upload_users_access(
         raise AppError(
             "Your admin access does not allow uploading users.",
             code="upload_users_forbidden",
+            status_code=403,
+        )
+    return user
+
+
+async def get_download_reviews_access(
+    user: Annotated[AuthUser, Depends(get_admin_user)],
+    admin_accounts: Annotated[AdminAccountRepository, Depends(get_admin_account_repository)],
+) -> AuthUser:
+    """The review-document download gate (pr_0030): the review status
+    page's bulk ZIP and the profile card's per-employee PDF answer the one
+    403 word when the admin's row carries the permission off. Masters pass
+    untouched — configuration outranks the table, the same rule the scope
+    words follow. Stacks get_admin_user, so a route taking only this
+    dependency keeps the console gate."""
+    access = await console_access_for(user, admin_accounts)
+    if not access.can_download_reviews:
+        raise AppError(
+            "Your admin access does not allow downloading reviews.",
+            code="download_reviews_forbidden",
             status_code=403,
         )
     return user

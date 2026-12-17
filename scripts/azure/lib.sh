@@ -51,12 +51,21 @@ password_sign_in_enabled() { [[ ${PASSWORD_SIGN_IN:-false} == true ]]; }
 # dispatch heartbeat (backend/app/core/scheduler.py).
 scheduled_reminders_enabled() { [[ ${SCHEDULED_REMINDERS:-false} == true ]]; }
 
+# The AI document summaries' providers (backend/app/core/ai), in fallback
+# order: each is on when this environment names its model, and its API key
+# lives in Key Vault.
+ai_gateway_enabled() { [[ -n ${AI_GATEWAY_MODEL:-} ]]; }
+ai_openai_enabled() { [[ -n ${AI_OPENAI_MODEL:-} ]]; }
+
 # Fail before touching Azure when the settings cannot produce a bootable app
 # (mirrors the validators in backend/app/core/config.py).
 validate_settings() {
   local errs=()
   if sso_enabled && [[ -z ${ENTRA_TENANT_ID:-} ]]; then
     errs+=("ENTRA_CLIENT_ID is set but ENTRA_TENANT_ID is empty")
+  fi
+  if ai_gateway_enabled && [[ -z ${AI_GATEWAY_BASE_URL:-} ]]; then
+    errs+=("AI_GATEWAY_MODEL is set but AI_GATEWAY_BASE_URL is empty")
   fi
   if [[ $APP_ENVIRONMENT == prod ]] && ! sso_enabled; then
     errs+=("APP_ENVIRONMENT=prod requires SSO: set ENTRA_TENANT_ID and ENTRA_CLIENT_ID (the API refuses to boot without them)")
@@ -76,6 +85,8 @@ api_secret_names() {
   sso_enabled && echo entra-client-secret
   password_sign_in_enabled && echo provision-password
   scheduled_reminders_enabled && echo dispatch-token
+  ai_gateway_enabled && echo ai-gateway-api-key
+  ai_openai_enabled && echo ai-openai-api-key
   return 0
 }
 secret_setting() {
@@ -85,6 +96,8 @@ secret_setting() {
     entra-client-secret) echo PR_ENTRA_CLIENT_SECRET ;;
     provision-password) echo PR_PROVISION_PASSWORD ;;
     dispatch-token) echo PR_DISPATCH_TOKEN ;;
+    ai-gateway-api-key) echo PR_AI_GATEWAY_API_KEY ;;
+    ai-openai-api-key) echo PR_AI_OPENAI_API_KEY ;;
     *) die "no setting is mapped to secret '$1'" ;;
   esac
 }

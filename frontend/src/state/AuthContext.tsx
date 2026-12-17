@@ -39,6 +39,7 @@ function sessionFromWire(wire: SessionWire): AuthSession {
     businessUnit: wire.businessUnit ?? undefined,
     businessPartner: wire.businessPartner ?? undefined,
     deliveryHead: wire.deliveryHead ?? undefined,
+    canDownloadReviews: wire.canDownloadReviews !== false,
   }
 }
 
@@ -51,7 +52,8 @@ function sameSession(a: AuthSession | null, b: AuthSession): boolean {
     a.accessLevel === b.accessLevel &&
     a.businessUnit === b.businessUnit &&
     a.businessPartner === b.businessPartner &&
-    a.deliveryHead === b.deliveryHead
+    a.deliveryHead === b.deliveryHead &&
+    a.canDownloadReviews === b.canDownloadReviews
   )
 }
 
@@ -149,6 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             businessUnit: result.account.businessUnit,
             businessPartner: result.account.businessPartner,
             deliveryHead: result.account.deliveryHead,
+            canDownloadReviews: result.account.canDownloadReviews,
           }
           saveSession(next)
           // Synchronous, not effect-only: the sign-in handler's own follow-up

@@ -34,6 +34,10 @@ class AdminUserOut(ApiModel):
     business_unit: str | None = None
     business_partner: str | None = None
     delivery_head: str | None = None
+    #: pr_0030 — whether the admin may download employees' evaluation forms
+    #: (the review status page's bulk ZIP and the profile card's PDF).
+    #: Masters are full by definition; every config row reads true.
+    can_download_reviews: bool = True
     #: None for config rows — configuration has no creator the app knows.
     created_by: str | None = None
     created_at: datetime.datetime | None = None
@@ -57,10 +61,17 @@ class AdminUserCreateRequest(ApiModel):
     business_unit: str | None = None
     business_partner: str | None = None
     delivery_head: str | None = None
+    #: pr_0030 — whether the new admin may download employees' evaluation
+    #: forms; true is the create-time default, so a bare create behaves
+    #: exactly as before.
+    can_download_reviews: bool = True
 
 
 class AdminUserAccessRequest(ApiModel):
     access_level: AccessLevel
+    #: pr_0030 — the download permission rides the same dialog: the master
+    #: flips it alongside the ladder word, one request records both.
+    can_download_reviews: bool = True
 
 
 class AdminUserScopeRequest(ApiModel):

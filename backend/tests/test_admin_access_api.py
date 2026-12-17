@@ -276,7 +276,11 @@ def test_access_change_updates_the_row_and_records_the_ledger() -> None:
     assert accounts.rows[0].access_level == "full"
     assert len(activity.recorded) == 1
     assert activity.recorded[0]["action"] == "admin_access_updated"
-    assert activity.recorded[0]["detail"] == {"email": ADMIN, "accessLevel": "full"}
+    assert activity.recorded[0]["detail"] == {
+        "email": ADMIN,
+        "accessLevel": "full",
+        "canDownloadReviews": True,
+    }
 
 
 def test_access_change_of_an_unknown_id_is_a_missing_404() -> None:

@@ -1,7 +1,8 @@
 import { useMemo, type ReactNode } from 'react'
+import clockIcon from '../../assets/clock.svg'
+import warningTriangleIcon from '../../assets/warning-triangle.svg'
 import { formatIsoDate } from '../../lib/dates'
 import { greetingFor } from '../../lib/greeting'
-import type { ManagerBoardFacetKey, ManagerBoardFacets } from '../../lib/managerBoardFilters'
 import type { DelegatedReviewWire, ReviewStatus, ReviewStatusWire } from '../../lib/types'
 
 export interface ManagerOverviewHeaderProps {
@@ -11,6 +12,10 @@ export interface ManagerOverviewHeaderProps {
   /** The page's tab buttons, rendered between the donut cards and the
       filter zone — the page owns them, the header only places the row. */
   toolbar?: ReactNode
+  /** The page's status notice (the delegation strip), placed between the
+      greeting and the donut cards — the page owns it, the header only
+      places it. */
+  notice?: ReactNode
   /** The whole direct-report team, the read every count and facet option
       derives from — never the narrowed slice. */
   reportees: readonly ReviewStatusWire[]
@@ -18,21 +23,13 @@ export interface ManagerOverviewHeaderProps {
   delegated: readonly DelegatedReviewWire[]
   /** The manager-review window's end, from the cycle's published calendar. */
   dueDate: string | null
-  /** The filter zone (tiles, chips) speaks for the team board only — the
-      delegated tab renders the overview without it. */
+  /** The filter zone (tiles) speaks for the team board only — the delegated
+      tab renders the overview without it. */
   filtersShown: boolean
-  /** The team search lives on the board card now; the header keeps only
-      the clear button's reset of it. */
-  onQueryChange: (query: string) => void
-  facets: ManagerBoardFacets
-  onFacetChange: (facet: ManagerBoardFacetKey, value: string) => void
   /** The board's active server-side status filter — the stored words the
       board is narrowed to, or null for the whole team. */
   activeStatuses: readonly ReviewStatus[] | null
   onSelectStatuses: (statuses: readonly ReviewStatus[] | null) => void
-  /** The "Delegated to me" tile is a jump to the covered board, not a
-      status filter — the delegated reviews are a separate read. */
-  onOpenDelegated: () => void
 }
 
 export interface OverviewDonutSegment {
@@ -65,16 +62,13 @@ const DONUT_GAP_PCT = 0.9
 export function ManagerOverviewHeader({
   managerName,
   toolbar,
+  notice,
   reportees,
   delegated,
   dueDate,
   filtersShown,
-  onQueryChange,
-  facets,
-  onFacetChange,
   activeStatuses,
   onSelectStatuses,
-  onOpenDelegated,
 }: ManagerOverviewHeaderProps) {
   const greeting = useMemo(() => greetingFor(managerName ?? 'Your team', new Date()), [managerName])
 
@@ -122,16 +116,6 @@ export function ManagerOverviewHeader({
     return tally
   }, [delegated])
 
-  const facetOptions = useMemo(
-    () => ({
-      account: uniqueValues(reportees, (employee) => employee.currentAccount),
-      project: uniqueValues(reportees, (employee) => employee.project),
-      businessUnit: uniqueValues(reportees, (employee) => employee.businessUnit),
-      location: uniqueValues(reportees, (employee) => employee.location),
-    }),
-    [reportees],
-  )
-
   if (reportees.length === 0) return null
 
   const total = reportees.length
@@ -162,17 +146,14 @@ export function ManagerOverviewHeader({
       <div className="mgr-overview__top">
         <div className="mgr-overview__intro">
           <h1>{greeting}</h1>
-          <p>Track your team's reviews from submission to sign-off.</p>
+          <p>Get an overview of your team's review progress and sign-off status.</p>
         </div>
         <div className="mgr-overview__progress">
           <div className="mgr-overview__progress-head">
-            <b>Employee self-evaluations submitted</b>
-            <span>
-              <b>
-                {submitted} / {total}
-              </b>{' '}
-              <b className="mgr-overview__progress-pct">{submittedPercent}%</b>
-            </span>
+            <b>Submitted self-evaluations</b>
+            <b>
+              {submitted} / {total}
+            </b>
           </div>
           <div
             role="img"
@@ -181,16 +162,23 @@ export function ManagerOverviewHeader({
           >
             <div className="mgr-overview__progress-fill" style={{ width: `${submittedPercent}%` }} />
           </div>
-          <span className="mgr-overview__progress-note">
-            {total - submitted} employee{total - submitted === 1 ? '' : 's'} still to submit
-          </span>
+          <b className="mgr-overview__progress-pct">{submittedPercent}%</b>
           {dueDate !== null ? (
             <span className="mgr-overview__progress-due">
-              Manager reviews due {formatIsoDate(dueDate.slice(0, 10))}
+              <img aria-hidden="true" src={clockIcon} width={16} height={16} alt="" />
+              Manager reviews due <b>{formatIsoDate(dueDate.slice(0, 10))}</b>
             </span>
           ) : null}
+          <span className="mgr-overview__progress-note">
+            <img aria-hidden="true" src={warningTriangleIcon} width={16} height={16} alt="" />
+            <b>
+              {total - submitted} employee{total - submitted === 1 ? '' : 's'}
+            </b>{' '}
+            still to submit
+          </span>
         </div>
       </div>
+      {notice !== undefined ? notice : null}
       <div className="mgr-overview__cards">
         <DonutCard
           title="Your reviews"
@@ -250,58 +238,6 @@ export function ManagerOverviewHeader({
                 </button>
               )
             })}
-            <button
-              type="button"
-              className="mgr-overview__tile mgr-overview__tile--delegated"
-              onClick={onOpenDelegated}
-            >
-              <span className="mgr-overview__tile-num">{delegated.length}</span>
-              <span className="mgr-overview__tile-label">Delegated to me</span>
-            </button>
-          </div>
-          <div className="mgr-overview__chips">
-            <FacetChip
-              label="Account"
-              value={facets.account}
-              options={facetOptions.account}
-              onChange={(value) => onFacetChange('account', value)}
-            />
-            <FacetChip
-              label="Project"
-              value={facets.project}
-              options={facetOptions.project}
-              onChange={(value) => onFacetChange('project', value)}
-            />
-            <FacetChip
-              label="Business Unit"
-              value={facets.businessUnit}
-              options={facetOptions.businessUnit}
-              onChange={(value) => onFacetChange('businessUnit', value)}
-            />
-            <FacetChip
-              label="Location"
-              value={facets.location}
-              options={facetOptions.location}
-              onChange={(value) => onFacetChange('location', value)}
-            />
-            <button
-              type="button"
-              className="mgr-overview__clear"
-              aria-label="Clear filters"
-              onClick={() => {
-                onFacetChange('account', '')
-                onFacetChange('project', '')
-                onFacetChange('businessUnit', '')
-                onFacetChange('location', '')
-                onSelectStatuses(null)
-                onQueryChange('')
-              }}
-            >
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M3 5h14l-5.5 7v6l-3-2v-4L3 5z" />
-                <path d="M17 14l4 4m0-4l-4 4" />
-              </svg>
-            </button>
           </div>
         </>
       ) : null}
@@ -311,18 +247,6 @@ export function ManagerOverviewHeader({
 
 function tileMatches(tile: readonly ReviewStatus[], active: readonly ReviewStatus[] | null): boolean {
   return active !== null && tile.length === active.length && tile.every((status) => active.includes(status))
-}
-
-function uniqueValues(
-  reportees: readonly ReviewStatusWire[],
-  read: (employee: ReviewStatusWire['employee']) => string,
-): readonly string[] {
-  const values = new Set<string>()
-  for (const reportee of reportees) {
-    const value = read(reportee.employee).trim()
-    if (value !== '') values.add(value)
-  }
-  return [...values].sort((a, b) => a.localeCompare(b))
 }
 
 export function DonutCard({
@@ -381,33 +305,5 @@ export function DonutCard({
         </div>
       </div>
     </div>
-  )
-}
-
-function FacetChip({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string
-  value: string
-  options: readonly string[]
-  onChange: (value: string) => void
-}) {
-  return (
-    <label className="mgr-overview__facet">
-      <select value={value} aria-label={`Filter by ${label.toLowerCase()}`} onChange={(event) => onChange(event.target.value)}>
-        <option value="">{label}</option>
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-        <path d="M6 9l6 6 6-6" />
-      </svg>
-    </label>
   )
 }

@@ -8,6 +8,7 @@ import type {
   AdminUsersResult,
   CycleSettings,
   CycleSettingsResult,
+  EditHistoryEntryWire,
   Employee,
   EmployeeListResult,
   EmployeePatch,
@@ -231,6 +232,7 @@ function sessionFrom(value: unknown): SessionWire | null {
       typeof value.deliveryHead === 'string' && value.deliveryHead !== ''
         ? value.deliveryHead
         : null,
+    canDownloadReviews: value.canDownloadReviews === true,
   }
 }
 
@@ -291,6 +293,29 @@ export function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
   if (!(value.submittedAt === null || typeof value.submittedAt === 'string')) return null
   if (!(value.employeeSignedAt === null || typeof value.employeeSignedAt === 'string')) return null
   if (!(value.lastSavedAt === null || typeof value.lastSavedAt === 'string')) return null
+  // The manager edit trail: absent/null until a manager save has touched
+  // the row; each entry carries who, when, and whether it rode a
+  // delegation. Malformed entries are dropped, not fatal.
+  let editHistory: EditHistoryEntryWire[] | null = null
+  if (Array.isArray(value.editHistory)) {
+    const entries = value.editHistory.flatMap((entry: unknown) =>
+      isRecord(entry) &&
+      typeof entry.by === 'string' &&
+      typeof entry.name === 'string' &&
+      typeof entry.at === 'string' &&
+      (entry.viaDelegation === undefined || typeof entry.viaDelegation === 'boolean')
+        ? [
+            {
+              by: entry.by,
+              name: entry.name,
+              at: entry.at,
+              viaDelegation: entry.viaDelegation === true,
+            },
+          ]
+        : [],
+    )
+    editHistory = entries
+  }
   return {
     employee,
     status,
@@ -325,6 +350,11 @@ export function selfEvaluationFrom(value: unknown): SelfEvaluationWire | null {
     commitmentsEditable: value.commitmentsEditable,
     managerWindowOpen: value.managerWindowOpen ?? false,
     lastSavedAt: value.lastSavedAt,
+    editHistory,
+    managerEditedAt:
+      value.managerEditedAt === null || typeof value.managerEditedAt === 'string'
+        ? value.managerEditedAt
+        : null,
   }
 }
 
@@ -1422,6 +1452,7 @@ function adminUserFrom(value: unknown): AdminUserRecord | null {
     businessUnit: optionalString('businessUnit'),
     businessPartner: optionalString('businessPartner'),
     deliveryHead: optionalString('deliveryHead'),
+    canDownloadReviews: value.canDownloadReviews !== false,
     createdBy: optionalString('createdBy'),
     createdAt: optionalString('createdAt'),
     deactivatedAt: optionalString('deactivatedAt'),
@@ -1488,13 +1519,23 @@ export async function createAdminUser(
   businessUnit?: string,
   businessPartner?: string,
   deliveryHead?: string,
+  /** pr_0030 — whether the new admin may download employees' evaluation
+      forms; true is the create-time default. */
+  canDownloadReviews: boolean = true,
 ): Promise<AdminUserActionResult> {
   let response: Response
   try {
     response = await apiFetch('/api/admin-users', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, accessLevel, businessUnit, businessPartner, deliveryHead }),
+      body: JSON.stringify({
+        email,
+        accessLevel,
+        businessUnit,
+        businessPartner,
+        deliveryHead,
+        canDownloadReviews,
+      }),
     })
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
@@ -1650,13 +1691,16 @@ export async function setAdminUserScope(
 export async function setAdminUserAccess(
   adminAccountId: number,
   accessLevel: AdminAccessLevel,
+  /** pr_0030 — the download permission rides the same dialog: the master
+      flips it alongside the ladder word, one request records both. */
+  canDownloadReviews: boolean = true,
 ): Promise<AdminUserActionResult> {
   let response: Response
   try {
     response = await apiFetch(`/api/admin-users/${adminAccountId}/access`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accessLevel }),
+      body: JSON.stringify({ accessLevel, canDownloadReviews }),
     })
   } catch {
     return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }

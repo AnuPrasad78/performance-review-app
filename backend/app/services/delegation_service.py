@@ -460,5 +460,11 @@ async def covered_save(
         raise _review_not_submitted()
     cycle = await current_cycle(cycle_repository)
     return save_columns(
-        employee, cycle, evaluation, patch, reviewed_by=user.employee_id
+        employee,
+        cycle,
+        evaluation,
+        patch,
+        reviewed_by=user.employee_id,
+        reviewer_name=user.name,
+        via_delegation=True,
     )

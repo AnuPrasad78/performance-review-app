@@ -29,6 +29,8 @@ the admin board:
 import datetime
 from typing import cast
 
+from pydantic import ValidationError
+
 from app.core.auth import AuthUser, EmployeeScope, assert_employee_in_scope
 from app.core.config import Settings
 from app.core.errors import AppError
@@ -51,6 +53,7 @@ from app.repositories.review_cycle_repository import ReviewCycleRepository
 from app.schemas.paging import Paging
 from app.schemas.self_evaluation import (
     BoardStatus,
+    EditHistoryEntry,
     FormStatusOut,
     ForwardCommitmentOut,
     QuestionResponses,
@@ -190,6 +193,22 @@ def _last_saved_at(evaluation: Evaluation | None) -> datetime.datetime | None:
     return evaluation.updated_at
 
 
+def _edit_history(evaluation: Evaluation | None) -> list[EditHistoryEntry] | None:
+    """The manager phase's edit trail, wire form. None until a save has
+    touched the row (pre-pr_0029 rows carry no history); the stored
+    entries parse into the wire model — a malformed entry is dropped
+    rather than breaking the read."""
+    if evaluation is None or not evaluation.edit_history:
+        return None
+    entries: list[EditHistoryEntry] = []
+    for raw in evaluation.edit_history:
+        try:
+            entries.append(EditHistoryEntry.model_validate(raw))
+        except ValidationError:
+            continue
+    return entries
+
+
 def _commitments_editable(evaluation: Evaluation | None, cycle: ReviewCycle) -> bool:
     if evaluation is None or evaluation.status in _SELF_EVAL_ACTIVE:
         # The open review's commitments live inside the submission window:
@@ -261,6 +280,10 @@ def render_document(
         status=_board_status(evaluation),
         goal_submission_deadline=cycle.goal_submission_deadline,
         last_saved_at=_last_saved_at(evaluation),
+        edit_history=_edit_history(evaluation),
+        manager_edited_at=(
+            evaluation.manager_edited_at if evaluation is not None else None
+        ),
     )
 
 

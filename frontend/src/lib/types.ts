@@ -326,6 +326,10 @@ export interface SessionWire {
   businessUnit?: string | null
   businessPartner?: string | null
   deliveryHead?: string | null
+  /** pr_0030 — whether the persona may download employees' evaluation
+      forms (the review status page's bulk ZIP and the profile card's PDF);
+      console personas only — the backend omits it for employees. */
+  canDownloadReviews?: boolean | null
 }
 
 export type SessionApiResult =
@@ -385,6 +389,21 @@ export interface SelfEvaluationWire {
   /** The stored row's updated_at — the "last draft saved" stamp the client
       displays. None until the first save opened a row. */
   lastSavedAt: string | null
+  /** One touch of the manager columns on this review — who, when, and
+      whether the touch rode a delegation. Newest first; absent until a
+      manager save has touched the row. */
+  editHistory?: EditHistoryEntryWire[] | null
+  /** The newest editHistory entry's timestamp — the "last edited at" the
+      manager views display. */
+  managerEditedAt?: string | null
+}
+
+/** Wire mirror of schemas/self_evaluation.EditHistoryEntry. */
+export interface EditHistoryEntryWire {
+  by: string
+  name: string
+  at: string
+  viaDelegation: boolean
 }
 
 export type SelfEvaluationApiResult =
@@ -679,6 +698,12 @@ export interface ManagerProgressEntry {
   employee: Employee
   teamSize: number
   statusCounts: Record<string, number>
+  /** How many of this manager's reportees an active coverage grant
+      covers today — 0 while the manager reviews their own team. */
+  delegatedCount?: number
+  /** The covering delegate(s)' names, newest grant first — the display
+      pair for delegatedCount. Empty when nothing is covered. */
+  delegates?: string[]
 }
 
 export type ManagerProgressResult =
@@ -764,6 +789,10 @@ export interface AdminUserRecord {
   businessUnit: string | null
   businessPartner: string | null
   deliveryHead: string | null
+  /** pr_0030 — whether the admin may download employees' evaluation forms
+      (the review status page's bulk ZIP and the profile card's PDF).
+      Masters are true by definition; every config row reads true. */
+  canDownloadReviews: boolean
   createdBy: string | null
   createdAt: string | null
   deactivatedAt: string | null

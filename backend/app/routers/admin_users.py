@@ -87,6 +87,7 @@ async def create_admin_user(
         payload.business_unit,
         payload.business_partner,
         payload.delivery_head,
+        payload.can_download_reviews,
         master,
         admin_accounts,
         employees,
@@ -103,6 +104,7 @@ async def create_admin_user(
             "businessUnit": account.business_unit,
             "businessPartner": account.business_partner,
             "deliveryHead": account.delivery_head,
+            "canDownloadReviews": account.can_download_reviews,
         },
     )
     return admin_row(account)
@@ -121,16 +123,25 @@ async def set_admin_user_access(
     ],
 ) -> AdminUserOut:
     """Move an admin along the Users-surface ladder (view_only / edit /
-    full). The change applies at the admin's next request — every capability
-    gate re-reads the column."""
+    full) and set the review-document download permission (pr_0030) — the
+    dialog submits both words. The change applies at the admin's next
+    request — every capability gate re-reads the column."""
     account = await set_admin_access(
-        admin_account_id, payload.access_level, master, admin_accounts
+        admin_account_id,
+        payload.access_level,
+        payload.can_download_reviews,
+        master,
+        admin_accounts,
     )
     await record(
         activity_repository,
         master,
         ACTION_ADMIN_ACCESS_UPDATED,
-        detail={"email": account.email, "accessLevel": account.access_level},
+        detail={
+            "email": account.email,
+            "accessLevel": account.access_level,
+            "canDownloadReviews": account.can_download_reviews,
+        },
     )
     return admin_row(account)
 

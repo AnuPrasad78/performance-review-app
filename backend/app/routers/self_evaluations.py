@@ -13,6 +13,13 @@ scope. The per-employee
 reads (the profile card's form status and document) carry the scope
 explicitly and answer the one 403 word (employee_out_of_scope) when the
 target employee answers no token of it.
+
+The review-document download permission (pr_0030): the bulk export reads
+(the count and the document list) and the per-employee document read stack
+get_download_reviews_access — the admin whose row carries the permission
+off answers the one 403 word (download_reviews_forbidden); masters pass
+untouched. The board reads and the status CSV export stay ungated — the
+permission covers the evaluation forms, not the board's own views.
 """
 
 from dataclasses import replace
@@ -23,6 +30,7 @@ from fastapi import APIRouter, Depends, Response
 from app.core.auth import (
     AuthUser,
     EmployeeScope,
+    get_download_reviews_access,
     get_employee_scope,
     get_roster_user,
 )
@@ -130,6 +138,7 @@ async def export_review_status_csv(
 
 @router.get("/evaluations/export/count", response_model=CompletedReviewCount)
 async def count_completed_reviews(
+    _download: Annotated[AuthUser, Depends(get_download_reviews_access)],
     scope: Annotated[EmployeeScope, Depends(get_employee_scope)],
     employee_repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
     cycle_repository: Annotated[ReviewCycleRepository, Depends(get_review_cycle_repository)],
@@ -145,6 +154,7 @@ async def count_completed_reviews(
 
 @router.get("/evaluations/export", response_model=ReviewDocumentList)
 async def export_completed_reviews(
+    _download: Annotated[AuthUser, Depends(get_download_reviews_access)],
     scope: Annotated[EmployeeScope, Depends(get_employee_scope)],
     employee_repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
     cycle_repository: Annotated[ReviewCycleRepository, Depends(get_review_cycle_repository)],
@@ -233,6 +243,7 @@ async def read_employee_form_status(
 @router.get("/evaluations/{employee_id}", response_model=SelfEvaluationOut)
 async def read_employee_evaluation(
     employee_id: str,
+    _download: Annotated[AuthUser, Depends(get_download_reviews_access)],
     scope: Annotated[EmployeeScope, Depends(get_employee_scope)],
     employee_repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
     evaluation_repository: Annotated[EvaluationRepository, Depends(get_evaluation_repository)],

@@ -50,22 +50,17 @@ class ForwardCommitmentOut(ApiModel):
     #: Write-safe: the service's persistence drops this key when the EMPLOYEE
     #: PATCH stores the rows, and the manager's saves write the column.
     manager_comment: str | None = None
-    #: The manager's word on the row — joined by the read boundary from
-    #: evaluations.manager_commitment_comments (index i speaks for row i).
-    #: Write-safe: the service's persistence drops this key when the EMPLOYEE
-    #: PATCH stores the rows, and the manager's saves write the column.
-    #: The manager's word on the row — joined by the read boundary from
-    #: evaluations.manager_commitment_comments (index i speaks for row i).
-    #: Write-safe: the service's persistence drops this key when the EMPLOYEE
-    #: PATCH stores the rows, and the manager's saves write the column.
-    #: The manager's word on the row — joined by the read boundary from
-    #: evaluations.manager_commitment_comments (index i speaks for row i).
-    #: Write-safe: the service's persistence drops this key when the EMPLOYEE
-    #: PATCH stores the rows, and the manager's saves write the column.
-    #: The manager's word on the row — joined by the read boundary from
-    #: evaluations.manager_commitment_comments (index i speaks for row i).
-    #: Write-safe: the service's persistence drops this key when the EMPLOYEE
-    #: PATCH stores the rows, and the manager's saves write the column.
+
+
+class EditHistoryEntry(ApiModel):
+    """One touch of the manager columns on a review — who, when, and
+    whether the touch rode a delegation. The name is denormalized at
+    edit time so the display list survives roster renames."""
+
+    by: str
+    name: str
+    at: datetime.datetime
+    via_delegation: bool = False
 
 
 class SelfEvaluationOut(ApiModel):
@@ -119,6 +114,14 @@ class SelfEvaluationOut(ApiModel):
     #: shows as "Draft saved at / Auto saved at". None until a row exists;
     #: the server is the only honest source, the client clock is not.
     last_saved_at: datetime.datetime | None = None
+    #: The manager phase's edit trail — one entry per save/submit of the
+    #: manager columns, newest first. Each entry carries the editor's
+    #: roster name, the UTC timestamp, and whether the touch rode a
+    #: delegation. None until a save touches the row (pre-pr_0029 rows).
+    edit_history: list[EditHistoryEntry] | None = None
+    #: The newest edit_history entry's timestamp — the "last edited at"
+    #: the manager views display without parsing the trail.
+    manager_edited_at: datetime.datetime | None = None
 
 
 class ReviewStatusEntry(ApiModel):
