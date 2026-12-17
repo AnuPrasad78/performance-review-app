@@ -383,11 +383,11 @@ def _email_template(
         '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" '
         f'style="background-color:{_BODY_BG};color:#25313f;">'
         '<tr><td align="center" style="padding:0 12px;">'
-        '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" '
-        'style="max-width:640px;">'
+        '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="640" '
+        'style="width:640px;max-width:640px;">'
         + _header_chrome(slot)
         + _hero_row(hero_name, slot)
-        + '<tr><td style="background-color:#ffffff;padding:36px 28px 40px;">'
+        + '<tr><td style="background-color:#ffffff;padding:36px 40px 40px;">'
         + band_html
         + '<div style="font-family:'
         + _FONT_STACK
