@@ -70,11 +70,7 @@ export function RatingScaleInfo() {
             .map((entry) => (
               <div key={entry.value} className="rating-info__row">
                 <span className="mono rating-info__value">{entry.value}</span>
-                <span>
-                  <strong className="rating-info__name">{entry.name}</strong>
-                  {' — '}
-                  {entry.description}
-                </span>
+                <strong className="rating-info__name">{entry.name}</strong>
               </div>
             ))}
           <p className="rating-info__note muted">

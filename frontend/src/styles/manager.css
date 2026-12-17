@@ -994,10 +994,11 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
-/* hover keeps the dark-glass recipe itself — no brightening */
+/* hover deepens the glass itself — same translucent white raised 8% → 16% */
 .theme-manager .mgr-overview__tile:hover:not(.mgr-overview__tile--active) {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.16);
   border-color: rgba(255, 255, 255, 0.16);
 }
 .theme-manager .mgr-overview__tile--active {
@@ -1097,7 +1098,7 @@
   margin: 0 0 4px;
   font-size: 14px;
   font-weight: 400;
-  color: #0e0e0e;
+  color:#5b6b7a;
 }
 .theme-manager .reportees-board__search-box {
   flex: 1 1 auto;
