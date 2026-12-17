@@ -23,6 +23,8 @@
 
   --green: #45bda0;
   --green-wash: #e8f5f0;
+  /* save-acknowledgement chip text on the green wash */
+  --green-deep: #1e7a5f;
   /* green submitted-state announcement chip (hero submitted spec) */
   --submitted-green: #3ad652;
   --submitted-wash: rgba(11, 145, 31, 0.2);

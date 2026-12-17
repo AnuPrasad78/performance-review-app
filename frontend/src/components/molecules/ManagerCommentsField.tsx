@@ -1,5 +1,6 @@
 import { FormField } from './FormField'
 import { Textarea } from '../atoms/Textarea'
+import { SaveStatusChip, type SaveChipState } from './SaveStatusChip'
 import type { AssessmentQuestionId } from '../../lib/types'
 
 export interface ManagerCommentsFieldProps {
@@ -9,6 +10,9 @@ export interface ManagerCommentsFieldProps {
   onChange: (value: string) => void
   /** A submitted review locks its words: the inputs go quiet. */
   disabled?: boolean
+  /** This box's own save acknowledgement, on the label row — present while
+      its patch travels and for the brief moment after it lands. */
+  saveState?: SaveChipState | null
 }
 
 /** The manager's comment block beside one employee response (the Manager
@@ -19,9 +23,14 @@ export function ManagerCommentsField({
   value,
   onChange,
   disabled = false,
+  saveState = null,
 }: ManagerCommentsFieldProps) {
   return (
-    <FormField id={`manager-comment-${questionId}`} label="Manager comments">
+    <FormField
+      id={`manager-comment-${questionId}`}
+      label="Manager comments"
+      hint={saveState !== null ? <SaveStatusChip state={saveState} /> : undefined}
+    >
       <Textarea
         id={`manager-comment-${questionId}`}
         value={value}

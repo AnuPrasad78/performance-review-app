@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '../atoms/Button'
 import { Card } from '../atoms/Card'
 import { FormField } from '../molecules/FormField'
@@ -28,6 +28,10 @@ import type {
 /** Same five-point scale the wizard uses, top first. */
 const RATING_VALUES: readonly RatingValue[] = [5, 4, 3, 2, 1]
 
+/** How long the checked "Saved" rests on the label rows before it fades —
+    matched to the chip's pop 0.25s + rest 1.6s + fade 0.6s CSS clock. */
+const SAVED_CHIP_MS = 2200
+
 export interface ManagerSubmissionViewProps {
   data: SelfEvaluationWire
   busy: boolean
@@ -35,8 +39,8 @@ export interface ManagerSubmissionViewProps {
   onSchedule: (employeeId: string) => void
   onSave: (patch: ManagerCommentsPartial) => Promise<{ ok: true } | { ok: false; detail: string }>
   /** The manager's Submit — closes the review for good once the rating and
-      overall comment are saved. Offered only where the backend endpoint
-      exists (the team review; the delegated flow has none yet). */
+      overall comment are saved. Offered on both the team review and the
+      delegated one; absent where no endpoint exists. */
   onSubmit?: () => Promise<{ ok: true } | { ok: false; detail: string }>
   /** The reportee's attached documents, fetched beside the review — the
       same read-only panel the employee's submitted form renders. */
@@ -119,10 +123,19 @@ export function ManagerSubmissionView({
   const [saveBusy, setSaveBusy] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  /** The comment boxes' save acknowledgement: the question ids this save
+      carries, shown on their label rows while the patch travels and for
+      the brief moment the checked "Saved" rests before fading. */
+  const [commentChip, setCommentChip] = useState<{
+    phase: 'saving' | 'saved'
+    ids: readonly AssessmentQuestionId[]
+  } | null>(null)
+  const pendingCommentIds = useRef<ReadonlySet<AssessmentQuestionId>>(new Set())
+  const chipClearTimer = useRef<number | null>(null)
 
-  /** The Submit's lifecycle: the arm step asks for the second click, the
-      attempt rides to the backend, and a done review renders read-only. */
-  const [confirming, setConfirming] = useState(false)
+  /** The Submit's lifecycle: the attempt rides to the backend (a stray
+      click is cheap to fix — the review stays editable until the window
+      closes), and a done review renders read-only. */
   const [submitBusy, setSubmitBusy] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   /** The red "what's missing" line only speaks after the manager asked — a
@@ -200,7 +213,7 @@ export function ManagerSubmissionView({
       if (target instanceof HTMLElement) target.focus({ preventScroll: true })
       return
     }
-    setConfirming(true)
+    await submitReview()
   }
 
   const changeComment = (id: AssessmentQuestionId, value: string): void => {
@@ -208,6 +221,16 @@ export function ManagerSubmissionView({
     setCommentsDirty(true)
     setSaved(false)
     setSuppressSubmit(false)
+    // A fresh edit while the "Saved" chip still rests cancels it — the next
+    // save owns the label row again.
+    setCommentChip((current) =>
+      current?.phase === 'saving'
+        ? current.ids.includes(id)
+          ? current
+          : { phase: 'saving', ids: [...current.ids, id] }
+        : null,
+    )
+    pendingCommentIds.current = new Set(pendingCommentIds.current).add(id)
     autoSave.requestSave()
   }
 
@@ -260,9 +283,23 @@ export function ManagerSubmissionView({
     setSaveError(null)
     try {
       if (commentsDirty) {
+        const ids = [...pendingCommentIds.current]
+        if (ids.length > 0) setCommentChip({ phase: 'saving', ids })
         const outcome = await onSave({ managerComments: comments })
-        if (!outcome.ok) throw new Error(outcome.detail)
+        if (!outcome.ok) {
+          setCommentChip(null)
+          throw new Error(outcome.detail)
+        }
+        pendingCommentIds.current = new Set()
         setCommentsDirty(false)
+        if (ids.length > 0) {
+          setCommentChip({ phase: 'saved', ids })
+          if (chipClearTimer.current !== null) clearTimeout(chipClearTimer.current)
+          chipClearTimer.current = window.setTimeout(() => {
+            setCommentChip(null)
+            chipClearTimer.current = null
+          }, SAVED_CHIP_MS)
+        }
       }
       if (ratingDirty && ratingReadyToSave) {
         const outcome = await onSave({ managerRating: rating, managerOverallComments: overall })
@@ -289,18 +326,26 @@ export function ManagerSubmissionView({
       return true
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'Save failed.')
+      setCommentChip(null)
       setSaveBusy(false)
       return false
     }
   }
 
-  /** A fresh keystroke disarms the confirm step and the red missing-slots
-      line — the words the manager just moved must be saved before the
-      review can close, and the next Submit click re-judges. */
+  /** A fresh keystroke hides the red missing-slots line — the words the
+      manager just moved must be saved before the review can close, and the
+      next Submit click re-judges. */
   useEffect(() => {
-    setConfirming(false)
     setSubmitAttempted(false)
   }, [unsavedChanges, data])
+
+  // The fade timer never outlives the review it belongs to.
+  useEffect(
+    () => () => {
+      if (chipClearTimer.current !== null) clearTimeout(chipClearTimer.current)
+    },
+    [],
+  )
 
   /** Pausing auto-save, the employee form's shape: every edit arms the
       pause window, a field blur drains it sooner, and persist's own group
@@ -398,6 +443,11 @@ export function ManagerSubmissionView({
                 questionId={formQuestion.id}
                 value={comments[formQuestion.id]}
                 disabled={reviewDone}
+                saveState={
+                  commentChip !== null && commentChip.ids.includes(formQuestion.id)
+                    ? commentChip.phase
+                    : null
+                }
                 onChange={(value) => changeComment(formQuestion.id, value)}
               />
             }
@@ -582,9 +632,9 @@ export function ManagerSubmissionView({
                 variant="primary"
                 busy={submitBusy || busy}
                 disabled={reviewDone || submitBusy || busy}
-                onClick={() => (confirming ? submitReview() : void requestSubmit())}
+                onClick={() => void requestSubmit()}
               >
-                {confirming ? 'Confirm submit' : 'Submit review'}
+                Submit review
               </Button>
             ) : null}
           </>

@@ -764,6 +764,86 @@ describe('ManagerSubmissionView', () => {
     })
   })
 
+  it('acknowledges a comment save on the edited box\'s label row, then lets the chip rest and fade', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      // The save stays in flight until the test lets it land, so the
+      // "Saving…" state can be observed, not raced past.
+      let resolveSave: ((value: { ok: true }) => void) | undefined
+      const onSave = vi.fn(
+        () =>
+          new Promise<{ ok: true }>((resolve) => {
+            resolveSave = resolve
+          }),
+      )
+      render(
+        <ManagerSubmissionView
+          data={wireDocument()}
+          busy={false}
+          onBack={() => undefined}
+          onSchedule={() => undefined}
+          onSave={onSave}
+          {...NO_DOCS}
+        />,
+      )
+
+      // The first question's manager comment box, and only it, moves.
+      const boxes = screen.getAllByPlaceholderText('Write your feedback for this response.')
+      const edited = boxes[0] as HTMLElement
+      const untouched = boxes[1] as HTMLElement
+      fireEvent.change(edited, { target: { value: 'Sharper this cycle.' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save comments' }))
+
+      const editedField = edited.closest('.field') as HTMLElement
+      const untouchedField = untouched.closest('.field') as HTMLElement
+
+      // The click drains through the autosave's flush — two microtask
+      // rounds bring the save to its in-flight state.
+      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(0)
+      // The dots ride the patch while it travels…
+      expect(editedField.querySelector('.save-chip--saving')).not.toBeNull()
+      expect(untouchedField.querySelector('.save-chip')).toBeNull()
+
+      if (resolveSave === undefined) throw new Error('the save never started')
+      resolveSave({ ok: true })
+      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(0)
+      // …then the checked "Saved" pops in, rests, and clears with its fade.
+      expect(editedField.querySelector('.save-chip--saved')).not.toBeNull()
+      expect(untouchedField.querySelector('.save-chip')).toBeNull()
+
+      await vi.advanceTimersByTimeAsync(2200)
+      expect(editedField.querySelector('.save-chip')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('drops the acknowledgement chip when the save is refused', async () => {
+    const onSave = vi.fn(async () => ({ ok: false as const, detail: 'Save refused.' }))
+    render(
+      <ManagerSubmissionView
+        data={wireDocument()}
+        busy={false}
+        onBack={() => undefined}
+        onSchedule={() => undefined}
+        onSave={onSave}
+        {...NO_DOCS}
+      />,
+    )
+
+    const edited = screen.getAllByPlaceholderText('Write your feedback for this response.')[0] as HTMLElement
+    fireEvent.change(edited, { target: { value: 'Never lands.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save comments' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Save refused.')
+      expect(edited.closest('.field')?.querySelector('.save-chip')).toBeNull()
+    })
+  })
+
   it('carries the second row even when only the first is edited', async () => {
     const user = userEvent.setup()
     const onSave = vi.fn(async () => ({ ok: true as const }))
@@ -844,7 +924,7 @@ describe('ManagerSubmissionView', () => {
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
-  it('submits only on the confirm click once the required slots are saved', async () => {
+  it('submits straight from the one click once the required slots are saved', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn(async () => ({ ok: true as const }))
     render(
@@ -862,9 +942,7 @@ describe('ManagerSubmissionView', () => {
     const submit = screen.getByRole('button', { name: 'Submit review' })
     expect(submit).toBeEnabled()
     await user.click(submit)
-    expect(onSubmit).not.toHaveBeenCalled()
 
-    await user.click(screen.getByRole('button', { name: 'Confirm submit' }))
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledTimes(1)
     })
@@ -926,7 +1004,6 @@ describe('ManagerSubmissionView', () => {
     )
 
     await user.click(screen.getByRole('button', { name: 'Submit review' }))
-    await user.click(screen.getByRole('button', { name: 'Confirm submit' }))
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Complete your manager rating and overall comments')
