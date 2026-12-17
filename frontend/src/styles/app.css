@@ -32,7 +32,7 @@ a { color: var(--teal-deep); }
 
 .brand-frame { border-radius: 0 0 0 6.4px; }
 
-.card { background: var(--surface); }
+.card { background: var(--surface); border: 0.8px solid var(--hairline-2); }
 .card--padded { padding: 19.2px; }
 .card__caption {
   font-family: var(--mono);
@@ -630,6 +630,7 @@ a { color: var(--teal-deep); }
   position: fixed;
   bottom: 22.4px;
   right: 22.4px;
+  align-items: flex-start;
   z-index: 90;
   background: var(--black);
   color: var(--canvas);
@@ -1785,3 +1786,346 @@ a { color: var(--teal-deep); }
   color: var(--black);
 }
 .summaries-panel__meta { font-size: 12px; margin: 0; }
+
+/* delegation wizard — the reference's three-step coverage surface */
+.deleg-tabs { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
+.deleg-tabs__chip {
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  border: 0.666667px solid var(--hairline-2, #e1e7e8);
+  border-radius: 99px;
+  background: var(--surface, #fff);
+  color: var(--ink-2, #51636a);
+  cursor: pointer;
+}
+.deleg-tabs__chip--on {
+  background: var(--band-green, #47a2b0);
+  border-color: var(--band-green, #47a2b0);
+  color: #fff;
+}
+.deleg-steps { display: flex; justify-content: center; align-items: center; gap: 10px; margin: 8px 0 16px; }
+.deleg-steps__item { display: flex; align-items: center; gap: 8px; }
+.deleg-steps__dot {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 0.666667px solid var(--hairline-2, #e1e7e8);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-3, #6b7c84);
+}
+.deleg-steps__dot--on {
+  background: var(--band-green, #47a2b0);
+  border-color: var(--band-green, #47a2b0);
+  color: #fff;
+}
+.deleg-steps__label { font-size: 12.5px; color: var(--ink-3, #6b7c84); }
+.deleg-steps__label--on { color: var(--ink, #13242b); font-weight: 600; }
+.deleg-steps__line { width: 48px; height: 0.666667px; background: var(--hairline-2, #e1e7e8); }
+.deleg-lead {
+  margin: 0 0 12px;
+  font-family: var(--font);
+  font-size: 13px;
+  color: var(--ink-2, #51636a);
+}
+.deleg-search { margin-bottom: 8px; }
+.deleg-select-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+.deleg-select-row__link {
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--teal-deep, #2a7682);
+  cursor: pointer;
+  padding: 0;
+}
+.deleg-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 216px;
+  overflow: auto;
+  border: 0.666667px solid var(--hairline-2, #e1e7e8);
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+}
+.deleg-row { display: flex; align-items: center; gap: 8px; padding: 4px 2px; }
+.deleg-summary {
+  border: 0.666667px solid var(--hairline-2, #e1e7e8);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+}
+.deleg-summary__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+.deleg-summary__row span:first-child { color: var(--ink-3, #6b7c84); }
+.deleg-grant {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  border: 0.666667px solid var(--hairline-2, #e1e7e8);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+.deleg-note {
+  margin-top: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: var(--canvas, #f7f9f9);
+  border-radius: 12px;
+  padding: 10px 16px;
+}
+.deleg-note__icon { flex: none; margin-top: 2px; color: var(--ink-3, #6b7c84); }
+.deleg-confirm-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0.666667px solid var(--hairline-2, #e1e7e8);
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+.deleg-confirm-row__av {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--wash, #e8f3f5);
+  color: var(--teal-deep, #2a7682);
+  font-weight: 700;
+  font-size: 11px;
+  flex: none;
+}
+.deleg-confirm-row__who { display: flex; flex-direction: column; min-width: 0; }
+.deleg-confirm-row__name { font-size: 13px; font-weight: 500; color: var(--ink, #13242b); }
+.deleg-confirm-row__meta { font-size: 11px; color: var(--ink-3, #6b7c84); }
+
+/* the delegation wizard's modal matches the reference markup's sizing:
+   full overlay width capped at 576px, 97% of the viewport tall */
+.modal:has(.deleg-tabs) {
+  width: 100%;
+  max-width: 576px;
+  height: 97vh;
+  max-height: none;
+}
+/* the whole delegation wizard reads in the application's font at the
+   lead's size — the field labels inherit the same face too */
+.modal:has(.deleg-tabs) > div[style] {
+  padding: 24px 20px 12px 32px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-family: var(--font);
+  font-size: 13px;
+}
+.modal:has(.deleg-tabs) .field__label { font-family: var(--font); }
+
+/* the delegation wizard's × sits at the modal's top-right corner */
+.deleg-tabs { position: relative; padding-right: 40px; }
+.deleg-tabs .btn--sm[aria-label='Close'] {
+  position: absolute;
+  top: -8px;
+  right: -14px;
+}
+
+/* search-select option layout: the role tag rides the row's right edge */
+.search-select__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.search-select__option-label { font-weight: 600; color: var(--ink, #13242b); }
+.search-select__option:hover .search-select__option-label,
+.search-select__option--selected .search-select__option-label {
+  color: var(--teal-deep, #2a7682);
+}
+.search-select__option-side {
+  font-size: 12.5px;
+  color: var(--ink-3, #6b7c84);
+  flex: none;
+}
+.search-select__option-hint {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ink-3, #6b7c84);
+}
+
+
+/* delegate picker — search bar with a magnifier, then card rows:
+   radio circle, name over e-mail, the holder's roles on the right */
+.deleg-peer-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0.666667px solid var(--hairline-2, #e1e7e8);
+  border-radius: 10px;
+  padding: 6px 12px;
+  background: var(--surface, #fff);
+}
+.deleg-peer-search:focus-within { border-color: var(--teal, #47a2b0); }
+.deleg-peer-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink, #13242b);
+}
+.deleg-peer-search input::placeholder { color: var(--ink-3, #6b7c84); }
+.deleg-peer-search button {
+  display: inline-flex;
+  padding: 4px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink, #13242b);
+  cursor: pointer;
+}
+.deleg-peer-search button:hover { background: var(--wash, #e8f3f5); }
+.deleg-peer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 240px;
+  overflow: auto;
+}
+.deleg-peer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--surface, #fff);
+  border: 0.666667px solid var(--hairline-2, #e1e7e8);
+  border-radius: 10px;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+.deleg-peer:hover { border-color: var(--teal, #47a2b0); }
+.deleg-peer--selected { border-color: var(--teal, #47a2b0); }
+.deleg-peer__radio {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 0.8px solid var(--ink-3, #6b7c84);
+  flex: none;
+}
+.deleg-peer--selected .deleg-peer__radio {
+  border: 5px solid var(--teal, #47a2b0);
+}
+.deleg-peer__who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.deleg-peer__name { font-weight: 600; color: var(--ink, #13242b); }
+.deleg-peer__email { font-size: 12.5px; color: var(--ink-3, #6b7c84); }
+.deleg-peer__roles { font-size: 12.5px; color: var(--ink-2, #51636a); flex: none; }
+.deleg-peer-empty {
+  padding: 16px;
+  text-align: center;
+  color: var(--ink-2, #51636a);
+  font-size: 13.5px;
+  border: 0.666667px solid var(--hairline-2, #e1e7e8);
+  border-radius: 10px;
+}
+
+/* delegating-to banner — step 2's lead card, sized to the reference:
+   32px avatar, 13px name, 11px e-mail, 10px/16px padding */
+.deleg-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border: 0.666667px solid var(--hairline-2, #e1e7e8);
+  border-radius: 12px;
+  background: var(--canvas, #f7f9f9);
+  margin-bottom: 14px;
+}
+.deleg-banner__av {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--wash, #e8f3f5);
+  color: var(--teal-deep, #2a7682);
+  font-weight: 700;
+  font-size: 11px;
+  flex: none;
+}
+.deleg-banner__who { display: flex; flex-direction: column; min-width: 0; }
+.deleg-banner__name { font-weight: 600; font-size: 13px; color: var(--ink, #13242b); }
+.deleg-banner__email { font-size: 11px; color: var(--ink-3, #6b7c84); }
+
+/* the wizard's action row rests at the modal's bottom-right corner */
+.modal:has(.deleg-tabs) .form-actions { margin-top: auto; }
+
+
+/* deleg-emp-search — step 2's employee search, sized to the reference:
+   bare input inside a rounded bordered container with a 14px magnifier */
+.deleg-emp-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0.666667px solid var(--hairline-2, #e1e7e8);
+  border-radius: 12px;
+  padding: 6px 12px;
+  background: var(--surface, #fff);
+}
+.deleg-emp-search:focus-within { border-color: var(--teal, #47a2b0); }
+.deleg-emp-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink, #13242b);
+}
+.deleg-emp-search input::placeholder { color: var(--ink-3, #6b7c84); }
+.deleg-emp-search__magnifier { flex: none; color: var(--ink-3, #6b7c84); }
+
+
+/* the wizard's action row hugs the modal's bottom-right corner */
+.modal:has(.deleg-tabs) .form-actions {
+  margin-top: auto;
+  padding: 16px 0 0;
+}
+
+
+/* step 2's employee rows: the name on one line, the id · designation and
+   the current-delegation note stacked under it */
+.deleg-emp-who { display: flex; flex-direction: column; min-width: 0; }
+.deleg-emp-name { font-weight: 600; color: var(--ink, #13242b); }
+.deleg-emp-meta { font-size: 12px; color: var(--ink-3, #6b7c84); }
+
+
+/* the grant card's name-over-meta column and its amber Remove */
+.deleg-grant__body { display: flex; flex-direction: column; min-width: 0; }
+.deleg-grant__meta { font-size: 11px; color: var(--ink-3, #6b7c84); }
+.theme-manager .btn--warn,
+.btn--warn {
+  border-color: #f2c4c4 !important;
+  background: #fdecec !important;
+  color: #b3261e !important;
+}
+.theme-manager .btn--warn:hover:not(:disabled),
+.btn--warn:hover { background: #fadcdc !important; }

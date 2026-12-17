@@ -45,10 +45,11 @@ from app.schemas.delegations import (
     DelegationAssignDraft,
     DelegationListOut,
     DelegationOut,
+    DelegationPeerOut,
 )
 from app.schemas.manager import ManagerCommentsPatch
 from app.schemas.self_evaluation import SelfEvaluationOut
-from app.services.mail import send_delegation_notice
+from app.services.mail import send_delegation_bp_notice, send_delegation_notice
 from app.services.manager_view import save_columns
 from app.services.roster_mapping import to_row
 from app.services.self_evaluation import (
@@ -128,13 +129,13 @@ async def my_coverage(
         ids.update(row.employee_ids or [])
     names = await _names(ids, employee_repository)
     peers = [
-        employee
-        for employee in await employee_repository.distinct_covering_managers()
+        DelegationPeerOut(employee=to_row(employee), roles=roles)
+        for employee, roles in await employee_repository.distinct_covering_managers()
         if employee.employee_id != user.employee_id
     ]
     return DelegationListOut(
         delegations=[_to_out(row, names) for row in rows],
-        peers=[to_row(employee) for employee in peers],
+        peers=peers,
     )
 
 
@@ -178,6 +179,11 @@ async def assign(
             status_code=422,
         )
 
+    pairs = await employee_repository.direct_reportees(
+        me.employee_name, user.employee_id, cycle.review_year
+    )
+    own = [employee.employee_id for employee, _evaluation in pairs]
+
     employee_ids = draft.employee_ids
     if employee_ids is None:
         wanted: list[str] | None = None
@@ -189,18 +195,34 @@ async def assign(
                 status_code=400,
             )
         wanted = list(dict.fromkeys(employee_ids))
-        pairs = await employee_repository.direct_reportees(
-            me.employee_name, user.employee_id, cycle.review_year
-        )
-        own = {employee.employee_id for employee, _evaluation in pairs}
-        if any(one not in own for one in wanted):
+        if any(one not in set(own) for one in wanted):
             raise AppError(
                 "Coverage can only be handed for your own direct reports.",
                 code="delegation_scope_invalid",
                 status_code=403,
             )
 
-    await delegation_repository.end_active_for_manager(user.employee_id)
+    # Supersede: a whole-team grant takes over everything; a subset grant
+    # only takes the named records — each ACTIVE grant keeps whichever of
+    # its records the new one does not name, so several delegates can hold
+    # different slices of the same team at once.
+    if wanted is None:
+        await delegation_repository.end_active_for_manager(user.employee_id)
+    else:
+        named = set(wanted)
+        for existing in await delegation_repository.active_by_manager(
+            user.employee_id
+        ):
+            remainder = (
+                [one for one in own if one not in named]
+                if existing.employee_ids is None
+                else [one for one in existing.employee_ids if one not in named]
+            )
+            if remainder:
+                existing.employee_ids = remainder
+                await delegation_repository.save(existing)
+            else:
+                await delegation_repository.end(existing)
     row = ManagerDelegation(
         delegating_manager_id=user.employee_id,
         delegate_id=draft.delegate_id,
@@ -221,6 +243,18 @@ async def assign(
     # delegating manager's own mailbox. Mail failures log and swallow
     # inside — the assignment is already recorded.
     await send_delegation_notice(
+        me,
+        names[row.delegate_id],
+        [names[one].employee_name for one in (row.employee_ids or [])],
+        team_wide=row.employee_ids is None,
+        starts_on=row.starts_on,
+        ends_on=row.ends_on,
+        review_year=cycle.review_year,
+        settings=settings,
+    )
+    # The manager's business partner (TnC BP/BP) hears it too — the same
+    # receipt-design notice, formal tone, from the manager's own mailbox.
+    await send_delegation_bp_notice(
         me,
         names[row.delegate_id],
         [names[one].employee_name for one in (row.employee_ids or [])],

@@ -486,6 +486,17 @@ export function ManagerSubmissionView({
               />
             </FormField>
           ) : null}
+          {promotion === 'NO' ? (
+            <FormField id="promotion-no-reason" label="Reason (optional)">
+              <Textarea
+                id="promotion-no-reason"
+                value={justification}
+                placeholder="Add the reason this promotion is not recommended (optional)."
+                disabled={reviewDone}
+                onChange={(event) => changeJustification(event.target.value)}
+              />
+            </FormField>
+          ) : null}
         </div>
       </Card>
       <Card caption="Forward commitments for 2027" captionAccent>

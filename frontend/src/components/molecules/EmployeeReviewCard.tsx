@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Button } from '../atoms/Button'
 import { ReviewRow } from './ReviewRow'
 import { managerStatusDescriptor } from '../../lib/managerStatus'
-import clockScheduleIcon from '../../assets/clock-schedule.svg'
 import type { ManagerReminderResult, ReviewStatusWire } from '../../lib/types'
 
 export interface EmployeeReviewCardProps {
@@ -117,7 +116,6 @@ export function EmployeeReviewCard({
             title={locked ? (unlockNote ?? undefined) : undefined}
             onClick={() => onSchedule(employee.employeeId)}
           >
-            <img aria-hidden="true" src={clockScheduleIcon} width={16} height={16} alt="" />
             Schedule
           </Button>
         </>

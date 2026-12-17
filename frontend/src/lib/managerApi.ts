@@ -563,8 +563,13 @@ export async function fetchMyCoverage(): Promise<DelegationsResult> {
       return one !== null ? [one] : []
     }),
     peers: parsed.peers.flatMap((entry: unknown) => {
-      const one = employeeFrom(entry)
-      return one !== null ? [one] : []
+      if (!isRecord(entry)) return []
+      const employee = employeeFrom(entry.employee)
+      if (employee === null) return []
+      const roles = Array.isArray(entry.roles)
+        ? entry.roles.filter((role: unknown): role is string => typeof role === 'string')
+        : []
+      return [{ employee, roles }]
     }),
   }
 }

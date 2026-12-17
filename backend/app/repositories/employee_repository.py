@@ -26,8 +26,10 @@ from sqlalchemy import (
     desc,
     distinct,
     func,
+    literal,
     or_,
     select,
+    union,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by, array
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -687,26 +689,49 @@ class EmployeeRepository:
         return results
 
 
-    async def distinct_covering_managers(self) -> list[Employee]:
-        """The roster's reporting managers — the names other rows carry in
-        their reporting_manager column, resolved to employee rows: the
-        coverage-assignment modal's delegate list. Name-joins in this schema
-        are case-insensitive by the service's own matching rule, so the
-        in_-list lowercases both sides; blank reporting-manager cells never
-        name anyone. Order follows the listing convention (name, then id)."""
-        named = select(func.lower(func.btrim(Employee.reporting_manager))).where(
-            func.btrim(Employee.reporting_manager) != ""
+    async def distinct_covering_managers(
+        self,
+    ) -> list[tuple[Employee, list[str]]]:
+        """The roster's reporting managers, delivery heads and delivery
+        managers — the names other rows carry in their reporting_manager,
+        delivery_head and delivery_manager columns, resolved to employee
+        rows with the roles each one holds: the coverage-assignment modal's
+        delegate list. Name-joins in this schema are case-insensitive by the
+        service's own matching rule, so the matching lowercases both sides;
+        blank cells never name anyone. Order follows the listing convention
+        (name, then id)."""
+        rows = await self._session.execute(
+            union(
+                select(
+                    func.lower(func.btrim(Employee.reporting_manager)),
+                    literal("Reporting Manager"),
+                ).where(func.btrim(Employee.reporting_manager) != ""),
+                select(
+                    func.lower(func.btrim(Employee.delivery_head)),
+                    literal("Delivery Head"),
+                ).where(func.btrim(Employee.delivery_head) != ""),
+                select(
+                    func.lower(func.btrim(Employee.delivery_manager)),
+                    literal("Delivery Manager"),
+                ).where(func.btrim(Employee.delivery_manager) != ""),
+            )
         )
+        roles: dict[str, list[str]] = {}
+        for name, role in rows:
+            roles.setdefault(name.strip(), []).append(role)
         statement = (
             select(Employee)
             .where(
-                func.lower(func.btrim(Employee.employee_name)).in_(named),
+                func.lower(func.btrim(Employee.employee_name)).in_(roles.keys()),
                 func.btrim(Employee.employee_name) != "",
             )
             .order_by(asc(Employee.employee_name), asc(Employee.employee_id))
         )
-        rows = await self._session.scalars(statement)
-        return list(rows)
+        employees = await self._session.scalars(statement)
+        return [
+            (employee, sorted(roles[employee.employee_name.strip().lower()]))
+            for employee in employees
+        ]
 
     async def insert_many(self, employees: list[Employee]) -> None:
         # Flush so key/e-mail collisions surface inside the request instead of

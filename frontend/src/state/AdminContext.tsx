@@ -1,7 +1,5 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { Toast } from '../components/atoms/Toast'
-
-const TOAST_DURATION_MS = 4200
 
 export interface ToastState {
   tone: 'success' | 'error'
@@ -19,24 +17,21 @@ const AdminStoreContext = createContext<AdminStore | null>(null)
     in here. */
 export function AdminStoreProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<ToastState | null>(null)
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  useEffect(() => {
-    return () => {
-      if (toastTimer.current !== null) clearTimeout(toastTimer.current)
-    }
-  }, [])
+  function dismissToast(): void {
+    setToast(null)
+  }
 
   function notify(tone: ToastState['tone'], message: string): void {
-    if (toastTimer.current !== null) clearTimeout(toastTimer.current)
+    // Toasts persist until dismissed: the messages carry multi-part roster
+    // outcomes the admin needs to read at length, so no auto-dismiss.
     setToast({ tone, message })
-    toastTimer.current = setTimeout(() => setToast(null), TOAST_DURATION_MS)
   }
 
   return (
     <AdminStoreContext.Provider value={{ notify }}>
       {children}
-      {toast ? <Toast tone={toast.tone} message={toast.message} /> : null}
+      {toast ? <Toast tone={toast.tone} message={toast.message} onClose={dismissToast} /> : null}
     </AdminStoreContext.Provider>
   )
 }

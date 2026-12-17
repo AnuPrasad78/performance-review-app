@@ -20,12 +20,15 @@ export interface DelegatedReviewCardProps {
 export function DelegatedReviewCard({ review, onOpen }: DelegatedReviewCardProps) {
   const { employee, status, delegatedBy, coveredUntil } = review
   const descriptor = managerStatusDescriptor(status)
-  const covered = coveredUntil === null ? null : `Delegated by ${delegatedBy} until ${formatIsoDate(coveredUntil)}`
+  const delegatedNote =
+    coveredUntil === null
+      ? `Delegated by ${delegatedBy}`
+      : `Delegated by ${delegatedBy} until ${formatIsoDate(coveredUntil)}`
   const meta = [
     employee.employeeId,
     employee.designation,
     employee.org,
-    ...(covered === null ? [] : [covered]),
+    delegatedNote,
   ].filter((part) => part !== '')
 
   return (

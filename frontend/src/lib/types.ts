@@ -746,8 +746,15 @@ export interface DelegationWire {
   status: 'ACTIVE' | 'ENDED'
 }
 
+export interface DelegationPeerWire {
+  employee: Employee
+  /** The roles the person holds on the roster — Reporting Manager,
+      Delivery Head, Delivery Manager. */
+  roles: string[]
+}
+
 export type DelegationsResult =
-  | { ok: true; delegations: DelegationWire[]; peers: Employee[] }
+  | { ok: true; delegations: DelegationWire[]; peers: DelegationPeerWire[] }
   | { ok: false; detail: string; code: string }
 
 export type DelegationAssignResult =
