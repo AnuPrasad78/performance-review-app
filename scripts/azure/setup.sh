@@ -8,7 +8,7 @@
 # apps and the migration job. On re-runs it re-applies settings, scale and Key
 # Vault references from deploy/<env>.env. Missing secrets are generated
 # (database password, session key, provision password) or prompted for
-# (Entra client secret).
+# (Entra client secret, AI provider API keys).
 # It never runs migrations: scripts/azure/deploy.sh does that on every release.
 # Needs only Contributor on the subscription (no role assignments are made).
 set -euo pipefail
@@ -195,14 +195,18 @@ echo "  database-url: present"
 # changing it signs everyone out.
 if [[ $(secret_state session-secret) == present ]]; then echo "  session-secret: present"
 else set_secret session-secret "$(random_secret 48)"; echo "  session-secret: generated"; fi
-if sso_enabled; then
-  if [[ $(secret_state entra-client-secret) == present ]]; then echo "  entra-client-secret: present"
-  else
-    value=$(read_secret_value entra-client-secret)
-    [[ -n $value ]] || die "empty value for entra-client-secret"
-    set_secret entra-client-secret "$value"; unset value
-  fi
-fi
+# Credentials issued elsewhere: prompted for (or KV_SEED_<NAME>) the first
+# time, then kept, so a re-run never asks again.
+ensure_supplied_secret() { # <name>
+  if [[ $(secret_state "$1") == present ]]; then echo "  $1: present"; return; fi
+  local value
+  value=$(read_secret_value "$1")
+  [[ -n $value ]] || die "empty value for $1"
+  set_secret "$1" "$value"; echo "  $1: set"
+}
+sso_enabled && ensure_supplied_secret entra-client-secret
+ai_gateway_enabled && ensure_supplied_secret ai-gateway-api-key
+ai_openai_enabled && ensure_supplied_secret ai-openai-api-key
 # Generated unless KV_SEED_PROVISION_PASSWORD supplies one; kept on re-runs,
 # since changing it changes everyone's form password.
 if password_sign_in_enabled; then
@@ -296,6 +300,12 @@ else CLEARED+=(PR_MAIL_SENDER_ADDRESS); fi
 if [[ -n ${DOCUMENTS_MAX_UPLOAD_BYTES:-} ]]; then
   API_ENV+=("PR_DOCUMENTS_MAX_UPLOAD_BYTES=$DOCUMENTS_MAX_UPLOAD_BYTES")
 else CLEARED+=(PR_DOCUMENTS_MAX_UPLOAD_BYTES); fi
+# AI providers off means the summarizer answers ai_not_configured.
+if ai_gateway_enabled; then
+  API_ENV+=("PR_AI_GATEWAY_BASE_URL=$AI_GATEWAY_BASE_URL" "PR_AI_GATEWAY_MODEL=$AI_GATEWAY_MODEL")
+else CLEARED+=(PR_AI_GATEWAY_BASE_URL PR_AI_GATEWAY_MODEL PR_AI_GATEWAY_API_KEY); fi
+if ai_openai_enabled; then API_ENV+=("PR_AI_OPENAI_MODEL=$AI_OPENAI_MODEL")
+else CLEARED+=(PR_AI_OPENAI_MODEL PR_AI_OPENAI_API_KEY); fi
 API_SCALE=(--cpu "${API_CPU:-0.5}" --memory "${API_MEMORY:-1.0Gi}"
   --min-replicas "${API_MIN_REPLICAS:-1}" --max-replicas "${API_MAX_REPLICAS:-2}"
   --scale-rule-name http --scale-rule-type http

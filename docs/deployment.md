@@ -99,6 +99,14 @@ internet ─HTTPS─▶ web  (nginx: SPA + /api proxy)        external ingress, 
   can send the same batch twice.
 - **Upload ceiling.** `DOCUMENTS_MAX_UPLOAD_BYTES` (5 MB) is the per-file
   limit; nginx admits 6 MB so the multipart overhead fits under it.
+- **AI document summaries.** The manager review's summaries call the
+  company LLM gateway first, then OpenAI as the fallback. A provider is on
+  when `deploy/<env>.env` names its model (`AI_GATEWAY_BASE_URL` +
+  `AI_GATEWAY_MODEL`, `AI_OPENAI_MODEL`); setup then prompts once for its API
+  key (or reads `KV_SEED_AI_GATEWAY_API_KEY` / `KV_SEED_AI_OPENAI_API_KEY`)
+  and keeps it in Key Vault as `ai-gateway-api-key` / `ai-openai-api-key`.
+  Rotate a key with `az keyvault secret set` and a new revision. Empty models
+  remove the settings, and the api answers `ai_not_configured`.
 - **Probes.** setup adds them once through ARM, because `az` has no probe
   flags.
   - api liveness `/api/health`: never touches the database, so a database
