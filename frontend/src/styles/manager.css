@@ -165,6 +165,13 @@
   outline-offset: 0;
 }
 .theme-manager .textarea { min-height: 84px; }
+/* the read-only responses (the employee's submitted comments and every
+   other disabled field) read as a quiet wash, not an active input */
+.theme-manager .textarea:disabled,
+.theme-manager .textarea[readonly] {
+  background: #f4f6f7;
+  color: #56636b;
+}
 .theme-manager .field__label { font-size: 12px; font-weight: 600; color: var(--ink-2); letter-spacing: 0; text-transform: none; }
 
 /* 7. Cards — 14px radius on hairlines; the employee hero-frame de-sheets so
@@ -305,6 +312,12 @@
   font-size: 17px;
   letter-spacing: -0.01em;
   text-transform: none;
+  color: var(--ink);
+}
+.theme-manager .question-panel__title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--ink);
 }
 .theme-manager .chip.btn--primary { background: var(--teal); border-color: var(--teal); color: #ffffff; }
@@ -646,6 +659,34 @@
 .theme-manager .documents-panel > .btn--ghost { align-self: flex-start; }
 /* the summaries row's chevron leads the file name and reads bold */
 .theme-manager .summaries-panel__toggle .icon { stroke-width: 2.6; }
+/* the consolidated summary block reads lavender — wash, rail, lead word
+   and fold chevron all take the accent */
+.theme-manager .summaries-panel__consolidated {
+  background: #b89dcb47;
+  border-left: 3px solid #b89dcb;
+  border-radius: 6.4px;
+  padding: 12px 14px;
+}
+.theme-manager .summaries-panel__toggle--lead .summaries-panel__lead,
+.theme-manager .summaries-panel__toggle--lead .icon { color: var(--ink); }
+/* the caption carries the sparkles mark left of its words */
+.theme-manager .summaries-panel > .card__caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.theme-manager .summaries-panel > .card__caption::before {
+  content: '';
+  width: 20px;
+  height: 20px;
+  flex: none;
+  background-color: #0e0e0e;
+  -webkit-mask: url('../assets/sparkles.svg') center / contain no-repeat;
+  mask: url('../assets/sparkles.svg') center / contain no-repeat;
+}
+.theme-manager .summaries-panel__consolidated .summaries-panel__speak,
+.theme-manager .summaries-panel .summaries-panel__speak { color: #0e0e0e; }
+.theme-manager .summaries-panel .summaries-panel__speak .icon { width: 17px; height: 17px; }
 /* the open review's action row splits: the way back on the left, the
    schedule action on the right */
 .theme-manager .form-actions.wizard-actions { justify-content: space-between; }
@@ -775,6 +816,7 @@
   height: 80px;
   box-sizing: border-box;
   padding-bottom: 16px;
+  padding-top: 16px;
 }
 .theme-manager .mgr-overview__tabs-group {
   display: flex;
@@ -946,12 +988,12 @@
 }
 .theme-manager .mgr-overview__tile-num {
   font-size: 32px;
-  font-weight: 700;
+  font-weight: 400;
   line-height: 1;
 }
 .theme-manager .mgr-overview__tile-label {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 400;
   color: rgba(255, 255, 255, 0.75);
 }
 .theme-manager .mgr-overview__tile--active .mgr-overview__tile-label { color: #33454c; }
