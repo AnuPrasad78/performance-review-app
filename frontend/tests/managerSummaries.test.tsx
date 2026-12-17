@@ -4,7 +4,6 @@
     riding the attachments panel. Component tests — no fetch, no network. */
 
 import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { DocumentSummariesPanel } from '../src/components/organisms/DocumentSummariesPanel'
 import { summaryErrorCopy, summaryStatusTone } from '../src/lib/documentSummaries'
@@ -116,31 +115,7 @@ describe('DocumentSummariesPanel', () => {
     expect(screen.getByText('Delivered the intake rewrite on time.')).toBeInTheDocument()
   })
 
-  it('folds each document summary under its chevron, keeping the status pill', async () => {
-    const user = userEvent.setup()
-    render(
-      <DocumentSummariesPanel
-        summary={twoSummariesFixture()}
-        loading={false}
-        error={null}
-        {...DEFAULT_CONSOLIDATED}
-      />,
-    )
-
-    const row = screen.getByText('goals.docx').closest('button')
-    if (row === null) throw new Error('row toggle not found')
-    await user.click(row)
-
-    expect(screen.queryByText('Delivered the intake rewrite on time.')).toBeNull()
-    expect(row).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByText('Renewed the cloud certification.')).toBeInTheDocument()
-
-    await user.click(row)
-    expect(screen.getByText('Delivered the intake rewrite on time.')).toBeInTheDocument()
-  })
-
-  it('folds the consolidated summary the same way once it is shown', async () => {
-    const user = userEvent.setup()
+  it('shows every summary open with no fold toggles', () => {
     const { container } = render(
       <DocumentSummariesPanel
         summary={twoSummariesFixture()}
@@ -151,18 +126,13 @@ describe('DocumentSummariesPanel', () => {
       />,
     )
 
-    const lead = container.querySelector<HTMLElement>('.summaries-panel__toggle--lead')
-    if (lead === null) throw new Error('consolidated toggle not found')
-    if (lead === null) throw new Error('consolidated toggle not found')
-    expect(lead).toHaveAttribute('aria-expanded', 'true')
-
-    await user.click(lead)
-
-    expect(lead).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText('A strong year anchored by the intake rewrite.')).toBeNull()
-
-    await user.click(lead)
+    // the collapsible part is gone: no chevron toggles, every summary reads
+    // as bullets, and the pills keep their row placement
+    expect(container.querySelector('.summaries-panel__toggle')).toBeNull()
+    expect(screen.getByText('Delivered the intake rewrite on time.')).toBeInTheDocument()
+    expect(screen.getByText('Renewed the cloud certification.')).toBeInTheDocument()
     expect(screen.getByText('A strong year anchored by the intake rewrite.')).toBeInTheDocument()
+    // summarized rows carry no status pill — the skips do
   })
 
   it('reads the skips as statuses, never as error alerts', () => {

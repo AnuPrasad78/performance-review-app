@@ -39,8 +39,6 @@ export function DocumentSummariesPanel({
   consolidated,
   consolidatedError,
 }: DocumentSummariesPanelProps) {
-  const [consolidatedOpen, setConsolidatedOpen] = useState(true)
-  const [folded, setFolded] = useState<ReadonlySet<number>>(new Set())
   const [speaking, setSpeaking] = useState<
     { kind: 'consolidated' } | { kind: 'document'; id: number } | null
   >(null)
@@ -52,17 +50,6 @@ export function DocumentSummariesPanel({
     },
     [],
   )
-  const toggleDocument = (documentId: number): void => {
-    setFolded((current) => {
-      const next = new Set(current)
-      if (next.has(documentId)) {
-        next.delete(documentId)
-      } else {
-        next.add(documentId)
-      }
-      return next
-    })
-  }
   /** One voice at a time: a fresh read stops whatever was reading; a second
       click on the active speaker silences it. */
   const toggleSpeech = (
@@ -111,15 +98,7 @@ export function DocumentSummariesPanel({
               {consolidated !== null ? (
                 <div className="summaries-panel__consolidated">
                   <div className="summaries-panel__head">
-                    <button
-                      type="button"
-                      className="summaries-panel__toggle summaries-panel__toggle--lead"
-                      aria-expanded={consolidatedOpen}
-                      onClick={() => setConsolidatedOpen((current) => !current)}
-                    >
-                      <Icon name={consolidatedOpen ? 'chevron-up' : 'chevron-down'} size={14} />
-                      <span className="summaries-panel__lead">Consolidated summary</span>
-                    </button>
+                    <span className="summaries-panel__lead">Consolidated summary</span>
                     {SPEECH_SUPPORTED ? (
                       <button
                         type="button"
@@ -136,32 +115,21 @@ export function DocumentSummariesPanel({
                       </button>
                     ) : null}
                   </div>
-                  {consolidatedOpen ? (
-                    <ul className="summaries-panel__text summaries-panel__bullets">
-                      {summaryBullets(consolidated).map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ul>
-                  ) : null}
+                  <ul className="summaries-panel__text summaries-panel__bullets">
+                    {summaryBullets(consolidated).map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
                 </div>
               ) : null}
               <ul className="summaries-panel__list">
             {summary.documents.map((document) => {
-              const isOpen = !folded.has(document.documentId)
               return (
                 <li key={document.documentId} className="summaries-panel__row">
                   <div className="summaries-panel__head">
-                    <button
-                      type="button"
-                      className="summaries-panel__toggle"
-                      aria-expanded={isOpen}
-                      onClick={() => toggleDocument(document.documentId)}
-                    >
-                      <Icon name={isOpen ? 'chevron-up' : 'chevron-down'} size={14} />
-                      <span className="summaries-panel__name" title={document.fileName}>
-                        {document.fileName}
-                      </span>
-                    </button>
+                    <span className="summaries-panel__name" title={document.fileName}>
+                      {document.fileName}
+                    </span>
                     {SPEECH_SUPPORTED && document.summary !== null ? (
                       <button
                         type="button"
@@ -185,7 +153,7 @@ export function DocumentSummariesPanel({
                       </span>
                     )}
                   </div>
-                  {isOpen && document.summary !== null ? (
+                  {document.summary !== null ? (
                     <ul className="summaries-panel__text summaries-panel__bullets">
                       {summaryBullets(document.summary).map((line) => (
                         <li key={line}>{line}</li>

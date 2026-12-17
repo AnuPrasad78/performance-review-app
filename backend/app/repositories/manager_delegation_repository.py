@@ -115,6 +115,11 @@ class ManagerDelegationRepository:
         delegation.status = DELEGATION_ENDED
         await self._session.flush()
 
+    async def save(self, delegation: ManagerDelegation) -> None:
+        """Persist mutations made on a loaded row (the partial-supersede
+        trim writes the remainder scope back onto the same grant)."""
+        await self._session.flush()
+
 
 def get_manager_delegation_repository(
     session: Annotated[AsyncSession, Depends(get_session)],

@@ -165,19 +165,12 @@
   outline-offset: 0;
 }
 .theme-manager .textarea { min-height: 84px; }
-/* the read-only responses (the employee's submitted comments and every
-   other disabled field) read as a quiet wash, not an active input */
-.theme-manager .textarea:disabled,
-.theme-manager .textarea[readonly] {
-  background: #f4f6f7;
-  color: #56636b;
-}
 .theme-manager .field__label { font-size: 12px; font-weight: 600; color: var(--ink-2); letter-spacing: 0; text-transform: none; }
 
 /* 7. Cards — 14px radius on hairlines; the employee hero-frame de-sheets so
    manager pages read as white cards floating over the backdrop: the dark
    digital-city gradient the employee dashboard's band uses */
-.theme-manager .card { background: var(--surface);  border-radius: 14px; }
+.theme-manager .card { background: var(--surface); border: 1px solid var(--line-grey); border-radius: 14px; }
 .theme-manager .manager-submission > .card + .card { margin-top: 22px; }
 .theme-manager {
   background: linear-gradient(180deg, rgba(8, 24, 32, 0.86) 0%, rgba(8, 24, 32, 0.92) 46.36%, rgba(8, 24, 32, 0.91) 103.03%),
@@ -314,12 +307,6 @@
   text-transform: none;
   color: var(--ink);
 }
-.theme-manager .question-panel__title {
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-}
 .theme-manager .chip.btn--primary { background: var(--teal); border-color: var(--teal); color: #ffffff; }
 .theme-manager .chip.btn--primary:hover:not(:disabled) { background: var(--teal-deep); color: #ffffff; }
 .theme-manager .reportees-board__filters {
@@ -329,15 +316,8 @@
   align-items: center;
 }
 .theme-manager .reportees-board__download {
-  width: 38px;
-  height: 38px;
-  box-sizing: border-box;
-  flex: none;
-  padding: 8px;
-  gap: 4px;
-  border-radius: 8px;
-  border: 1px solid #47a2b0;
-  color: #47a2b0;
+  border: 1px solid var(--line-grey);
+  border-radius: 10px;
 }
 .theme-manager .reportees-board__download:hover {
   border-color: var(--teal);
@@ -371,16 +351,12 @@
   border-radius: 16px;
   padding: 14px 16px;
   font-size: 14px;
-  /* the overview column's 52px gap already gives the strip its top spacing;
-     the cards below want only 24px, so pull the extra 28 back */
-  margin-top: 0;
-  margin-bottom: -28px;
 }
 .theme-manager .coverage-strip__icon { flex: none; }
 .theme-manager .coverage-strip__body { flex: 1 1 auto; display: grid; gap: 4px; }
-.theme-manager .coverage-strip__body > strong { font-size: 16px; line-height: 19.5px; font-weight: 700; color: #1d4a75; }
+.theme-manager .coverage-strip__body > strong { font-size: 13px; line-height: 19.5px; font-weight: 700; color: #1d4a75; }
 .theme-manager .coverage-strip__body > span {
-  font-size: 14px;
+  font-size: 12px;
   line-height: 16.5px;
   font-weight: 400;
   color: #263e3e;
@@ -621,7 +597,7 @@
   padding: 2px 10px;
   border-radius: 99px;
 }
-.theme-manager .mtag--grey { background: #f4f6f7; color: var(--ink-2); border: 1px solid var(--line-grey); }
+.theme-manager .mtag--grey { background: var(--surface); color: var(--ink-2); border: 1px solid var(--line-grey); }
 .theme-manager .mtag--amber { background: #fff3e0; color: #b45f06; }
 .theme-manager .mtag--blue { background: #e8f1fb; color: #2c6fb5; }
 .theme-manager .mtag--green { background: #e3f5ee; color: #1b7f5c; }
@@ -659,34 +635,6 @@
 .theme-manager .documents-panel > .btn--ghost { align-self: flex-start; }
 /* the summaries row's chevron leads the file name and reads bold */
 .theme-manager .summaries-panel__toggle .icon { stroke-width: 2.6; }
-/* the consolidated summary block reads lavender — wash, rail, lead word
-   and fold chevron all take the accent */
-.theme-manager .summaries-panel__consolidated {
-  background: #b89dcb47;
-  border-left: 3px solid #b89dcb;
-  border-radius: 6.4px;
-  padding: 12px 14px;
-}
-.theme-manager .summaries-panel__toggle--lead .summaries-panel__lead,
-.theme-manager .summaries-panel__toggle--lead .icon { color: var(--ink); }
-/* the caption carries the sparkles mark left of its words */
-.theme-manager .summaries-panel > .card__caption {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.theme-manager .summaries-panel > .card__caption::before {
-  content: '';
-  width: 20px;
-  height: 20px;
-  flex: none;
-  background-color: #0e0e0e;
-  -webkit-mask: url('../assets/sparkles.svg') center / contain no-repeat;
-  mask: url('../assets/sparkles.svg') center / contain no-repeat;
-}
-.theme-manager .summaries-panel__consolidated .summaries-panel__speak,
-.theme-manager .summaries-panel .summaries-panel__speak { color: #0e0e0e; }
-.theme-manager .summaries-panel .summaries-panel__speak .icon { width: 17px; height: 17px; }
 /* the open review's action row splits: the way back on the left, the
    schedule action on the right */
 .theme-manager .form-actions.wizard-actions { justify-content: space-between; }
@@ -715,48 +663,35 @@
 .theme-manager .mgr-overview {
   display: flex;
   flex-direction: column;
-  gap: 52px;
+  gap: 22px;
 }
 .theme-manager .mgr-overview__top {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 20px;
+  gap: 24px;
   flex-wrap: wrap;
 }
-.theme-manager .mgr-overview__intro {
-  /* basis 0 rather than the content width — the paragraph's 560px cap
-     otherwise overflows the row by a rounding hair and pushes the progress
-     card to wrap below the greeting */
-  flex: 1 1 0;
-  min-width: 0;
-}
 .theme-manager .mgr-overview__intro h1 {
-  font-size: 32px;
+  font-size: 36px;
   letter-spacing: -0.01em;
   color: #ffffff;
   margin: 0;
 }
 .theme-manager .mgr-overview__intro p {
   margin: 10px 0 0;
-  font-size: 14px;
+  font-size: 15px;
   color: #e3ecee;
   max-width: 560px;
 }
 .theme-manager .mgr-overview__progress {
-  width: 409px;
+  width: 305px;
   flex: none;
   box-sizing: border-box;
-  padding: 20px;
-  border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-top: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  box-shadow:
-    0 8px 10px -6px rgba(0, 0, 0, 0.1),
-    0 20px 25px -5px rgba(0, 0, 0, 0.1);
+  padding: 18px 24px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -768,120 +703,22 @@
   justify-content: space-between;
   gap: 8px;
 }
-.theme-manager .mgr-overview__progress-head > b { font-size: 14px; font-weight: 700; line-height: 17.88px; }
-.theme-manager .mgr-overview__progress-head > b:last-child { font-size: 22px; line-height: 1.2; }
-.theme-manager .mgr-overview__progress-pct {
-  align-self: flex-end;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 16.5px;
-  margin-top: -4px;
-}
+.theme-manager .mgr-overview__progress-head > b { font-size: 14px; }
+.theme-manager .mgr-overview__progress-head span b:first-child { font-size: 24px; }
+.theme-manager .mgr-overview__progress-pct { font-size: 12px; }
 .theme-manager .mgr-overview__progress-track {
-  height: 8px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.3);
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.35);
   overflow: hidden;
 }
 .theme-manager .mgr-overview__progress-fill {
   height: 100%;
-  border-radius: 4px;
+  border-radius: 5px;
   background:#47a2b0;
 }
-.theme-manager .mgr-overview__progress-note,
-.theme-manager .mgr-overview__progress-due {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.theme-manager .mgr-overview__progress-note img,
-.theme-manager .mgr-overview__progress-due img { flex: none; }
-.theme-manager .mgr-overview__progress-note { font-size: 12px; font-weight: 400; line-height: 1.2; }
-.theme-manager .mgr-overview__progress-note b { font-weight: 700; }
-.theme-manager .mgr-overview__progress-due {
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.2;
-  color: #ffffff;
-}
-.theme-manager .mgr-overview__progress-due b { font-weight: 700; }
-
-/* the tab row under the cards — an 80px band with the buttons bottom-set
-   16px up, left tabs together and the teal setup action at the right */
-.theme-manager .mgr-overview__tabs {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  height: 80px;
-  box-sizing: border-box;
-  padding-bottom: 16px;
-  padding-top: 16px;
-}
-.theme-manager .mgr-overview__tabs-group {
-  display: flex;
-  /* the two tabs are one segmented control — the teal active segment and
-     the near-black inactive one sit flush, each rounding its outer edge */
-  gap: 0;
-}
-.theme-manager .mgr-overview__tabs .mgr-overview__tabs-group .btn {
-  border: none;
-  height: 48px;
-  box-sizing: border-box;
-  padding: 12px;
-  gap: 7px;
-}
-.theme-manager .mgr-overview__tabs .mgr-overview__tabs-group .btn:first-child {
-  border-radius: 12px 0 0 12px;
-}
-.theme-manager .mgr-overview__tabs .mgr-overview__tabs-group .btn:last-child {
-  border-radius: 0 12px 12px 0;
-}
-.theme-manager .mgr-overview__tabs .mgr-overview__tabs-group .btn--primary {
-  background: #47a2b0;
-  border-color: #47a2b0;
-}
-.theme-manager .mgr-overview__tabs .mgr-overview__tabs-group .btn--ghost {
-  background: #0e0e0e;
-  border: 1px solid #0f4c6c;
-}
-.theme-manager .mgr-overview__tabs .mgr-overview__tabs-group .btn--ghost:hover:not(:disabled) {
-  background: #0e0e0e;
-  border-color: #1a6b96;
-}
-/* the tab row's own 16px bottom padding is the filter tiles' spacing — the
-   column's 52px gap would double it; below, the page-stack's 14.4px gap is
-   pulled back so the tiles sit flush on the board card */
-.theme-manager .mgr-overview__tiles { margin-top: -52px; margin-bottom: -14.4px; }
-.theme-manager .mgr-overview__tabs .btn {
-  height: 40px;
-  box-sizing: border-box;
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 16px;
-  line-height: 20px;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  white-space: nowrap;
-}
-/* the inactive tab and, until it turns teal, the locked setup action sit on
-   the dark hero backdrop — the white card ghost recipe would blind there */
-.theme-manager .mgr-overview__tabs .btn--ghost {
-  background: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.2);
-}
-.theme-manager .mgr-overview__tabs .btn--ghost:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.22);
-  border-color: rgba(255, 255, 255, 0.35);
-  color: #ffffff;
-}
-.theme-manager .mgr-overview__tabs .btn:disabled {
-  background: rgba(255, 255, 255, 0.14);
-  color: rgba(255, 255, 255, 0.55);
-  border-color: rgba(255, 255, 255, 0.2);
-}
+.theme-manager .mgr-overview__progress-note { font-size: 13px; font-weight: 600; }
+.theme-manager .mgr-overview__progress-due { font-size: 12.5px; color: rgba(255, 255, 255, 0.75); }
 
 .theme-manager .mgr-overview__cards {
   display: grid;
@@ -949,172 +786,100 @@
   flex: none;
 }
 
-/* the status tiles are the board's filters — dark glass chips on the hero,
-   the active one flipping to a white panel */
+/* the status tiles are the board's filters: the active tile takes the mock's
+   dark fill, the rest stay light panels over the backdrop */
 .theme-manager .mgr-overview__tiles {
   display: flex;
-  flex-wrap: nowrap;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 .theme-manager .mgr-overview__tile {
-  flex: 1 1 0;
+  flex: 1 1 118px;
   min-width: 0;
-  height: 116px;
+  min-height: 130px;
   box-sizing: border-box;
-  /* the tiles cap the hero: rounded only where they meet the dark backdrop,
-     square where they meet the white board card below */
-  border-radius: 16px 16px 0 0;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-  padding: 14px 12px;
+  border-radius: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  background: rgba(228, 233, 235, 0.92);
+  color: #14252b;
+  padding: 18px 14px;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
   align-items: flex-start;
-  gap: 12px;
+  gap: 6px;
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
-/* hover keeps the dark-glass recipe itself — no brightening */
-.theme-manager .mgr-overview__tile:hover:not(.mgr-overview__tile--active) {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.16);
+.theme-manager .mgr-overview__tile:hover {
+  box-shadow: 0 3px 10px rgba(8, 24, 32, 0.35);
 }
 .theme-manager .mgr-overview__tile--active {
-  background: #ffffff;
-  border-color: #ffffff;
-  color: #14252b;
+  background: #0f232b;
+  border-color: rgba(255, 255, 255, 0.7);
+  color: #ffffff;
 }
 .theme-manager .mgr-overview__tile-num {
-  font-size: 32px;
-  font-weight: 400;
+  font-size: 30px;
+  font-weight: 700;
   line-height: 1;
 }
 .theme-manager .mgr-overview__tile-label {
-  font-size: 14px;
-  font-weight: 400;
-  color: rgba(255, 255, 255, 0.75);
+  font-size: 12px;
+  font-weight: 600;
+  color: #33454c;
 }
-.theme-manager .mgr-overview__tile--active .mgr-overview__tile-label { color: #33454c; }
+.theme-manager .mgr-overview__tile--active .mgr-overview__tile-label { color: #e3ecee; }
 
-/* the team board's filter row — facets and Reset at the left, the search
-   and download at the right, inside the card's 24/16 breathing */
-/* the board card caps flush under the status tiles: square top corners
-   (the tiles own that edge), 16px at the bottom, 20px padding */
-.theme-manager .page-stack > .card:has(> .reportees-board__filters) {
-  border-radius: 0 0 16px 16px;
-  padding: 20px;
-}
-.theme-manager .reportees-board__filters {
+.theme-manager .mgr-overview__chips {
   display: flex;
-  align-items: center;
+  gap: 14px;
   flex-wrap: wrap;
-  gap: 8px;
-  min-height: 78px;
-  box-sizing: border-box;
-  padding: 24px 0 16px;
-}
-.theme-manager .reportees-board__facets {
-  display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  flex: 1 1 auto;
-  min-width: 0;
 }
-.theme-manager .reportees-board__facet {
+.theme-manager .mgr-overview__facet {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 38px;
-  box-sizing: border-box;
-  padding: 8px;
-  border-radius: 8px;
-  border: 1px solid var(--line-grey);
-  background: var(--surface);
+  gap: 10px;
+  padding: 9px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: rgba(228, 233, 235, 0.92);
   color: #14252b;
 }
-.theme-manager .reportees-board__facet select {
+.theme-manager .mgr-overview__facet select {
   appearance: none;
   border: none;
   background: none;
   font: inherit;
   font-size: 14px;
-  font-weight: 400;
-  line-height: 20px;
-  color: #0e0e0e;
-  padding: 0;
-  /* size to the chosen option, not the longest one — the idle chip stays
-     near the mock's 100px; the cap keeps a long pick from sprawling */
-  field-sizing: content;
-  max-width: 160px;
+  font-weight: 600;
+  color: #14252b;
+  padding: 0 2px;
+  max-width: 220px;
   cursor: pointer;
 }
-.theme-manager .reportees-board__facet select:focus {
+.theme-manager .mgr-overview__facet select:focus {
   outline: 2px solid var(--teal);
   outline-offset: 2px;
 }
-.theme-manager .reportees-board__facet svg { pointer-events: none; color: #14252b; }
-.theme-manager .reportees-board__reset {
-  border: none;
-  background: none;
-  padding: 0;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--teal);
+.theme-manager .mgr-overview__facet svg { pointer-events: none; }
+.theme-manager .mgr-overview__clear {
+  width: 42px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: rgba(228, 233, 235, 0.92);
+  color: #14252b;
   cursor: pointer;
-}
-.theme-manager .reportees-board__reset:hover { text-decoration: underline; }
-.theme-manager .reportees-board__filters-side {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  flex: 2 1 0;
-  min-width: 0;
+  justify-content: center;
+  font: inherit;
 }
-.theme-manager .reportees-board__count {
-  margin: 0 0 4px;
-  font-size: 14px;
-  font-weight: 400;
-  color: #0e0e0e;
-}
-.theme-manager .reportees-board__search-box {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 38px;
-  box-sizing: border-box;
-  padding: 8px;
-  border-radius: 8px;
-  border: 1px solid var(--line-grey);
-  background: var(--surface);
-}
-.theme-manager .reportees-board__search-box img { flex: none; }
-.theme-manager .reportees-board__filters .reportees-board__search {
-  flex: 1 1 auto;
-  width: auto;
-  min-width: 0;
-  height: 100%;
-  margin-bottom: 0;
-  border: none;
-  padding: 0;
-  background: none;
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 100%;
-}
-.theme-manager .reportees-board__filters .reportees-board__search::placeholder {
-  color: rgba(14, 14, 14, 0.6);
-}
-.theme-manager .reportees-board__filters .reportees-board__search:focus {
-  outline: none;
-}
-.theme-manager .reportees-board__search-box:focus-within {
-  border-color: var(--teal);
+.theme-manager .mgr-overview__clear:hover {
+  box-shadow: 0 3px 10px rgba(8, 24, 32, 0.35);
 }
 
 /* narrow rows: the top stacks, the donut cards drop to one column and the

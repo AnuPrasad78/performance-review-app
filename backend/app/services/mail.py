@@ -1245,7 +1245,7 @@ def delegation_message(
         + f"<p style=\"margin:32px 0 0;\">Warm regards,<br>{html.escape(manager.employee_name)}</p>"
     )
     band = _status_band(
-        "Review Coverage Assigned", "Coverage window", window, "icon-timer", assets
+        "Review Delegation Assigned", "Coverage window", window, "icon-timer", assets
     )
     content = _email_template(
         band,
@@ -1319,3 +1319,143 @@ async def send_delegation_notice(
         )
     except MailDeliveryError:
         logger.warning("Delegation notice did not reach %s.", delegate.email)
+
+
+def delegation_bp_message(
+    manager: Employee,
+    delegate: Employee,
+    covered_names: list[str],
+    *,
+    team_wide: bool,
+    starts_on: datetime.date | None,
+    ends_on: datetime.date | None,
+    review_year: int,
+    portal_url: str = "",
+    asset_dir: str = "",
+) -> dict:
+    """The exact Graph sendMail payload informing the delegating manager's
+    business partner (TnC BP/BP) that coverage was assigned — the receipt
+    mail's chrome with a formal note the BP can act on. Sent under the
+    delegating manager's mailbox, signed off by them."""
+    window = _coverage_window(starts_on, ends_on)
+    assets = _load_assets(asset_dir)
+    scope_items = (
+        f"<li><strong>{html.escape(manager.employee_name)}</strong>'s whole "
+        "direct-report team</li>"
+        if team_wide
+        else "".join(f"<li>{html.escape(name)}</li>" for name in covered_names)
+    )
+    if portal_url.strip() == "":
+        invite = (
+            "<p style=\"margin:0;\">The coverage configuration can be reviewed "
+            f"any time in {_portal_phrase(portal_url, html=True)}.</p>"
+        )
+    else:
+        invite = (
+            "<p style=\"margin:0 0 16px;\">The coverage configuration can be reviewed "
+            "any time in the Performance Review Portal:&nbsp;</p>"
+            + _portal_cta(portal_url, assets)
+        )
+    body_html = (
+        "<p style=\"margin:0 0 16px;\">Dear Business Partner,</p>"
+        "<p style=\"margin:0 0 16px;\">This is to formally inform you that "
+        f"<strong>{html.escape(manager.employee_name)}</strong> has assigned "
+        f"coverage of their {review_year} Annual Performance Review "
+        f"responsibilities to <strong>{html.escape(delegate.employee_name)}"
+        "</strong> while they are away. During the coverage window, the "
+        "delegate carries the same review actions as the delegating manager; "
+        "the delegating manager retains read-only access, and the coverage "
+        "ends automatically on its end date.</p>"
+        "<p style=\"margin:0 0 8px;\"><strong>Reviews covered</strong></p>"
+        f"<ul style=\"margin:0 0 16px;padding-left:22px;\">{scope_items}</ul>"
+        "<p style=\"margin:0 0 8px;\"><strong>Coverage window</strong></p>"
+        f"<ul style=\"margin:0 0 16px;padding-left:22px;\"><li>{window}</li></ul>"
+        + invite
+        + "<p style=\"margin:0 0 16px;\">Please reach out to the delegating "
+        "manager or your HR team should any adjustment to this configuration "
+        "be required.</p>"
+        + f"<p style=\"margin:32px 0 0;\">Warm regards,<br>{html.escape(manager.employee_name)}</p>"
+    )
+    band = _status_band(
+        "Review Delegation Assigned", "Coverage window", window, "icon-timer", assets
+    )
+    content = _email_template(
+        band,
+        body_html,
+        hero_name="hero-photo-meeting",
+        assets=assets,
+    )
+    return {
+        "message": {
+            "subject": (
+                f"Review coverage assigned by {manager.employee_name} — {window}"
+            ),
+            "body": {
+                "contentType": "HTML",
+                "content": content,
+            },
+            "attachments": _attachments_for(content, assets),
+            "toRecipients": [
+                {"emailAddress": {"address": manager.business_partner_email.strip()}}
+            ],
+        },
+        "saveToSentItems": True,
+    }
+
+
+async def send_delegation_bp_notice(
+    manager: Employee,
+    delegate: Employee,
+    covered_names: list[str],
+    *,
+    team_wide: bool,
+    starts_on: datetime.date | None,
+    ends_on: datetime.date | None,
+    review_year: int,
+    settings: Settings,
+) -> None:
+    """Inform the delegating manager's business partner (TnC BP/BP) that
+    coverage was assigned: the receipt-mail design with the scope, the
+    window and the portal door, leaving under the delegating manager's own
+    mailbox. Skipped silently when the roster carries no BP e-mail for the
+    manager, or the sender mailbox is unconfigured; any transport failure
+    logs and swallows — the assignment itself is never affected."""
+    if settings.mail_sender_address.strip() == "":
+        logger.info(
+            "Delegation BP notice disabled: no sender address configured (skipping)."
+        )
+        return
+    if manager.business_partner_email is None or manager.business_partner_email.strip() == "":
+        logger.info(
+            "Delegation BP notice skipped: %s carries no business-partner e-mail.",
+            manager.employee_id,
+        )
+        return
+    try:
+        token = await _acquire_token(settings)
+        payload = delegation_bp_message(
+            manager,
+            delegate,
+            covered_names,
+            team_wide=team_wide,
+            starts_on=starts_on,
+            ends_on=ends_on,
+            review_year=review_year,
+            portal_url=settings.portal_url,
+        )
+        await asyncio.to_thread(
+            _send_sync,
+            _graph_sendmail_url(settings, manager.email),
+            _graph_sendmail_headers(token),
+            payload,
+        )
+        logger.info(
+            "Delegation BP notice mailed to %s for %s's coverage.",
+            manager.business_partner_email,
+            manager.employee_id,
+        )
+    except MailDeliveryError:
+        logger.warning(
+            "Delegation BP notice did not reach %s.",
+            manager.business_partner_email,
+        )

@@ -31,11 +31,19 @@ class DelegationOut(ApiModel):
     status: DelegationStatus
 
 
+class DelegationPeerOut(ApiModel):
+    #: One delegate candidate with the roles it holds on the roster
+    #: (Reporting Manager / Delivery Head / Delivery Manager).
+    employee: RosterEmployeeOut
+    roles: list[str]
+
+
 class DelegationListOut(ApiModel):
     delegations: list[DelegationOut]
-    #: The roster's reporting managers minus the caller — the assign
-    #: modal's delegate list, resolved to roster rows.
-    peers: list[RosterEmployeeOut] = []
+    #: The roster's reporting managers, delivery heads and delivery managers
+    #: minus the caller — the assign modal's delegate list, resolved to
+    #: roster rows with the roles each one holds.
+    peers: list[DelegationPeerOut] = []
     #: The roster's reporting managers minus the caller — the assign
     #: modal's delegate list, resolved to roster rows.
 

@@ -80,16 +80,23 @@ class StubRosterRepository:
             for one in self._employees.values()
         )
 
-    async def distinct_covering_managers(self) -> list[Employee]:
+    async def distinct_covering_managers(self) -> list[tuple[Employee, list[str]]]:
         named = {
             one.reporting_manager.strip().lower()
             for one in self._employees.values()
             if one.reporting_manager
         }
-        return sorted(
-            (one for one in self._employees.values() if one.employee_name.strip().lower() in named),
-            key=lambda one: (one.employee_name, one.employee_id),
-        )
+        return [
+            (one, ["Reporting Manager"])
+            for one in sorted(
+                (
+                    one
+                    for one in self._employees.values()
+                    if one.employee_name.strip().lower() in named
+                ),
+                key=lambda one: (one.employee_name, one.employee_id),
+            )
+        ]
 
     async def direct_reportees(
         self, manager_name: str, exclude_employee_id: str, review_year: int
@@ -138,6 +145,9 @@ class StubDelegationRepository:
 
     async def end(self, delegation: ManagerDelegation) -> None:
         delegation.status = DELEGATION_ENDED
+
+    async def save(self, delegation: ManagerDelegation) -> None:
+        pass
 
 
 def make_client(
@@ -224,6 +234,37 @@ def test_team_wide_assignment_and_the_supersede_rule() -> None:
 
     # The new grant supersedes: the older one is ENDED in the same move.
     assert [row.status for row in repo.rows] == [DELEGATION_ENDED, DELEGATION_ACTIVE]
+
+
+def test_subset_transfer_trims_the_old_grant_not_wholesale() -> None:
+    """Transferring one record of a two-record grant keeps the other
+    record with the original delegate — the old grant is trimmed, not
+    ended, and both grants stay ACTIVE."""
+    client, repo = make_client(ROSTER)
+
+    first = client.post(
+        "/api/manager/delegations",
+        json={
+            "delegateId": DELEGATE.employee_id,
+            "employeeIds": [ASHA.employee_id, OLEVIA.employee_id],
+        },
+        headers=MANAGER_HEADERS,
+    )
+    assert first.status_code == 201
+
+    second = client.post(
+        "/api/manager/delegations",
+        json={
+            "delegateId": VIKRAM.employee_id,
+            "employeeIds": [ASHA.employee_id],
+        },
+        headers=MANAGER_HEADERS,
+    )
+    assert second.status_code == 201
+
+    statuses = {(row.delegate_id, row.status): row.employee_ids for row in repo.rows}
+    assert statuses[(VIKRAM.employee_id, DELEGATION_ACTIVE)] == [ASHA.employee_id]
+    assert statuses[(DELEGATE.employee_id, DELEGATION_ACTIVE)] == [OLEVIA.employee_id]
 
 
 def test_assignment_records_the_scope_list() -> None:
@@ -538,7 +579,8 @@ def test_coverage_read_lists_peer_managers_for_the_assign_modal() -> None:
     peers = response.json()["peers"]
     # Priya is herself a reporting manager — excluded as the caller; Devika
     # (Deepa's manager) is the peer the assign modal offers.
-    assert [one["employeeId"] for one in peers] == [DELEGATE.employee_id]
+    assert [one["employee"]["employeeId"] for one in peers] == [DELEGATE.employee_id]
+    assert [one["roles"] for one in peers] == [["Reporting Manager"]]
 
 
 def test_assignment_notifies_the_delegate_from_the_manager_s_mailbox(monkeypatch) -> None:
@@ -604,3 +646,77 @@ def test_assignment_notice_names_the_scope_and_the_window(monkeypatch) -> None:
     assert "Asha Menon" in content  # the scope names the covered report
     assert "Dec. 15, 2026" in content and "Jan. 5, 2027" in content
     assert "Warm regards,<br>Priya Raghavan" in content
+
+
+def test_assignment_notice_reaches_the_manager_s_business_partner(monkeypatch) -> None:
+    """The delegating manager's TnC BP/BP is informed of the hand-over — the
+    same mail path, from the manager's own mailbox, when the roster carries
+    a business-partner e-mail for them."""
+    urls: list[str] = []
+    recipients: list[str] = []
+
+    async def fake_token(settings: object) -> str:
+        return "test-token"
+
+    def fake_send(url: str, headers: dict, payload: dict) -> None:
+        urls.append(url)
+        recipients.append(
+            payload["message"]["toRecipients"][0]["emailAddress"]["address"]
+        )
+
+    monkeypatch.setattr(mail, "_acquire_token", fake_token)
+    monkeypatch.setattr(mail, "_send_sync", fake_send)
+
+    manager_with_bp = roster_employee("EMP-M009", "BP-Reporting Manager")
+    manager_with_bp.business_partner_email = "bp@emids.com"
+    reportee_of_bp_mgr = roster_employee("EMP-M010", "Kiran Varghese")
+    reportee_of_bp_mgr.reporting_manager = "BP-Reporting Manager"
+    roster = [manager_with_bp, ASHA, OLEVIA, DELEGATE, DEEPA, VIKRAM, reportee_of_bp_mgr]
+    client, _ = make_client(roster, mail_sender_address="noreply@emids.com")
+    response = client.post(
+        "/api/manager/delegations",
+        json={"delegateId": DELEGATE.employee_id},
+        headers=headers(manager_with_bp.email),
+    )
+
+    assert response.status_code == 201
+    # two mails leave the manager's mailbox: the delegate's notice and the
+    # business partner's
+    assert len(urls) == 2
+    for url in urls:
+        assert urllib.parse.unquote(url).endswith(
+            f"/users/{manager_with_bp.email}/sendMail"
+        )
+    assert sorted(recipients) == sorted(
+        [DELEGATE.employee_id and "bp@emids.com", DELEGATE.email]
+    )
+
+
+def test_bp_notice_skipped_when_the_roster_carries_no_bp_e_mail(monkeypatch) -> None:
+    urls: list[str] = []
+    recipients: list[str] = []
+
+    async def fake_token(settings: object) -> str:
+        return "test-token"
+
+    def fake_send(url: str, headers: dict, payload: dict) -> None:
+        urls.append(url)
+        recipients.append(
+            payload["message"]["toRecipients"][0]["emailAddress"]["address"]
+        )
+
+    monkeypatch.setattr(mail, "_acquire_token", fake_token)
+    monkeypatch.setattr(mail, "_send_sync", fake_send)
+
+    client, _ = make_client(ROSTER, mail_sender_address="noreply@emids.com")
+    response = client.post(
+        "/api/manager/delegations",
+        json={"delegateId": DELEGATE.employee_id},
+        headers=MANAGER_HEADERS,
+    )
+
+    # the standard fixture's manager carries no BP e-mail — only the
+    # delegate's notice leaves, and it still addresses the delegate
+    assert response.status_code == 201
+    assert len(urls) == 1
+    assert recipients == [DELEGATE_EMAIL]
