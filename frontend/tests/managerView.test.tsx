@@ -107,6 +107,10 @@ describe('ReporteesBoard', () => {
     onPageSizeChange: () => undefined,
     search: '',
     onSearchChange: () => undefined,
+    facets: { account: '', project: '', businessUnit: '', location: '' },
+    facetOptions: { account: [], project: [], businessUnit: [], location: [] },
+    onFacetChange: () => undefined,
+    onClearFacets: () => undefined,
   }
 
   it('lists reportees with the mock row anatomy and staged actions', () => {
@@ -257,6 +261,10 @@ describe('ReporteesBoard', () => {
         onSendReminder={sendReminderStub}
         search=""
         onSearchChange={() => undefined}
+        facets={BOARD_DEFAULTS.facets}
+        facetOptions={BOARD_DEFAULTS.facetOptions}
+        onFacetChange={BOARD_DEFAULTS.onFacetChange}
+        onClearFacets={BOARD_DEFAULTS.onClearFacets}
       />,
     )
 
@@ -337,6 +345,10 @@ describe('ReporteesBoard', () => {
         onSendReminder={sendReminderStub}
         search=""
         onSearchChange={() => undefined}
+        facets={BOARD_DEFAULTS.facets}
+        facetOptions={BOARD_DEFAULTS.facetOptions}
+        onFacetChange={BOARD_DEFAULTS.onFacetChange}
+        onClearFacets={BOARD_DEFAULTS.onClearFacets}
       />,
     )
 

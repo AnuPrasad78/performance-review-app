@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   useLocation,
   useNavigate,
@@ -6,6 +6,9 @@ import {
   useSearchParams,
 } from 'react-router-dom'
 import iconInfoDelegation from '../assets/icon-info-delegation.svg'
+import plusIcon from '../assets/plus.svg'
+import swapArrowsIcon from '../assets/swap-arrows.svg'
+import teamIcon from '../assets/team.svg'
 import { Button } from '../components/atoms/Button'
 import { Card } from '../components/atoms/Card'
 import { Skeleton } from '../components/atoms/Skeleton'
@@ -17,6 +20,7 @@ import { DelegatedReviewsBoard } from '../components/organisms/DelegatedReviewsB
 import { ManagerSubmissionView } from '../components/organisms/ManagerSubmissionView'
 import { ManagerOverviewHeader } from '../components/organisms/ManagerOverviewHeader'
 import type { ManagerBoardFacetKey, ManagerBoardFacets } from '../lib/managerBoardFilters'
+import { uniqueValues } from '../lib/managerBoardFilters'
 import { useDebouncedValue } from '../hooks/useDebounce'
 import { AssignCoverageModal, type CoverageDraft } from '../components/molecules/AssignCoverageModal'
 import { MeetingScheduler } from '../components/organisms/MeetingScheduler'
@@ -268,6 +272,18 @@ function ReviewsSection({
     setFacets((previous) => ({ ...previous, [facet]: value }))
     setPage(1)
   }
+
+  // The filter row's option lists read the whole team from the
+  // unpaginated hook read, not the board's current page slice.
+  const facetOptions = useMemo(
+    () => ({
+      account: uniqueValues(reportees, (employee) => employee.currentAccount),
+      project: uniqueValues(reportees, (employee) => employee.project),
+      businessUnit: uniqueValues(reportees, (employee) => employee.businessUnit),
+      location: uniqueValues(reportees, (employee) => employee.location),
+    }),
+    [reportees],
+  )
 
   // Bulk download: the selection mode and its picks, plus the two export
   // reads' shared busy/notice state. Both downloads answer the board's own
@@ -785,12 +801,13 @@ function ReviewsSection({
     ) : null
 
   const tabsRow = (
-    <div style={{ display: 'flex', gap: 8, paddingTop: 30, alignContent: 'flex-start', justifyContent: 'space-between' }}>
-      <div style={{ display: 'flex', gap: 8 }}>
+    <div className="mgr-overview__tabs">
+      <div className="mgr-overview__tabs-group">
         <Button
           variant={tab === 'team' ? 'primary' : 'ghost'}
           onClick={() => setTab('team')}
         >
+          <img aria-hidden="true" src={teamIcon} width={24} height={24} alt="" />
           Team submissions
         </Button>
         <Button
@@ -799,18 +816,20 @@ function ReviewsSection({
           title={locked ? (unlockNote ?? undefined) : undefined}
           onClick={() => setTab('delegated')}
         >
-          Delegated to me
+          <img aria-hidden="true" src={swapArrowsIcon} width={24} height={24} alt="" />
+          Delegated to me{delegated.length > 0 ? ` (${delegated.length})` : ''}
         </Button>
       </div>
       <Button
-        variant="ghost"
+        variant="primary"
         disabled={locked}
         title={locked ? (unlockNote ?? undefined) : undefined}
         onClick={() => setCoverageModalOpen(true)}
       >
+        <img aria-hidden="true" src={plusIcon} width={24} height={24} alt="" />
         {activeCoverage !== null && activeCoverage.coveringEmployees.length > 0
-          ? `Set up delegation (${activeCoverage.coveringEmployees.length})`
-          : 'Set up delegation'}
+          ? `Set up delegate (${activeCoverage.coveringEmployees.length})`
+          : 'Set up delegate'}
       </Button>
     </div>
   )
@@ -829,21 +848,13 @@ function ReviewsSection({
       <ManagerOverviewHeader
         managerName={session?.name ?? null}
         reportees={reportees}
-        toolbar={
-          <>
-            {coverageStrip}
-            {tabsRow}
-          </>
-        }
+        toolbar={tabsRow}
+        notice={coverageStrip ?? undefined}
         delegated={delegated}
         dueDate={dueDate}
         filtersShown={tab === 'team'}
-        onQueryChange={chooseQuery}
-        facets={facets}
-        onFacetChange={chooseFacet}
         activeStatuses={statusFilter}
         onSelectStatuses={chooseStatuses}
-        onOpenDelegated={locked ? () => undefined : () => setTab('delegated')}
       />
     </>
   )
@@ -956,6 +967,15 @@ function ReviewsSection({
           coverage={activeCoverage}
           search={query}
           onSearchChange={chooseQuery}
+          facets={facets}
+          facetOptions={facetOptions}
+          onFacetChange={chooseFacet}
+          onClearFacets={() => {
+            chooseFacet('account', '')
+            chooseFacet('project', '')
+            chooseFacet('businessUnit', '')
+            chooseFacet('location', '')
+          }}
           onOpen={(employeeId) => setOpenId(employeeId)}
           onSchedule={onSchedule}
           onSendReminder={onSendReminder}

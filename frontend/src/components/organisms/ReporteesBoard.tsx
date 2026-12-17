@@ -7,6 +7,8 @@ import { EmployeeReviewCard } from '../molecules/EmployeeReviewCard'
 import { ExportMenuButton } from '../molecules/ExportMenuButton'
 import { EmployeeDetailCard } from './EmployeeDetailCard'
 import { isPastSubmission } from '../../lib/reviewStatusStore'
+import searchIcon from '../../assets/search.svg'
+import type { ManagerBoardFacetKey, ManagerBoardFacets } from '../../lib/managerBoardFilters'
 import type { ExportFormat } from '../../lib/tableExport'
 import type { DelegationWire, ManagerReminderResult, ReviewStatusWire } from '../../lib/types'
 
@@ -48,9 +50,16 @@ export interface ReporteesBoardProps {
       the card rows. */
   coverage: DelegationWire | null
   /** The team search, wired by the page (the value is its state, the read
-      debounced there); the input sits between the caption and the rows. */
+      debounced there); the input sits in the filter row's right group. */
   search: string
   onSearchChange: (search: string) => void
+  /** The roster facet picks riding the board read, their option lists read
+      off the whole team, and the page's per-facet setter — the filter row's
+      selects. */
+  facets: ManagerBoardFacets
+  facetOptions: Record<ManagerBoardFacetKey, readonly string[]>
+  onFacetChange: (facet: ManagerBoardFacetKey, value: string) => void
+  onClearFacets: () => void
   /** Reportees whose forms have not been submitted yet cannot be opened —
       the server refuses them anyway; the card offers the reminder instead. */
   onOpen: (employeeId: string) => void
@@ -90,6 +99,10 @@ export function ReporteesBoard({
   coverage,
   search,
   onSearchChange,
+  facets,
+  facetOptions,
+  onFacetChange,
+  onClearFacets,
   onOpen,
   onSchedule,
   onSendReminder,
@@ -118,32 +131,66 @@ export function ReporteesBoard({
     reportees.length > 0 &&
     reportees.every((reportee) => selection.selectedIds.has(reportee.employee.employeeId))
   return (
-    <Card
-      caption="Your direct reports"
-      captionAccent
-      action={
-        !selecting && onEnterSelect !== undefined ? (
-          <button
-            type="button"
-            className="icon-btn reportees-board__download"
-            aria-label="Download"
-            title={locked ? (unlockNote ?? 'Select employees to download') : 'Select employees to download'}
-            disabled={locked}
-            onClick={onEnterSelect}
-          >
-            <Icon name="download" size={18} weight={2.5} />
+    <Card>
+      <div className="reportees-board__filters">
+        <div className="reportees-board__facets">
+          <FacetSelect
+            label="Account"
+            value={facets.account}
+            options={facetOptions.account}
+            onChange={(value) => onFacetChange('account', value)}
+          />
+          <FacetSelect
+            label="Project"
+            value={facets.project}
+            options={facetOptions.project}
+            onChange={(value) => onFacetChange('project', value)}
+          />
+          <FacetSelect
+            label="Business Unit"
+            value={facets.businessUnit}
+            options={facetOptions.businessUnit}
+            onChange={(value) => onFacetChange('businessUnit', value)}
+          />
+          <FacetSelect
+            label="Location"
+            value={facets.location}
+            options={facetOptions.location}
+            onChange={(value) => onFacetChange('location', value)}
+          />
+          <button type="button" className="reportees-board__reset" onClick={onClearFacets}>
+            Reset
           </button>
-        ) : null
-      }
-    >
-      <input
-        className="reportees-board__search"
-        type="search"
-        value={search}
-        placeholder="Search your team by name or designation"
-        aria-label="Search team"
-        onChange={(event) => onSearchChange(event.target.value)}
-      />
+        </div>
+        <div className="reportees-board__filters-side">
+          <div className="reportees-board__search-box">
+            <img aria-hidden="true" src={searchIcon} width={24} height={24} alt="" />
+            <input
+              className="reportees-board__search"
+              type="search"
+              value={search}
+              placeholder="Search by name or designation"
+              aria-label="Search team"
+              onChange={(event) => onSearchChange(event.target.value)}
+            />
+          </div>
+          {!selecting && onEnterSelect !== undefined ? (
+            <button
+              type="button"
+              className="icon-btn reportees-board__download"
+              aria-label="Download"
+              title={locked ? (unlockNote ?? 'Select employees to download') : 'Select employees to download'}
+              disabled={locked}
+              onClick={onEnterSelect}
+            >
+              <Icon name="download" size={18} weight={2.5} />
+            </button>
+          ) : null}
+        </div>
+      </div>
+      <p className="reportees-board__count">
+        {total} result{total === 1 ? '' : 's'} found
+      </p>
       {selection !== undefined ? (
         <>
           <div className="reportees-board__selection">
@@ -229,5 +276,37 @@ export function ReporteesBoard({
         />
       ) : null}
     </Card>
+  )
+}
+
+function FacetSelect({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: string
+  options: readonly string[]
+  onChange: (value: string) => void
+}) {
+  return (
+    <label className="reportees-board__facet">
+      <select
+        value={value}
+        aria-label={`Filter by ${label.toLowerCase()}`}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">{label}</option>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M6 9l6 6 6-6" />
+      </svg>
+    </label>
   )
 }

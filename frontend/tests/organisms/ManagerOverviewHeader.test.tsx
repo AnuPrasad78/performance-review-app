@@ -2,7 +2,6 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ManagerOverviewHeader } from '../../src/components/organisms/ManagerOverviewHeader'
-import type { ManagerBoardFacets } from '../../src/lib/managerBoardFilters'
 import type { DelegatedReviewWire, ReviewStatus, ReviewStatusWire } from '../../src/lib/types'
 
 function employee(id: string, name: string, roster: Record<string, string> = {}): ReviewStatusWire['employee'] {
@@ -55,21 +54,14 @@ const TEAM: readonly ReviewStatusWire[] = [
 
 interface HeaderOverrides {
   activeStatuses?: readonly ReviewStatus[] | null
-  facets?: ManagerBoardFacets
   delegated?: readonly DelegatedReviewWire[]
   filtersShown?: boolean
 }
 
-function renderHeader(overrides: HeaderOverrides = {}): {
-  selectStatuses: ReturnType<typeof vi.fn>
-  openDelegated: ReturnType<typeof vi.fn>
-  changeQuery: ReturnType<typeof vi.fn>
-  changeFacet: ReturnType<typeof vi.fn>
-} {
+function renderHeader(
+  overrides: HeaderOverrides = {},
+): { selectStatuses: ReturnType<typeof vi.fn> } {
   const selectStatuses = vi.fn()
-  const openDelegated = vi.fn()
-  const changeQuery = vi.fn()
-  const changeFacet = vi.fn()
   render(
     <ManagerOverviewHeader
       managerName="VR Kumar"
@@ -77,15 +69,11 @@ function renderHeader(overrides: HeaderOverrides = {}): {
       delegated={overrides.delegated ?? [delegatedReview('d1', 'self_evaluation_completed')]}
       dueDate={null}
       filtersShown={overrides.filtersShown ?? true}
-      onQueryChange={changeQuery}
-      facets={overrides.facets ?? { account: '', project: '', businessUnit: '', location: '' }}
-      onFacetChange={changeFacet}
       activeStatuses={overrides.activeStatuses ?? null}
       onSelectStatuses={selectStatuses}
-      onOpenDelegated={openDelegated}
     />,
   )
-  return { selectStatuses, openDelegated, changeQuery, changeFacet }
+  return { selectStatuses }
 }
 
 describe('ManagerOverviewHeader', () => {
@@ -94,7 +82,9 @@ describe('ManagerOverviewHeader', () => {
 
     expect(screen.getByText('3 / 5')).toBeInTheDocument()
     expect(screen.getByText('60%')).toBeInTheDocument()
-    expect(screen.getByText('2 employees still to submit')).toBeInTheDocument()
+    expect(
+      screen.getByText((_, element) => element?.className === 'mgr-overview__progress-note'),
+    ).toHaveTextContent('2 employees still to submit')
     expect(screen.getByRole('button', { name: /Everyone/ })).toHaveTextContent('5')
   })
 
@@ -114,45 +104,10 @@ describe('ManagerOverviewHeader', () => {
     expect(selectStatuses).toHaveBeenLastCalledWith(null)
   })
 
-  it('jumps to the delegated board from its tile', async () => {
-    const user = userEvent.setup()
-    const { openDelegated } = renderHeader()
-
-    await user.click(screen.getByRole('button', { name: /Delegated to me/ }))
-    expect(openDelegated).toHaveBeenCalledOnce()
-  })
-
-  it('offers the roster accounts as facet options and reports the pick', async () => {
-    const user = userEvent.setup()
-    const { changeFacet } = renderHeader()
-
-    const select = screen.getByLabelText('Filter by account') as HTMLSelectElement
-    expect([...select.options].map((option) => option.value)).toEqual(['', 'Account-1', 'Account-2'])
-
-    await user.selectOptions(select, 'Account-2')
-    expect(changeFacet).toHaveBeenLastCalledWith('account', 'Account-2')
-  })
-
-  it('clears every filter the header owns from the one clear button', async () => {
-    const user = userEvent.setup()
-    const { changeFacet, selectStatuses, changeQuery } = renderHeader({
-      facets: { account: 'Account-1', project: 'Project-1', businessUnit: 'BU-1', location: 'Chennai' },
-      activeStatuses: ['not_started'],
-    })
-
-    await user.click(screen.getByLabelText('Clear filters'))
-    expect(changeFacet).toHaveBeenCalledWith('account', '')
-    expect(changeFacet).toHaveBeenCalledWith('project', '')
-    expect(changeFacet).toHaveBeenCalledWith('businessUnit', '')
-    expect(changeFacet).toHaveBeenCalledWith('location', '')
-    expect(selectStatuses).toHaveBeenCalledWith(null)
-    expect(changeQuery).toHaveBeenCalledWith('')
-  })
-
   it('hides the filter zone on the delegated tab but keeps the overview', () => {
     renderHeader({ filtersShown: false })
 
-    expect(screen.getByText('Employee self-evaluations submitted')).toBeInTheDocument()
+    expect(screen.getByText('Submitted self-evaluations')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Everyone/ })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Search team')).not.toBeInTheDocument()
   })
@@ -161,14 +116,5 @@ describe('ManagerOverviewHeader', () => {
     renderHeader({ delegated: [] })
 
     expect(screen.queryByRole('img', { name: 'Delegated to me' })).not.toBeInTheDocument()
-  })
-
-  it('counts the delegated reviews into their own tile', () => {
-    renderHeader({
-      delegated: [delegatedReview('d1', 'self_evaluation_completed'), delegatedReview('d2', 'manager_evaluation_completed')],
-    })
-
-    expect(screen.getByRole('button', { name: /Delegated to me/ })).toHaveTextContent('2')
-    expect(screen.queryByText('Waiting on employee')).not.toBeInTheDocument()
   })
 })
