@@ -102,7 +102,10 @@ internet ─HTTPS─▶ web  (nginx: SPA + /api proxy)        external ingress, 
 - **AI document summaries.** The manager review's summaries call the
   company LLM gateway first, then OpenAI as the fallback. A provider is on
   when `deploy/<env>.env` names its model (`AI_GATEWAY_BASE_URL` +
-  `AI_GATEWAY_MODEL`, `AI_OPENAI_MODEL`); setup then prompts once for its API
+  `AI_GATEWAY_MODEL`, `AI_OPENAI_MODEL`); `AI_OPENAI_BASE_URL` points the
+  fallback at Azure OpenAI's v1 endpoint
+  (`https://<resource>.openai.azure.com/openai/v1`, deployment name as the
+  model) instead of the public OpenAI API. Setup then prompts once for its API
   key (or reads `KV_SEED_AI_GATEWAY_API_KEY` / `KV_SEED_AI_OPENAI_API_KEY`)
   and keeps it in Key Vault as `ai-gateway-api-key` / `ai-openai-api-key`.
   Rotate a key with `az keyvault secret set` and a new revision. Empty models
