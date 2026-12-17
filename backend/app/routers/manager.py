@@ -626,6 +626,36 @@ async def save_delegated_comments(
     )
 
 
+@router.post(
+    "/manager/delegated-reviews/{employee_id}/submit-review",
+    response_model=SelfEvaluationOut,
+)
+async def submit_delegated_review(
+    employee_id: str,
+    user: Annotated[AuthUser, Depends(get_manager_user)],
+    employee_repository: Annotated[
+        EmployeeRepository, Depends(get_employee_repository)
+    ],
+    cycle_repository: Annotated[
+        ReviewCycleRepository, Depends(get_review_cycle_repository)
+    ],
+    delegation_repository: Annotated[
+        ManagerDelegationRepository,
+        Depends(get_manager_delegation_repository),
+    ],
+) -> SelfEvaluationOut:
+    """The covered Submit: the delegate closes the covered evaluation the
+    same way the owner does — same required slots, same window lock — with
+    the delegate stamped as the reviewer."""
+    return await delegation_service.covered_submit(
+        user,
+        employee_id,
+        employee_repository=employee_repository,
+        cycle_repository=cycle_repository,
+        delegation_repository=delegation_repository,
+    )
+
+
 @router.patch(
     "/manager/reportees/{employee_id}/manager-comments",
     response_model=SelfEvaluationOut,

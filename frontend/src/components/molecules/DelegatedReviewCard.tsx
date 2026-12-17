@@ -44,7 +44,7 @@ export function DelegatedReviewCard({ review, onOpen }: DelegatedReviewCardProps
             </Button>
           ) : descriptor.stage === 3 ? (
             <Button variant="ghost" onClick={() => onOpen(employee.employeeId, true)}>
-              View review
+              Edit review
             </Button>
           ) : (
             <Button onClick={() => onOpen(employee.employeeId, true)}>

@@ -17,9 +17,9 @@ shared PAST_SUBMISSION_WORDS bucket). The same two gates cover the
 attachments: a reportee's documents list answers like the review read —
 409 until submission, 403 for anyone else's report — and a document id is
 looked up against the evaluation it hangs off, so another employee's
-attachment id answers with the same 404 as a missing one. Saving the
-manager's columns stamps manager_started_at once but never advances the
-lifecycle — status moves are their own feature, not this one.
+attachment id answers with the same 404 as a missing one. Opening the
+saved form advances the lifecycle word (open_for_review); saving the
+manager's columns and the submit carry it the rest of the way.
 """
 
 import datetime
@@ -177,6 +177,20 @@ def _submitted_evaluation(evaluation: Evaluation | None) -> Evaluation:
             status_code=409,
         )
     return evaluation
+
+
+def open_for_review(evaluation: Evaluation, cycle: ReviewCycle) -> None:
+    """Opening the saved form for review advances the lifecycle word: the
+    moment the manager (or their delegate) opens it while the review window
+    is open, the row reads manager_evaluation_in_progress — the first save
+    is no longer what opens the stage. A review reopened from
+    manager_evaluation_completed stays completed until an edit saves."""
+    if not manager_window_open(cycle):
+        return
+    if evaluation.status in (STATUS_SELF_EVALUATION_COMPLETED, STATUS_IN_MANAGER_REVIEW):
+        evaluation.status = STATUS_MANAGER_EVALUATION_IN_PROGRESS
+    if evaluation.manager_started_at is None:
+        evaluation.manager_started_at = datetime.datetime.now(datetime.UTC)
 
 
 async def reportees(
@@ -485,6 +499,7 @@ async def reportee_evaluation(
     cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
     reportee, evaluation = _reportee_pair(employee_id, pairs)
     evaluation = _submitted_evaluation(evaluation)
+    open_for_review(evaluation, cycle)
     return render_document(reportee, cycle, evaluation)
 
 
@@ -797,18 +812,38 @@ async def submit_reportee_review(
     *,
     employee_repository: EmployeeRepository,
     cycle_repository: ReviewCycleRepository,
-    via_delegation: bool = False,
 ) -> SelfEvaluationOut:
     """The manager's Submit: closes their evaluation of one reportee for
     good — the row's lifecycle word becomes MANAGER_EVALUATION_COMPLETED and
-    both sides' goal-sheet editing locks behind it; a resubmit works while
-    the manager window is open and is final once it closes). The per-
-    question manager comments, the rating, the overall comment, and the
-    promotion verdict (justified on a YES) are the submit's required
-    slots."""
+    both sides' goal-sheet editing locks behind it."""
     cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
     reportee, evaluation = _reportee_pair(employee_id, pairs)
     evaluation = _submitted_evaluation(evaluation)
+    return submit_columns(
+        reportee,
+        cycle,
+        evaluation,
+        reviewed_by=user.employee_id,
+        reviewer_name=user.name,
+    )
+
+
+def submit_columns(
+    reportee: Employee,
+    cycle: ReviewCycle,
+    evaluation: Evaluation,
+    *,
+    reviewed_by: str,
+    reviewer_name: str = "",
+    via_delegation: bool = False,
+) -> SelfEvaluationOut:
+    """The submit's rule set the two authorized paths share — the owner's
+    submit here and the covered submit through the delegations service —
+    so the refusals and stamps exist once, in submit order. The per-
+    question manager comments, the rating, the overall comment, and the
+    promotion verdict (justified on a YES) are the submit's required
+    slots; a resubmit works while the manager window is open and is
+    final once it closes."""
     # A submitted review resubmits while the manager window is open — an
     # edited review closes again; once the window closes it is final.
     if evaluation.status == STATUS_MANAGER_EVALUATION_COMPLETED and not manager_window_open(
@@ -858,11 +893,11 @@ async def submit_reportee_review(
         )
     # The submit is the reviewer's last word: whoever signs the review off
     # is stamped — owner or, under an active grant, delegate alike.
-    evaluation.manager_reviewed_by = user.employee_id
+    evaluation.manager_reviewed_by = reviewed_by
     _record_edit(
         evaluation,
-        editor_id=user.employee_id,
-        editor_name=user.name,
+        editor_id=reviewed_by,
+        editor_name=reviewer_name,
         via_delegation=via_delegation,
     )
     evaluation.status = STATUS_MANAGER_EVALUATION_COMPLETED

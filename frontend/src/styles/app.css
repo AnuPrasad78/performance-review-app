@@ -1009,6 +1009,40 @@ a { color: var(--teal-deep); }
 .rating-panel__value { font-size: 16.8px; font-weight: 800; color: var(--black); }
 /* label + hint affordance share the head row */
 .field__head { display: flex; align-items: center; gap: 4.8px; }
+.field__head .save-chip { margin-left: auto; }
+/* save-acknowledgement chip: dots while the patch travels, then a checked
+   "Saved" that pops in and fades once the server answers */
+.save-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.4px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3.6px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.save-chip--saving { background: var(--teal-wash); color: var(--teal-deep); }
+.save-chip--saved {
+  background: var(--green-wash);
+  color: var(--green-deep);
+  animation: save-chip-pop 0.25s ease-out, save-chip-fade 0.6s ease-in 1.6s forwards;
+}
+.save-chip__dots { display: inline-flex; gap: 2.4px; }
+.save-chip__dots span {
+  width: 3.2px;
+  height: 3.2px;
+  border-radius: 50%;
+  background: var(--teal-deep);
+  animation: save-chip-dot 1.2s infinite;
+}
+.save-chip__dots span:nth-child(2) { animation-delay: 0.15s; }
+.save-chip__dots span:nth-child(3) { animation-delay: 0.3s; }
+.save-chip__check { display: block; }
+@keyframes save-chip-dot { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+@keyframes save-chip-pop { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: scale(1); } }
+@keyframes save-chip-fade { to { opacity: 0; } }
 .rating-info { position: relative; display: inline-flex; }
 .rating-info__trigger {
   background: none;

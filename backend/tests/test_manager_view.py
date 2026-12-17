@@ -27,9 +27,11 @@ from app.repositories.manager_delegation_repository import (
 from app.repositories.meeting_repository import get_meeting_repository
 from app.repositories.review_cycle_repository import get_review_cycle_repository
 from app.services import meeting_service
+from app.services.manager_view import open_for_review
 from tests.evaluation_fixtures import (
     CYCLE,
     MANAGER_OPEN_CYCLE,
+    PASSED_CYCLE,
     evaluation,
     roster_employee,
 )
@@ -477,6 +479,50 @@ def test_reportee_document_read_carries_forward_commitments() -> None:
             "managerComment": None,
         }
     ]
+
+
+def test_opening_the_saved_review_flips_the_lifecycle_word() -> None:
+    row = evaluation("SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id)
+    client, _ = make_manager_client(ROSTER, rows={ASHA.employee_id: row})
+
+    response = client.get(
+        f"/api/manager/reportees/{ASHA.employee_id}/evaluation", headers=MANAGER_HEADERS
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "manager_evaluation_in_progress"
+    assert row.status == "MANAGER_EVALUATION_IN_PROGRESS"
+    assert row.manager_started_at is not None
+
+
+def test_opening_the_saved_review_before_the_window_stays_completed() -> None:
+    # The route refuses before the window outright (403); this pins the
+    # helper itself against a cycle whose manager end has passed.
+    row = evaluation("SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id)
+
+    open_for_review(row, PASSED_CYCLE)
+
+    assert row.status == "SELF_EVALUATION_COMPLETED"
+    assert row.manager_started_at is None
+
+
+def test_reopening_a_submitted_review_for_viewing_stays_completed() -> None:
+    opened_at = datetime.datetime(2026, 2, 1, 9, 0, tzinfo=UTC)
+    row = evaluation(
+        "MANAGER_EVALUATION_COMPLETED",
+        employee_id=ASHA.employee_id,
+        manager_started_at=opened_at,
+    )
+    client, _ = make_manager_client(ROSTER, rows={ASHA.employee_id: row})
+
+    response = client.get(
+        f"/api/manager/reportees/{ASHA.employee_id}/evaluation", headers=MANAGER_HEADERS
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "manager_evaluation_completed"
+    assert row.status == "MANAGER_EVALUATION_COMPLETED"
+    assert row.manager_started_at == opened_at
 
 
 def test_reportee_documents_list_serves_submitted_pair_only() -> None:

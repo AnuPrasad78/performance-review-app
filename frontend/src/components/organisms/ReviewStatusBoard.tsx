@@ -24,17 +24,16 @@ import type { ReviewStatus } from '../../lib/types'
 import { firstValue } from '../../lib/employeeTitles'
 
 /** Lifecycle-order color ladder on white — each stage one shade deeper than
-    the last, the final state wearing `--teal-deep` (validated next to the
-    in-progress blue in the pie). The manager-phase words currently carry the
-    completed shade through the collapse; the ladder is ready for the day the
-    board charts the manager phase again. */
+    the last, the final state wearing the navy (`--navy`, validated next to
+    the in-progress teal in the pie). The pie charts the manager phase as
+    its own slices; the pills tone the same ladder. */
 const STATUS_COLORS: Record<ReviewStatus, string> = {
   not_started: 'var(--ink-3)',
   self_evaluation_in_progress: 'var(--blue)',
   self_evaluation_completed: 'var(--teal-mid)',
   in_manager_review: 'var(--teal)',
   manager_evaluation_in_progress: 'var(--band-green)',
-  manager_evaluation_completed: 'var(--teal-deep)',
+  manager_evaluation_completed: 'var(--navy)',
 }
 
 function percentOf(count: number, total: number): string {
@@ -169,8 +168,8 @@ export function ReviewStatusBoard({
   const inProgress = counts.self_evaluation_in_progress ?? 0
   const completed = submittedTotal(counts)
   // The pie's completed slice: the strict word plus in_manager_review —
-  // the bucket the collapsed pills represent — leaving the manager-phase
-  // words as their own slices instead of hiding their rows.
+  // the one word the display collapse still renders as completed —
+  // leaving the manager-phase words as their own slices.
   const completedSlice =
     (counts.self_evaluation_completed ?? 0) + (counts.in_manager_review ?? 0)
   const [selected, setSelected] = useState<EmployeeReviewStatus | null>(null)

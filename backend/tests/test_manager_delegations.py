@@ -23,7 +23,12 @@ from app.repositories.manager_delegation_repository import (
     get_manager_delegation_repository,
 )
 from app.repositories.review_cycle_repository import get_review_cycle_repository
-from tests.evaluation_fixtures import MANAGER_OPEN_CYCLE, evaluation, roster_employee
+from tests.evaluation_fixtures import (
+    MANAGER_OPEN_CYCLE,
+    PASSED_CYCLE,
+    evaluation,
+    roster_employee,
+)
 
 MANAGER = roster_employee("EMP-M001", "Priya Raghavan")
 MANAGER_EMAIL = "priya_raghavan@emids.com"
@@ -209,6 +214,27 @@ def submitted_asha() -> dict[str, object]:
             "SELF_EVALUATION_COMPLETED",
             employee_id=ASHA.employee_id,
             employee_signed_at=datetime.datetime(2026, 11, 25, tzinfo=UTC),
+        )
+    }
+
+
+def submit_ready_asha(status: str = "SELF_EVALUATION_COMPLETED") -> dict[str, object]:
+    """Asha's row with every submit-required slot filled — the same bar the
+    owner's submit tests meet (the four question comments, the rating, the
+    overall words, the promotion verdict)."""
+    return {
+        ASHA.employee_id: evaluation(
+            status,
+            employee_id=ASHA.employee_id,
+            employee_signed_at=datetime.datetime(2026, 11, 25, tzinfo=UTC),
+            manager_rating=4,
+            manager_overall_comments="A strong year.",
+            promotion_recommendation="NO",
+            promotion_justification="",
+            q1_manager_comments="Drove the intake rewrite.",
+            q2_manager_comments="Dependable on the core paths.",
+            q3_manager_comments="Grows into design reviews.",
+            q4_manager_comments="Mentors the juniors well.",
         )
     }
 
@@ -516,6 +542,22 @@ def test_covered_evaluation_read_serves_the_document() -> None:
     ]
 
 
+def test_covered_open_flips_the_lifecycle_word_for_the_delegate() -> None:
+    rows = submitted_asha()
+    row = rows[ASHA.employee_id]
+    client, _ = make_client(ROSTER, rows=rows, delegations=[grant()])
+
+    response = client.get(
+        f"/api/manager/delegated-reviews/{ASHA.employee_id}/evaluation",
+        headers=DELEGATE_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "manager_evaluation_in_progress"
+    assert row.status == "MANAGER_EVALUATION_IN_PROGRESS"
+    assert row.manager_started_at is not None
+
+
 def test_an_uncovered_manager_cannot_open_a_delegated_review() -> None:
     # Asha is the manager's OWN reportee — the delegated route still
     # refuses, object-level: this surface is coverage, not a synonym.
@@ -806,3 +848,96 @@ def test_bp_notice_skipped_when_the_roster_carries_no_bp_e_mail(monkeypatch) -> 
     assert response.status_code == 201
     assert len(urls) == 1
     assert recipients == [DELEGATE_EMAIL]
+
+
+def test_covered_submit_closes_the_review_as_the_delegate() -> None:
+    rows = submit_ready_asha()
+    client, _ = make_client(ROSTER, rows=rows, delegations=[grant()])
+
+    response = client.post(
+        f"/api/manager/delegated-reviews/{ASHA.employee_id}/submit-review",
+        headers=DELEGATE_HEADERS,
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "manager_evaluation_completed"
+    row = rows[ASHA.employee_id]
+    assert row.status == "MANAGER_EVALUATION_COMPLETED"
+    # The covered submit is the delegate's last word — the stamp says so.
+    assert row.manager_reviewed_by == DELEGATE.employee_id
+    history = row.edit_history
+    assert history is not None and len(history) == 1
+    assert history[0]["by"] == DELEGATE.employee_id
+    assert history[0]["viaDelegation"] is True
+
+
+def test_covered_submit_runs_the_owner_rule_set() -> None:
+    # No rating filled: the same refusal the owner's submit answers.
+    rows = submit_ready_asha()
+    rows[ASHA.employee_id].manager_rating = None
+    client, _ = make_client(ROSTER, rows=rows, delegations=[grant()])
+
+    response = client.post(
+        f"/api/manager/delegated-reviews/{ASHA.employee_id}/submit-review",
+        headers=DELEGATE_HEADERS,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "review_incomplete"
+    assert rows[ASHA.employee_id].status == "SELF_EVALUATION_COMPLETED"
+
+
+def test_covered_submit_refused_before_the_employee_submits() -> None:
+    rows = submit_ready_asha(status="SELF_EVALUATION_IN_PROGRESS")
+    rows[ASHA.employee_id].employee_signed_at = None
+    client, _ = make_client(ROSTER, rows=rows, delegations=[grant()])
+
+    response = client.post(
+        f"/api/manager/delegated-reviews/{ASHA.employee_id}/submit-review",
+        headers=DELEGATE_HEADERS,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "review_not_completed"
+
+
+def test_an_uncovered_manager_cannot_submit_a_delegated_review() -> None:
+    client, _ = make_client(ROSTER, rows=submit_ready_asha(), delegations=[grant()])
+
+    response = client.post(
+        f"/api/manager/delegated-reviews/{ASHA.employee_id}/submit-review",
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "not_a_covered_review"
+
+
+def test_covered_resubmit_works_while_the_window_is_open() -> None:
+    rows = submit_ready_asha(status="MANAGER_EVALUATION_COMPLETED")
+    client, _ = make_client(ROSTER, rows=rows, delegations=[grant()])
+
+    response = client.post(
+        f"/api/manager/delegated-reviews/{ASHA.employee_id}/submit-review",
+        headers=DELEGATE_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert rows[ASHA.employee_id].status == "MANAGER_EVALUATION_COMPLETED"
+
+
+def test_covered_resubmit_refused_once_the_window_closes() -> None:
+    rows = submit_ready_asha(status="MANAGER_EVALUATION_COMPLETED")
+    client, _ = make_client(
+        ROSTER, rows=rows, delegations=[grant()], cycle=PASSED_CYCLE
+    )
+
+    response = client.post(
+        f"/api/manager/delegated-reviews/{ASHA.employee_id}/submit-review",
+        headers=DELEGATE_HEADERS,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "review_done_locked"
+    assert rows[ASHA.employee_id].status == "MANAGER_EVALUATION_COMPLETED"

@@ -735,6 +735,28 @@ export async function saveDelegatedComments(
   return selfEvaluationResponse(response)
 }
 
+/** POST /api/manager/delegated-reviews/{id}/submit-review — the covered
+    Submit: closes the covered evaluation the same way the owner's does;
+    the backend refuses with its own envelopes when the review is done or
+    the required slots are empty. */
+export async function submitDelegatedReview(
+  employeeId: string,
+): Promise<SelfEvaluationApiResult> {
+  let response: Response
+  try {
+    response = await apiFetch(
+      `/api/manager/delegated-reviews/${encodeURIComponent(employeeId)}/submit-review`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      },
+    )
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  return selfEvaluationResponse(response)
+}
+
 /** Narrow keep-alive export of the status word type the list renders. */
 export type { ManagerMeetingStatus }
 export type { SupportingDocument }

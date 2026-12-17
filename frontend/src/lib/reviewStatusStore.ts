@@ -4,9 +4,9 @@
     parsed verbatim in lib/api — nothing is fabricated or merged here; the
     backend's statusCounts already covers the whole roster. The board's
     employee-facing display reads five of the six words: `in_manager_review`
-    stays legal on the wire but is not offered or charted — and the words
-    that survive it collapse onto self_evaluation_completed for display
-    (lib/selfEvaluationStore reviewStatusDisplayWord). */
+    stays legal on the wire but is not offered or charted — it alone folds
+    onto self_evaluation_completed for display (lib/selfEvaluationStore
+    reviewStatusDisplayWord); the manager-phase words render as themselves. */
 
 import type { Employee, ReviewStatus, StatusFilter } from './types'
 
@@ -34,10 +34,10 @@ export const REVIEW_STATUS_WORDS: readonly ReviewStatus[] = [
 
 /** The board's pie order: five slices — the employee-facing words plus the
     manager phase charted separately. One slice is not a plain word count:
-    the completed slice also holds in_manager_review (the rows the display
-    collapse renders as completed), so the five slices always cover the
-    roster while the manager phase stays visible. ReviewStatusBoard builds
-    the pie data from it. */
+    the completed slice also holds in_manager_review (the one word the
+    display collapse still renders as completed), so the five slices always
+    cover the roster while the manager phase stays visible.
+    ReviewStatusBoard builds the pie data from it. */
 export const BOARD_STATUS_WORDS: readonly ReviewStatus[] = [
   'not_started',
   'self_evaluation_in_progress',
