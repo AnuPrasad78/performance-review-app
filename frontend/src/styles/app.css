@@ -32,7 +32,7 @@ a { color: var(--teal-deep); }
 
 .brand-frame { border-radius: 0 0 0 6.4px; }
 
-.card { background: var(--surface); border: 0.8px solid var(--hairline-2); }
+.card { background: var(--surface); }
 .card--padded { padding: 19.2px; }
 .card__caption {
   font-family: var(--mono);
