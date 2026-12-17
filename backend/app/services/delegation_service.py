@@ -50,7 +50,7 @@ from app.schemas.delegations import (
 from app.schemas.manager import ManagerCommentsPatch
 from app.schemas.self_evaluation import SelfEvaluationOut
 from app.services.mail import send_delegation_bp_notice, send_delegation_notice
-from app.services.manager_view import save_columns
+from app.services.manager_view import save_columns, submit_columns
 from app.services.roster_mapping import to_row
 from app.services.self_evaluation import (
     PAST_SUBMISSION_WORDS,
@@ -498,6 +498,38 @@ async def covered_save(
         cycle,
         evaluation,
         patch,
+        reviewed_by=user.employee_id,
+        reviewer_name=user.name,
+        via_delegation=True,
+    )
+
+
+async def covered_submit(
+    user: AuthUser,
+    employee_id: str,
+    *,
+    employee_repository: EmployeeRepository,
+    cycle_repository: ReviewCycleRepository,
+    delegation_repository: ManagerDelegationRepository,
+) -> SelfEvaluationOut:
+    """Submit a covered review — the owner rule set (submit_columns) on a
+    pair the coverage resolved, so a delegate's submit cannot drift from
+    the owner's: the same required slots, the same window lock, and the
+    delegate stamped as the reviewer with the delegation trail."""
+    employee, evaluation, _grant = await _covered_pair(
+        user,
+        employee_id,
+        employee_repository=employee_repository,
+        cycle_repository=cycle_repository,
+        delegation_repository=delegation_repository,
+    )
+    if evaluation is None or evaluation.status.lower() not in PAST_SUBMISSION_WORDS:
+        raise _review_not_submitted()
+    cycle = await current_cycle(cycle_repository)
+    return submit_columns(
+        employee,
+        cycle,
+        evaluation,
         reviewed_by=user.employee_id,
         reviewer_name=user.name,
         via_delegation=True,

@@ -52,6 +52,7 @@ import {
   saveDelegatedComments,
   saveManagerComments,
   sendReporteeReminder,
+  submitDelegatedReview,
   submitReporteeReview,
 } from '../lib/managerApi'
 import { summaryErrorCopy } from '../lib/documentSummaries'
@@ -480,7 +481,7 @@ function ReviewsSection({
     })
   }, [])
 
-  useEffect(() => {
+  const loadDelegatedList = useCallback(() => {
     void fetchDelegatedReviews().then((result) => {
       if (result.ok) {
         setDelegated(result.reviews)
@@ -491,6 +492,10 @@ function ReviewsSection({
       setDelegatedLoaded(true)
     })
   }, [])
+
+  useEffect(() => {
+    loadDelegatedList()
+  }, [loadDelegatedList])
 
   // The covered board is served paged like the team board: the page slice
   // and its server total ride their own read, while the unpaginated list
@@ -503,7 +508,7 @@ function ReviewsSection({
   }>({ reviews: [], total: 0 })
   const [delegatedBoardBusy, setDelegatedBoardBusy] = useState(false)
 
-  useEffect(() => {
+  const loadDelegatedBoard = useCallback(() => {
     let cancelled = false
     setDelegatedBoardBusy(true)
     void fetchDelegatedReviews({ page: delegatedPage, pageSize: delegatedPageSize }).then((result) => {
@@ -520,6 +525,8 @@ function ReviewsSection({
       cancelled = true
     }
   }, [delegatedPage, delegatedPageSize])
+
+  useEffect(() => loadDelegatedBoard(), [loadDelegatedBoard])
 
   // The page slice shrank under this page: land on the last page the
   // server still holds instead of showing an empty grid.
@@ -751,6 +758,23 @@ function ReviewsSection({
     return { ok: false, detail: result.detail }
   }
 
+  const submitCovered = async (): Promise<{ ok: true } | { ok: false; detail: string }> => {
+    if (delegatedOpenId === null) return { ok: false, detail: OPEN_MISSING.detail }
+    setBusy(true)
+    const result = await submitDelegatedReview(delegatedOpenId)
+    setBusy(false)
+    if (result.ok) {
+      // The covered submit closes the review and returns the delegate to the
+      // covered board, where the row's status word reads the completion.
+      setDelegatedDocument(null)
+      setDelegatedOpenId(null)
+      loadDelegatedList()
+      loadDelegatedBoard()
+      return { ok: true }
+    }
+    return { ok: false, detail: result.detail }
+  }
+
   const coverageStrip =
     activeCoverage !== null ? (
       <div className="coverage-strip" role="status">
@@ -870,6 +894,7 @@ function ReviewsSection({
           onBack={() => setDelegatedOpenId(null)}
           onSchedule={onSchedule}
           onSave={saveCovered}
+          onSubmit={submitCovered}
           {...NO_DOCS}
           {...NO_SUMMARY}
         />

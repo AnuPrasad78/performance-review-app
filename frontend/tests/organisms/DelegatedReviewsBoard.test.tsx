@@ -84,7 +84,7 @@ describe('DelegatedReviewsBoard', () => {
     expect(screen.queryByRole('button', { name: 'Schedule' })).toBeNull()
     expect(screen.queryByRole('button', { name: /reminder/i })).toBeNull()
     expect(screen.getAllByRole('button', { name: 'Start review' }).length).toBe(2)
-    expect(screen.getByRole('button', { name: 'View review' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Edit review' })).toBeTruthy()
   })
 
   it('shows the empty card before any covered read returns rows', () => {

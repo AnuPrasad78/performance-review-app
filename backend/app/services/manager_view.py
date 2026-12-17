@@ -797,18 +797,38 @@ async def submit_reportee_review(
     *,
     employee_repository: EmployeeRepository,
     cycle_repository: ReviewCycleRepository,
-    via_delegation: bool = False,
 ) -> SelfEvaluationOut:
     """The manager's Submit: closes their evaluation of one reportee for
     good — the row's lifecycle word becomes MANAGER_EVALUATION_COMPLETED and
-    both sides' goal-sheet editing locks behind it; a resubmit works while
-    the manager window is open and is final once it closes). The per-
-    question manager comments, the rating, the overall comment, and the
-    promotion verdict (justified on a YES) are the submit's required
-    slots."""
+    both sides' goal-sheet editing locks behind it."""
     cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
     reportee, evaluation = _reportee_pair(employee_id, pairs)
     evaluation = _submitted_evaluation(evaluation)
+    return submit_columns(
+        reportee,
+        cycle,
+        evaluation,
+        reviewed_by=user.employee_id,
+        reviewer_name=user.name,
+    )
+
+
+def submit_columns(
+    reportee: Employee,
+    cycle: ReviewCycle,
+    evaluation: Evaluation,
+    *,
+    reviewed_by: str,
+    reviewer_name: str = "",
+    via_delegation: bool = False,
+) -> SelfEvaluationOut:
+    """The submit's rule set the two authorized paths share — the owner's
+    submit here and the covered submit through the delegations service —
+    so the refusals and stamps exist once, in submit order. The per-
+    question manager comments, the rating, the overall comment, and the
+    promotion verdict (justified on a YES) are the submit's required
+    slots; a resubmit works while the manager window is open and is
+    final once it closes."""
     # A submitted review resubmits while the manager window is open — an
     # edited review closes again; once the window closes it is final.
     if evaluation.status == STATUS_MANAGER_EVALUATION_COMPLETED and not manager_window_open(
@@ -858,11 +878,11 @@ async def submit_reportee_review(
         )
     # The submit is the reviewer's last word: whoever signs the review off
     # is stamped — owner or, under an active grant, delegate alike.
-    evaluation.manager_reviewed_by = user.employee_id
+    evaluation.manager_reviewed_by = reviewed_by
     _record_edit(
         evaluation,
-        editor_id=user.employee_id,
-        editor_name=user.name,
+        editor_id=reviewed_by,
+        editor_name=reviewer_name,
         via_delegation=via_delegation,
     )
     evaluation.status = STATUS_MANAGER_EVALUATION_COMPLETED
