@@ -815,6 +815,10 @@ describe('ManagerSubmissionView', () => {
       expect(untouchedField.querySelector('.save-chip')).toBeNull()
 
       await vi.advanceTimersByTimeAsync(2200)
+      // The clear timer's setState commits through React's scheduler — one
+      // more async round lets that render land before the assertion reads.
+      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(0)
       expect(editedField.querySelector('.save-chip')).toBeNull()
     } finally {
       vi.useRealTimers()
