@@ -2174,6 +2174,8 @@ a { color: var(--teal-deep); }
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
 /* Notify: how far the selection reaches, above the table. */
 .selection-scope-bar {
   display: flex;
