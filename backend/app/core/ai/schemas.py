@@ -14,6 +14,10 @@ from pydantic import BaseModel, Field
 class ChatMessage(BaseModel):
     role: Literal["system", "user", "assistant"]
     content: str
+    #: Image data URIs riding this message (`data:image/jpeg;base64,...`).
+    #: Empty for plain text messages; a provider that cannot carry them
+    #: rejects the request, which the callers degrade gracefully.
+    images: list[str] = []
 
 
 class LlmRequest(BaseModel):

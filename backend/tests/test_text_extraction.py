@@ -1,14 +1,27 @@
-"""`text_extraction.extract_text` against real (minimal) pdf and docx bytes:
-the two supported formats extract, images and unknown types are a graceful
-`not_summarizable`, unparseable bytes never raise, and textless documents
-are `empty`. Fixtures are built in-test — no checked-in binaries."""
+"""`text_extraction.extract_text` against real (minimal) pdf, docx and
+image bytes: the supported formats extract — text documents as text,
+image-bearing documents as normalized data URIs — unknown and unparseable
+types are a graceful `not_summarizable`, and documents that parse but
+yield neither text nor images are `empty`. Fixtures are built in-test —
+no checked-in binaries."""
 
+import base64
 import io
 
 from docx import Document as write_docx
+from PIL import Image, ImageDraw
 from pypdf import PdfWriter
 
+from app.core.config import Settings
 from app.services.text_extraction import extract_text
+
+
+def settings(**overrides: object) -> Settings:
+    values: dict[str, object] = {
+        "database_url": "postgresql+asyncpg://user:password@localhost:5432/review",
+    }
+    values.update(overrides)
+    return Settings(**values)  # type: ignore[arg-type]
 
 
 def docx_bytes(*paragraphs: str) -> bytes:
@@ -25,6 +38,33 @@ def blank_pdf_bytes() -> bytes:
     writer.add_blank_page(width=200, height=200)
     buffer = io.BytesIO()
     writer.write(buffer)
+    return buffer.getvalue()
+
+
+def text_image_bytes(mode: str = "RGB") -> bytes:
+    """A small real image whose pixels draw readable words — the shape of a
+    screenshot or photo a employee attaches."""
+    image = Image.new(mode, (400, 120), color=(255, 255, 255))
+    draw = ImageDraw.Draw(image)
+    draw.text((10, 10), "Certified Scrum Master - 2026", fill=(0, 0, 0))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def scanned_pdf_bytes(pages: int = 1) -> bytes:
+    """A scanned-look PDF: image-only pages (no text layer), the way a
+    photographed or scanned document arrives."""
+    page_images = []
+    for index in range(pages):
+        image = Image.new("RGB", (300, 200), color=(255, 255, 255))
+        draw = ImageDraw.Draw(image)
+        draw.text((10, 20), f"Supporting document, page {index + 1}", fill=(0, 0, 0))
+        page_images.append(image)
+    buffer = io.BytesIO()
+    page_images[0].save(
+        buffer, format="PDF", save_all=True, append_images=page_images[1:]
+    )
     return buffer.getvalue()
 
 
@@ -60,7 +100,9 @@ def pdf_bytes_with_text(text: str) -> bytes:
 
 
 def test_pdf_extracts_the_drawn_text() -> None:
-    extraction = extract_text("goals.pdf", pdf_bytes_with_text("Hello review"))
+    extraction = extract_text(
+        "goals.pdf", pdf_bytes_with_text("Hello review"), settings()
+    )
 
     assert extraction.status == "ok"
     assert "Hello review" in extraction.text
@@ -68,16 +110,66 @@ def test_pdf_extracts_the_drawn_text() -> None:
 
 def test_docx_extracts_its_paragraphs_on_boundaries() -> None:
     extraction = extract_text(
-        "notes.docx", docx_bytes("first paragraph", "second paragraph")
+        "notes.docx", docx_bytes("first paragraph", "second paragraph"), settings()
     )
 
     assert extraction.status == "ok"
     assert extraction.text == "first paragraph\n\nsecond paragraph"
 
 
-def test_image_extensions_are_not_summarizable() -> None:
+def test_png_attachment_becomes_a_png_data_uri() -> None:
+    extraction = extract_text("proposal.png", text_image_bytes(), settings())
+
+    assert extraction.status == "image"
+    assert extraction.text == ""
+    assert len(extraction.images) == 1
+    payload = extraction.images[0]
+    assert payload.mime == "image/png"
+    assert payload.data_uri.startswith("data:image/png;base64,")
+    decoded = base64.b64decode(payload.data_uri.split(",", 1)[1])
+    assert decoded[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_jpeg_attachment_becomes_a_jpeg_data_uri() -> None:
+    image = Image.new("RGB", (200, 100), color=(255, 255, 255))
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=90)
+    extraction = extract_text("photo.jpg", buffer.getvalue(), settings())
+
+    assert extraction.status == "image"
+    assert len(extraction.images) == 1
+    assert extraction.images[0].mime == "image/jpeg"
+    assert extraction.images[0].data_uri.startswith("data:image/jpeg;base64,")
+
+
+def test_oversized_image_scales_and_reencodes() -> None:
+    image = Image.new("RGB", (4000, 4000), color=(255, 255, 255))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    extraction = extract_text("big.png", buffer.getvalue(), settings())
+
+    assert extraction.status == "image"
+    payload = extraction.images[0]
+    # The wire copy is the dimension-capped JPEG, whatever the upload was.
+    assert payload.mime == "image/jpeg"
+    decoded = base64.b64decode(payload.data_uri.split(",", 1)[1])
+    reopened = Image.open(io.BytesIO(decoded))
+    assert reopened.width == 2000 and reopened.height == 2000
+
+
+def test_image_beyond_the_size_cap_is_not_summarizable() -> None:
+    extraction = extract_text(
+        "big.png",
+        text_image_bytes(),
+        settings(ai_vision_max_image_bytes=1),
+    )
+
+    assert extraction.status == "not_summarizable"
+
+
+def test_unreadable_image_bytes_are_not_summarizable() -> None:
     for file_name in ("scan.jpg", "photo.jpeg", "picture.png"):
-        extraction = extract_text(file_name, b"pretend image bytes")
+        extraction = extract_text(file_name, b"pretend image bytes", settings())
 
         assert extraction.status == "not_summarizable"
         assert extraction.text == ""
@@ -85,26 +177,46 @@ def test_image_extensions_are_not_summarizable() -> None:
 
 def test_unknown_and_legacy_extensions_are_not_summarizable() -> None:
     for file_name in ("notes.txt", "legacy.doc", "archive.zip", "noextension"):
-        extraction = extract_text(file_name, b"whatever")
+        extraction = extract_text(file_name, b"whatever", settings())
 
         assert extraction.status == "not_summarizable"
 
 
 def test_unparseable_bytes_never_raise() -> None:
-    extraction = extract_text("broken.pdf", b"this is not a pdf at all")
+    extraction = extract_text("broken.pdf", b"this is not a pdf at all", settings())
 
     assert extraction.status == "not_summarizable"
 
 
-def test_textless_pdf_is_empty() -> None:
-    extraction = extract_text("scanned.pdf", blank_pdf_bytes())
+def test_scanned_pdf_becomes_page_images() -> None:
+    extraction = extract_text("scanned.pdf", scanned_pdf_bytes(pages=1), settings())
+
+    assert extraction.status == "image"
+    assert len(extraction.images) == 1
+    assert extraction.images[0].mime == "image/jpeg"
+    assert extraction.images[0].data_uri.startswith("data:image/jpeg;base64,")
+
+
+def test_scanned_pdf_pages_obey_the_count_cap() -> None:
+    extraction = extract_text(
+        "scanned.pdf",
+        scanned_pdf_bytes(pages=5),
+        settings(ai_vision_max_images_per_document=2),
+    )
+
+    assert extraction.status == "image"
+    assert len(extraction.images) == 2
+
+
+def test_textless_imageless_pdf_is_empty() -> None:
+    extraction = extract_text("scanned.pdf", blank_pdf_bytes(), settings())
 
     assert extraction.status == "empty"
     assert extraction.text == ""
 
 
 def test_paragraph_free_docx_is_empty() -> None:
-    extraction = extract_text("blank.docx", docx_bytes())
+    extraction = extract_text("blank.docx", docx_bytes(), settings())
 
     assert extraction.status == "empty"
     assert extraction.text == ""

@@ -23,10 +23,12 @@ dependencies = [
     # stamps into the submitter's browser-reported timezone).
     "tzdata==2026.6",
     # AI providers: the HTTP client for the OpenAI-style gateways (no SDKs),
-    # and the two text extractors behind the document summarizer.
+    # and the extractors behind the document summarizer — text plus the
+    # image payloads the vision reads consume.
     "httpx>=0.28,<1",
     "pypdf==7.3.1",
     "python-docx==1.2.0",
+    "Pillow==13.0.0",
 ]
 
 [project.optional-dependencies]

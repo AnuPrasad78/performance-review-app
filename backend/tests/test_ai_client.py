@@ -115,6 +115,41 @@ async def test_happy_path_answers_from_the_first_provider() -> None:
     assert payload["messages"] == [{"role": "user", "content": "summarize this"}]
 
 
+async def test_images_ride_the_multimodal_content_parts() -> None:
+    record: list[httpx.Request] = []
+    transport = recording_transport(
+        {GATEWAY_HOST: body("read."), OPENAI_HOST: body("should not be reached")},
+        record,
+    )
+    client = make_client(transport)
+
+    response = await client.complete(
+        LlmRequest(
+            messages=[
+                ChatMessage(role="system", content="You read documents."),
+                ChatMessage(
+                    role="user",
+                    content="Summarize this supporting document.",
+                    images=["data:image/png;base64,QUJD"],
+                ),
+            ]
+        )
+    )
+
+    assert response.content == "read."
+    payload = json.loads(record[0].content)
+    assert payload["messages"] == [
+        {"role": "system", "content": "You read documents."},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "Summarize this supporting document."},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,QUJD"}},
+            ],
+        },
+    ]
+
+
 async def test_transport_failure_falls_through_to_the_next_provider() -> None:
     record: list[httpx.Request] = []
     transport = recording_transport(

@@ -24,7 +24,9 @@ alembic==1.17.2
 tzdata==2026.6
 
 # AI providers — HTTP client for the OpenAI-style gateways (no SDKs), and the
-# two text extractors behind the document summarizer. Resolved 2026-12-11.
+# extractors behind the document summarizer (text plus image payloads).
+# Resolved 2026-12-11, Pillow added 2026-12-18 for the vision reads.
 httpx==0.28.1
 pypdf==7.3.1
 python-docx==1.2.0
+Pillow==13.0.0
