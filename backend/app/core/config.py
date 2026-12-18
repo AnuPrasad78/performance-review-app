@@ -174,6 +174,11 @@ class Settings(DatabaseSettings):
     ai_gateway_model: str = ""
     ai_openai_api_key: str = ""
     ai_openai_model: str = ""
+    # The fallback's endpoint: the public OpenAI API unless an environment
+    # names another host speaking the same wire format — Azure OpenAI's v1
+    # endpoint (https://<resource>.openai.azure.com/openai/v1) accepts the
+    # key as a Bearer token and takes the deployment name as the model.
+    ai_openai_base_url: str = "https://api.openai.com/v1"
 
     # Per-request timeout against one provider (seconds), and how many times
     # a fallback-able provider failure (timeout, connection error, 5xx,

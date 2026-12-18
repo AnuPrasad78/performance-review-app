@@ -306,6 +306,10 @@ if ai_gateway_enabled; then
 else CLEARED+=(PR_AI_GATEWAY_BASE_URL PR_AI_GATEWAY_MODEL PR_AI_GATEWAY_API_KEY); fi
 if ai_openai_enabled; then API_ENV+=("PR_AI_OPENAI_MODEL=$AI_OPENAI_MODEL")
 else CLEARED+=(PR_AI_OPENAI_MODEL PR_AI_OPENAI_API_KEY); fi
+# Unset means the app's default endpoint, the public OpenAI API.
+if ai_openai_enabled && [[ -n ${AI_OPENAI_BASE_URL:-} ]]; then
+  API_ENV+=("PR_AI_OPENAI_BASE_URL=$AI_OPENAI_BASE_URL")
+else CLEARED+=(PR_AI_OPENAI_BASE_URL); fi
 API_SCALE=(--cpu "${API_CPU:-0.5}" --memory "${API_MEMORY:-1.0Gi}"
   --min-replicas "${API_MIN_REPLICAS:-1}" --max-replicas "${API_MAX_REPLICAS:-2}"
   --scale-rule-name http --scale-rule-type http

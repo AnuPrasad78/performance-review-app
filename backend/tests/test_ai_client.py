@@ -12,6 +12,7 @@ import pytest
 
 from app.core.ai.client import AiClient, total_budget_seconds
 from app.core.ai.gateway import GatewayProvider
+from app.core.ai import openai_provider as openai_provider_module
 from app.core.ai.openai_provider import OpenAiProvider
 from app.core.ai.schemas import ChatMessage, LlmRequest
 from app.core.config import Settings
@@ -126,6 +127,33 @@ async def test_transport_failure_falls_through_to_the_next_provider() -> None:
 
     assert response.content == "from openai"
     assert [request.url.host for request in record] == [GATEWAY_HOST, OPENAI_HOST]
+
+
+async def test_fallback_reaches_the_configured_openai_compatible_endpoint() -> None:
+    # Azure OpenAI's v1 endpoint: same wire format, the deployment as model.
+    azure_host = "example-resource.openai.azure.com"
+    record: list[httpx.Request] = []
+    transport = recording_transport(
+        {GATEWAY_HOST: 503, azure_host: body("from azure openai")}, record
+    )
+    client = make_client(
+        transport,
+        max_retries=0,
+        ai_openai_base_url=f"https://{azure_host}/openai/v1/",
+        ai_openai_model="gpt-4.1-mini",
+    )
+
+    response = await client.complete(REQUEST)
+
+    assert response.content == "from azure openai"
+    fallback = record[-1]
+    assert str(fallback.url) == f"https://{azure_host}/openai/v1/chat/completions"
+    assert fallback.headers["Authorization"] == "Bearer openai-key"
+    assert json.loads(fallback.content)["model"] == "gpt-4.1-mini"
+
+
+def test_fallback_without_a_base_url_is_not_configured() -> None:
+    assert not openai_provider_module.is_configured(settings(ai_openai_base_url=" "))
 
 
 async def test_5xx_falls_through_to_the_next_provider() -> None:
