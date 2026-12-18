@@ -10,9 +10,9 @@ import time
 import httpx
 import pytest
 
+from app.core.ai import openai_provider as openai_provider_module
 from app.core.ai.client import AiClient, total_budget_seconds
 from app.core.ai.gateway import GatewayProvider
-from app.core.ai import openai_provider as openai_provider_module
 from app.core.ai.openai_provider import OpenAiProvider
 from app.core.ai.schemas import ChatMessage, LlmRequest
 from app.core.config import Settings

@@ -333,11 +333,13 @@ describe('App — the manager view is gated on the roster and the cycle window',
       const user = userEvent.setup()
 
       // jsdom applies no stylesheet — the fold shows as the shell-body class.
-      expect(document.querySelector('.shell-body--rail-closed')).toBeNull()
-      await user.click(screen.getByRole('button', { name: 'Close navigation' }))
+      // The rail starts collapsed: the menu click opens it, and a refresh
+      // collapses it again (the fold is not persisted).
       expect(document.querySelector('.shell-body--rail-closed')).not.toBeNull()
       await user.click(screen.getByRole('button', { name: 'Open navigation' }))
       expect(document.querySelector('.shell-body--rail-closed')).toBeNull()
+      await user.click(screen.getByRole('button', { name: 'Close navigation' }))
+      expect(document.querySelector('.shell-body--rail-closed')).not.toBeNull()
     } finally {
       vi.unstubAllGlobals()
     }
