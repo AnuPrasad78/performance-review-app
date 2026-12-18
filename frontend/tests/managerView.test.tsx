@@ -402,7 +402,6 @@ describe('ReporteesBoard', () => {
     const user = userEvent.setup()
     const onToggle = vi.fn()
     const onExit = vi.fn()
-    const selected = new Set(['EMP-A'])
     render(
       <ReporteesBoard
         reportees={[ASHA, PENDERS]}
@@ -412,7 +411,8 @@ describe('ReporteesBoard', () => {
         onSendReminder={sendReminderStub}
         {...BOARD_DEFAULTS}
         selection={{
-          selectedIds: selected,
+          selectedCount: 1,
+          isSelected: (employeeId) => employeeId === 'EMP-A',
           total: 6,
           busy: false,
           notice: null,
@@ -452,7 +452,8 @@ describe('ReporteesBoard', () => {
         onSendReminder={sendReminderStub}
         {...BOARD_DEFAULTS}
         selection={{
-          selectedIds: new Set(),
+          selectedCount: 0,
+          isSelected: () => false,
           total: 6,
           busy: false,
           notice: null,
@@ -491,7 +492,8 @@ describe('ReporteesBoard', () => {
         onSendReminder={sendReminderStub}
         {...BOARD_DEFAULTS}
         selection={{
-          selectedIds: new Set(['EMP-A']),
+          selectedCount: 1,
+          isSelected: (employeeId) => employeeId === 'EMP-A',
           total: 6,
           busy: false,
           notice: null,
@@ -512,10 +514,9 @@ describe('ReporteesBoard', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
-  it('selects and unselects the whole page through the select-all checkbox', async () => {
+  it('shows the select-all checkbox ticked while everything matched is selected', async () => {
     const user = userEvent.setup()
     const onToggleAll = vi.fn()
-    const selected = new Set(['EMP-A', 'EMP-B'])
     render(
       <ReporteesBoard
         reportees={[ASHA, PENDERS]}
@@ -525,7 +526,8 @@ describe('ReporteesBoard', () => {
         onSendReminder={sendReminderStub}
         {...BOARD_DEFAULTS}
         selection={{
-          selectedIds: selected,
+          selectedCount: 2,
+          isSelected: () => true,
           total: 2,
           busy: false,
           notice: null,
@@ -555,7 +557,8 @@ describe('ReporteesBoard', () => {
         onSendReminder={sendReminderStub}
         {...BOARD_DEFAULTS}
         selection={{
-          selectedIds: new Set(),
+          selectedCount: 0,
+          isSelected: () => false,
           total: 1,
           busy: false,
           notice: 'Only submitted forms can be downloaded.',

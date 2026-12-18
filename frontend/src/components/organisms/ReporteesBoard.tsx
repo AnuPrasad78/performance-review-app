@@ -16,7 +16,12 @@ import type { DelegationWire, ManagerReminderResult, ReviewStatusWire } from '..
     the board renders them: per-row checkboxes, the select-all row, the two
     download verbs (forms ZIP, employee-data report) and the exit. */
 export interface ReporteesSelection {
-  selectedIds: ReadonlySet<string>
+  /** How many rows the picks amount to — in the all-matched mode every
+      matched row minus the ones ticked off, elsewhere the explicit set. */
+  selectedCount: number
+  /** A row's tick: in the all-matched mode every row is, minus the rows
+      ticked off; elsewhere the explicit set decides. */
+  isSelected: (employeeId: string) => boolean
   /** The composed query's whole matched count — Select All's "(n)". */
   total: number
   busy: boolean
@@ -125,11 +130,9 @@ export function ReporteesBoard({
     )
   }
   const selecting = selection !== undefined
-  const needsSelection = selection !== undefined && selection.selectedIds.size === 0
-  const everyPageRowSelected =
-    selection !== undefined &&
-    reportees.length > 0 &&
-    reportees.every((reportee) => selection.selectedIds.has(reportee.employee.employeeId))
+  const needsSelection = selection !== undefined && selection.selectedCount === 0
+  const everythingSelected =
+    selection !== undefined && selection.total > 0 && selection.selectedCount === selection.total
   return (
     <Card>
       <div className="reportees-board__filters">
@@ -198,7 +201,7 @@ export function ReporteesBoard({
               <input
                 type="checkbox"
                 aria-label="Select all"
-                checked={everyPageRowSelected}
+                checked={everythingSelected}
                 onChange={selection.onToggleAll}
               />
               Select All ({selection.total})
@@ -207,7 +210,7 @@ export function ReporteesBoard({
               size="sm"
               variant="ghost"
               busy={selection.busy}
-              disabled={selection.busy || selection.selectedIds.size === 0}
+              disabled={selection.busy || selection.selectedCount === 0}
               data-tip={needsSelection ? 'Please select at least one employee' : undefined}
               onClick={selection.onDownloadForms}
             >
@@ -216,7 +219,7 @@ export function ReporteesBoard({
             <ExportMenuButton
               label="Download Employee Data"
               note="The ticked employees' data, downloaded as PDF, Excel or CSV."
-              disabled={selection.busy || selection.selectedIds.size === 0}
+              disabled={selection.busy || selection.selectedCount === 0}
               dataTip={needsSelection ? 'Please select at least one employee' : undefined}
               onExport={(format) => {
                 selection.onDownloadData(format)
@@ -230,7 +233,7 @@ export function ReporteesBoard({
           </div>
           <div className="reportees-board__picked">
             <span className="reportees-board__selected-count">
-              {selection.selectedIds.size} Selected
+              {selection.selectedCount} Selected
             </span>
             {selection.notice !== null ? (
               <p className="reportees-board__export-notice" role="status">
@@ -254,7 +257,7 @@ export function ReporteesBoard({
             onSchedule={onSchedule}
             onSendReminder={onSendReminder}
             selectable={selecting}
-            selected={selecting && selection.selectedIds.has(reportee.employee.employeeId)}
+            selected={selecting && selection.isSelected(reportee.employee.employeeId)}
             onToggleSelect={
               selecting ? () => selection.onToggle(reportee.employee.employeeId) : undefined
             }
