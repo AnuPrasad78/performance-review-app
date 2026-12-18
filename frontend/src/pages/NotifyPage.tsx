@@ -26,6 +26,11 @@ import {
   sendSelfEvalReminders,
 } from '../lib/api'
 import { useAdminStore } from '../state/AdminContext'
+import {
+  MAX_REMINDERS_PER_REQUEST,
+  scheduleRemindersInBatches,
+  sendRemindersInBatches,
+} from '../lib/reminderBatches'
 import type {
   CycleSettings,
   ReviewBoardPage,
@@ -205,6 +210,8 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
   const [settings, setSettings] = useState<CycleSettings | null>(null)
   const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<string>>(new Set())
   const [sending, setSending] = useState(false)
+  /** Recipients handed to the server so far in a split send (null = idle). */
+  const [sendProgress, setSendProgress] = useState<{ done: number; total: number } | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [modalMode, setModalMode] = useState<'confirm' | 'schedule'>('confirm')
   const [scheduledAtInput, setScheduledAtInput] = useState<string>(defaultMomentInput)
@@ -381,15 +388,33 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
   }
 
   /** The send reads the selection in the click's turn, so paging or
-      filtering after the modal opened can never slip past a stale set. */
+      filtering after the modal opened can never slip past a stale set. A
+      selection over the server's per-request ceiling goes out in batches,
+      one after another; a batch that fails stops the run and leaves exactly
+      the unsent recipients selected. */
   async function sendReminders(): Promise<void> {
     setConfirmOpen(false)
     const employeeIds = [...selectedKeys]
     if (employeeIds.length === 0) return
     setSending(true)
-    const result = await sendSelfEvalReminders({ employeeIds })
+    const result = await sendRemindersInBatches(employeeIds, sendSelfEvalReminders, (done, total) =>
+      setSendProgress({ done, total }),
+    )
     setSending(false)
+    setSendProgress(null)
     if (!result.ok) {
+      if (result.sent !== null) {
+        // One message, since a later toast replaces an earlier one: what went
+        // out, why it stopped, and who is still waiting.
+        setSelectedKeys(new Set(result.unsentIds))
+        setRefreshTick((tick) => tick + 1)
+        notify(
+          'error',
+          `Sent ${result.sent.sentCount} ${result.sent.sentCount === 1 ? 'reminder' : 'reminders'}, then the send stopped: ` +
+            `${result.detail} ${result.unsentIds.length} ${result.unsentIds.length === 1 ? 'employee was' : 'employees were'} not sent to and stay selected.`,
+        )
+        return
+      }
       notify('error', result.detail)
       return
     }
@@ -429,19 +454,31 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
       return
     }
     setScheduling(true)
-    const result = await scheduleSelfEvalReminders({
+    const result = await scheduleRemindersInBatches(
       employeeIds,
-      scheduledAt: moment.toISOString(),
-    })
+      moment.toISOString(),
+      scheduleSelfEvalReminders,
+    )
     setScheduling(false)
     if (!result.ok) {
+      if (result.reminders.length > 0) {
+        setConfirmOpen(false)
+        setSelectedKeys(new Set(result.unsentIds))
+        setRefreshTick((tick) => tick + 1)
+        notify(
+          'error',
+          `${result.detail} ${result.unsentIds.length} ${result.unsentIds.length === 1 ? 'employee was' : 'employees were'} not scheduled and stay selected.`,
+        )
+        return
+      }
       notify('error', result.detail)
       return
     }
     setConfirmOpen(false)
+    const [first] = result.reminders
     notify(
       'success',
-      `Reminder scheduled for ${formatMoment(result.reminder.scheduledAt)}.`,
+      first === undefined ? 'Reminder scheduled.' : `Reminder scheduled for ${formatMoment(first.scheduledAt)}.`,
     )
     setSelectedKeys(new Set())
     setRefreshTick((tick) => tick + 1)
@@ -757,7 +794,11 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
               disabled={selectedKeys.size === 0 || sending}
               onClick={() => setConfirmOpen(true)}
             >
-              {sending ? 'Sending…' : 'Send reminders'}
+              {sending
+                ? sendProgress !== null && sendProgress.total > MAX_REMINDERS_PER_REQUEST
+                  ? `Sending… ${sendProgress.done} of ${sendProgress.total}`
+                  : 'Sending…'
+                : 'Send reminders'}
             </Button>
             {selectedKeys.size > 0 ? (
               <Button variant="ghost" onClick={() => setSelectedKeys(new Set())}>
