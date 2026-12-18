@@ -558,6 +558,12 @@ export type ScheduledReminderListResult =
   | { ok: true; reminders: ScheduledReminder[] }
   | { ok: false; detail: string; code: string }
 
+/** GET /api/evaluations/reminder-recipients: every employee the board's
+    filters match who would get a reminder (open form, active), unpaged. */
+export type ReminderRecipientsResult =
+  | { ok: true; employeeIds: string[] }
+  | { ok: false; detail: string; code: string }
+
 export type ScheduleRemindersResult =
   | { ok: true; reminder: ScheduledReminder }
   | { ok: false; detail: string; code: string }

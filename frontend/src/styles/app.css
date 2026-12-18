@@ -2175,3 +2175,33 @@ a { color: var(--teal-deep); }
   text-align: left;
   cursor: pointer;
 }
+
+/* Notify: how far the selection reaches, above the table. */
+.selection-scope-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9.6px;
+  flex-wrap: wrap;
+  margin: 0 0 9.6px;
+  padding: 6.4px 9.6px;
+  border-radius: 6.4px;
+  background: var(--teal-wash);
+  font-size: 10.8px;
+  color: var(--ink-2);
+}
+.notify-table-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9.6px;
+  flex-wrap: wrap;
+}
+.notify-table-foot__size {
+  display: flex;
+  align-items: center;
+  gap: 6.4px;
+  padding-top: 11.2px;
+  font-size: 10.8px;
+  color: var(--ink-2);
+}

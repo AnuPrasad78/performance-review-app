@@ -312,11 +312,9 @@ class _RosterRepository:
         ]
         pairs = [pair for pair in pairs if pair[1] is None or pair[1].review_year == review_year]
         if statuses is not None:
-            pairs = [
-                pair
-                for pair in pairs
-                if pair[1] is not None and _board_status(pair[1]) in set(statuses)
-            ]
+            # A roster row without an evaluation reads "not_started", as the
+            # real read's CASE says (repositories/employee_repository).
+            pairs = [pair for pair in pairs if _board_status(pair[1]) in set(statuses)]
         pairs = [pair for pair in pairs if matches_query(pair[0], query)]
         rows = [pair[0] for pair in pairs]
         order_by_query(rows, query, signed_at=self._signed_at)
