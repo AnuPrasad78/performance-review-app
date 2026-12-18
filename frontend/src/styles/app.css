@@ -1630,11 +1630,29 @@ a { color: var(--teal-deep); }
   gap: 9.6px;
   flex-wrap: wrap;
 }
+/* The label reads like the pager's PAGE 1 OF 20 beside it, and never wraps:
+   the shared .select is width: 100%, which inside this flex row squeezed
+   "Rows per page" onto three lines, so the control's select sizes to its
+   content instead. */
 .notify-table-foot__size {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6.4px;
   padding-top: 11.2px;
-  font-size: 10.8px;
+  white-space: nowrap;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--ink-2);
+}
+.notify-table-foot__select {
+  width: auto;
+  flex: none;
+  padding-top: 4.8px;
+  padding-bottom: 4.8px;
+  font-size: 10.8px;
+  letter-spacing: normal;
+  text-transform: none;
 }
