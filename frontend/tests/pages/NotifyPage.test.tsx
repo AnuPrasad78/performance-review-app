@@ -650,6 +650,74 @@ describe('NotifyPage', () => {
     ).toBeInTheDocument()
   })
 
+  // Six hundred rendered rows are slow under jsdom on a busy runner; the
+  // default one-second find window is about the render, not the behaviour.
+  const SLOW = { timeout: 15_000 }
+
+  it('splits a selection over the 500 ceiling into batches instead of one refused request', async () => {
+    // 17 Dec prod: an 819-row selection was refused whole ("Send to at most
+    // 500 employees per request") and the admin had to split it by hand.
+    const user = userEvent.setup()
+    const crowd = Array.from({ length: 600 }, (_, index) => {
+      const id = `EMP-L${String(index).padStart(3, '0')}`
+      return boardRow(employee(id, `Load Person ${index}`, `load${index}@emids.com`), 'not_started', 0)
+    })
+    fetchReviewBoardMock.mockResolvedValue(boardPage(crowd))
+    sendSelfEvalRemindersMock.mockImplementation(async (payload: { employeeIds: string[] }) => ({
+      ok: true,
+      summary: {
+        reviewYear: 2026,
+        deadline: '2027-01-15T23:59:00Z',
+        sentCount: payload.employeeIds.length,
+        failedCount: 0,
+        skipped: [],
+      },
+    }))
+    render(page())
+    await screen.findByText('Load Person 0', undefined, SLOW)
+    await user.click(screen.getByRole('checkbox', { name: 'Select all listed employees' }))
+    expect(screen.getByText('600 selected')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Send reminders' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Send reminders' }, SLOW)
+    await user.click(within(dialog).getByRole('button', { name: 'Send right away' }))
+
+    expect(await screen.findByText('Sent 600 reminders.', undefined, SLOW)).toBeInTheDocument()
+    expect(
+      sendSelfEvalRemindersMock.mock.calls.map(([payload]) => payload.employeeIds.length),
+    ).toEqual([500, 100])
+    expect(await screen.findByText('0 selected', undefined, SLOW)).toBeInTheDocument()
+  }, 30_000)
+
+  it('keeps exactly the unsent recipients selected when a later batch fails', async () => {
+    const user = userEvent.setup()
+    const crowd = Array.from({ length: 600 }, (_, index) => {
+      const id = `EMP-L${String(index).padStart(3, '0')}`
+      return boardRow(employee(id, `Load Person ${index}`, `load${index}@emids.com`), 'not_started', 0)
+    })
+    fetchReviewBoardMock.mockResolvedValue(boardPage(crowd))
+    sendSelfEvalRemindersMock
+      .mockResolvedValueOnce({
+        ok: true,
+        summary: { reviewYear: 2026, deadline: '2027-01-15T23:59:00Z', sentCount: 500, failedCount: 0, skipped: [] },
+      })
+      .mockResolvedValueOnce({ ok: false, detail: 'The network is unavailable.', code: 'network_unavailable' })
+    render(page())
+    await screen.findByText('Load Person 0', undefined, SLOW)
+    await user.click(screen.getByRole('checkbox', { name: 'Select all listed employees' }))
+    await user.click(screen.getByRole('button', { name: 'Send reminders' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Send reminders' }, SLOW)
+    await user.click(within(dialog).getByRole('button', { name: 'Send right away' }))
+
+    expect(
+      await screen.findByText(
+        'Sent 500 reminders, then the send stopped: The network is unavailable. 100 employees were not sent to and stay selected.',
+        undefined,
+        SLOW,
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByText('100 selected')).toBeInTheDocument()
+  }, 30_000)
+
   it('surfaces a refused send as its detail toast', async () => {
     const user = userEvent.setup()
     sendSelfEvalRemindersMock.mockResolvedValue({
