@@ -9,9 +9,10 @@ skipped with a reason, and only live, unfinished forms get mail — so a
 nudge can never arrive after the work is done.
 
 Recipients are read and evaluated in batches (get_many / get_many_for_year,
-never per id), and the sends go out ten at a time — enough parallelism for a
-deadline-week batch to land quickly, few enough not to hammer Graph into
-throttling; the token cache absorbs the rest of the cost.
+never per id), and every send is handed to the mail layer at once: its
+mailbox gate holds Graph to the concurrency Exchange allows and retries what
+Graph defers, so pacing lives in one place and a deferred send never stalls
+the others.
 """
 
 import asyncio
@@ -60,9 +61,6 @@ from app.services.self_evaluation import (
 #: Upper bound for one request's selection — a whole roster fits, a runaway
 #: double-submit of a thousand-row payload does not.
 MAX_REMINDER_RECIPIENTS = 500
-
-#: Parallel send wave size (see module docstring).
-_REMINDER_WAVE = 10
 
 
 def _normalized_selection(employee_ids: Sequence[str]) -> list[str]:
@@ -121,15 +119,6 @@ def _reminder_candidates(
     return candidates, skipped
 
 
-def _waves(
-    candidates: Sequence[tuple[Employee, int]],
-) -> list[list[tuple[Employee, int]]]:
-    return [
-        list(candidates[start : start + _REMINDER_WAVE])
-        for start in range(0, len(candidates), _REMINDER_WAVE)
-    ]
-
-
 async def send_self_eval_reminders(
     employee_ids: list[str],
     *,
@@ -155,25 +144,21 @@ async def send_self_eval_reminders(
     )
 
     days_left, _passed = submission_deadline_facts(cycle)
-    sent = 0
-    failed = 0
-    mailed: list[tuple[Employee, int]] = []
-    for wave in _waves(candidates):
-        results = await asyncio.gather(
-            *[
-                send_self_eval_reminder(
-                    employee, cycle, progress, days_left, settings, sender_address
-                )
-                for employee, progress in wave
-            ]
-        )
-        mailed.extend(
-            (employee, progress)
-            for (employee, progress), accepted in zip(wave, results, strict=True)
-            if accepted
-        )
-        sent += sum(1 for accepted in results if accepted)
-        failed += sum(1 for accepted in results if not accepted)
+    results = await asyncio.gather(
+        *[
+            send_self_eval_reminder(
+                employee, cycle, progress, days_left, settings, sender_address
+            )
+            for employee, progress in candidates
+        ]
+    )
+    mailed: list[tuple[Employee, int]] = [
+        candidate
+        for candidate, accepted in zip(candidates, results, strict=True)
+        if accepted
+    ]
+    sent = len(mailed)
+    failed = len(results) - sent
 
     # The ledger reads after Graph's acceptance — only mail that left is
     # receipted, so the Notified tab stays a list of facts. Each receipt
@@ -362,7 +347,7 @@ async def cancel_scheduled_reminder(
 
 
 #: The dispatch wave: one cron pass emits at most this many batches, each
-#: bounded by the regular send's own 500 cap and its wave-of-10 transport.
+#: bounded by the regular send's own 500 cap and the mail layer's mailbox gate.
 _DISPATCH_BATCH_LIMIT = 20
 
 
