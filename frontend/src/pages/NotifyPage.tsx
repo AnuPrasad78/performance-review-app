@@ -159,11 +159,10 @@ const CHIP_KEYS: readonly (keyof RosterQuery)[] = [
   ...PAGE_FILTER_KEYS.map((spec) => spec.key),
 ]
 
-/** The Logs table walks notification events, ten per page. One of its reads
-    — the roster join source — pulls the filtered roster whole in one call at
-    the backend's paging cap, so no event is dropped below the fold. */
-const LOGS_PAGE_SIZE = 10
-const LOGS_ROSTER_READ_SIZE = 100
+/** The Logs table walks notification events. The ledger read is self-
+    sufficient — every event carries its employee and evaluation columns —
+    so no second roster read joins against it and no roster paging cap can
+    drop an event; the table's rows-per-page select offers 10/25/50/100. */
 
 /** One Logs row: the roster's stored wire row for the event's employee (the
     shared board columns run on it untouched) plus the event's own kind and
@@ -236,7 +235,11 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
       the roster rows by employee id. */
   const [ledger, setLedger] = useState<readonly NotifiedEntry[] | null>(null)
   const [refreshTick, setRefreshTick] = useState(0)
-  const skeletonVisible = useDelaySkeleton(board === null && error === null)
+  const dataReady = isLogs ? ledger !== null : board !== null
+  /** The table's own source, typed per variant: the ledger needs no board,
+      so the roster page's board never loads on Logs. */
+  const readyBoard = isLogs ? null : board
+  const skeletonVisible = useDelaySkeleton(!dataReady && error === null)
 
   useEffect(() => {
     let cancelled = false
@@ -294,15 +297,16 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
   }, [isLogs, refreshTick])
 
   useEffect(() => {
+    // The Logs table walks the ledger, which is self-sufficient — no board
+    // read joins against it, so no filter move costs a roster round trip,
+    // and the wrap never spins there.
+    if (isLogs) {
+      setBusy(false)
+      return
+    }
     let cancelled = false
     setBusy(true)
-    // Logs reads the whole filtered roster in one board call (the backend's
-    // own paging cap) — its rows are the join source for the ledger, not a
-    // page slice; the roster rows the pager walks stay server paged.
-    const read = isLogs
-      ? { ...query, page: 1, pageSize: LOGS_ROSTER_READ_SIZE }
-      : query
-    void fetchReviewBoard(read).then((result) => {
+    void fetchReviewBoard(query).then((result) => {
       if (cancelled) return
       setBusy(false)
       if (result.ok) {
@@ -597,17 +601,6 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
     status: <ColumnFilterMenu label="Evaluation status" control={statusFilter} />,
   }
 
-  // The roster join source: the Logs' single whole-roster board read keyed by
-  // employee id, so each event row borrows its employee's stored status,
-  // fill percentage and submission stamp.
-  const statusByEmployee = useMemo(() => {
-    const map = new Map<string, ReviewStatusWire>()
-    if (isLogs && board !== null) {
-      for (const row of board.reviews) map.set(row.employee.employeeId, row)
-    }
-    return map
-  }, [isLogs, board])
-
   /** The Logs table sorts in its own state — the header arrows walk the
       row order without a new read, so the sort never touches the query. */
   const [logSort, setLogSort] = useState<{ key: string; order: SortOrder }>({
@@ -617,20 +610,18 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
 
   /** The event rows the Logs table walks: the ledger's events — newest moment
       first — filtered by the exact Search & Filter vocabulary on their
-      employee, each paired with its employee's roster row. An employee with
-      several notifications owns a row per event; the table's default sort is
-      the event moment, newest at the top. Built against whatever query the
-      caller hands it — the table passes the full query, the chips pass their
-      own prefix queries, because on Logs the ledger *is* the table and every
-      count walks it in the browser. */
+      employee, each carrying its own evaluation columns off the event. An
+      employee with several notifications owns a row per event; the table's
+      default sort is the event moment, newest at the top. Built against
+      whatever query the caller hands it — the table passes the full query,
+      the chips pass their own prefix queries, because on Logs the ledger
+      *is* the table and every count walks it in the browser. */
   const buildLogRows = useCallback(
     (source: ReviewBoardQuery): LogEventRow[] => {
-      if (!isLogs || board === null) return []
+      if (!isLogs || ledger === null) return []
       const term = (source.search ?? '').trim().toLowerCase()
       const rows: LogEventRow[] = []
-      for (const event of ledger ?? []) {
-        const known = statusByEmployee.get(event.employee.employeeId)
-        if (known === undefined) continue
+      for (const event of ledger) {
         let matched = true
         if (term !== '') {
           const name = event.employee.name.toLowerCase()
@@ -648,7 +639,12 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
         }
         if (!matched) continue
         rows.push({
-          ...known,
+          employee: event.employee,
+          // The lifecycle word and submission stamp ride the event itself —
+          // the ledger read answers them per entry, so no event is ever
+          // stranded by a roster paging cap.
+          status: event.evaluationStatus,
+          submittedAt: event.submittedAt,
           notificationMoment: event.state === 'sent' ? event.emailedAt : event.sendAt,
           notificationState: event.state,
           // The progress the row shows is the send's own frozen snapshot —
@@ -659,7 +655,7 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
       }
       return rows
     },
-    [isLogs, ledger, statusByEmployee, board],
+    [isLogs, ledger],
   )
 
   const logRows = useMemo(() => buildLogRows(query), [buildLogRows, query])
@@ -687,9 +683,12 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
     )
   }
 
+  /** The Logs table's own page size — the rows-per-page select's word, the
+      same 10/25/50/100 ladder the roster table offers. */
+  const logPageSize = query.pageSize ?? DEFAULT_ROWS_PER_PAGE
   const logRowsOnPage = sortedLogRows.slice(
-    (query.page - 1) * LOGS_PAGE_SIZE,
-    query.page * LOGS_PAGE_SIZE,
+    (query.page - 1) * logPageSize,
+    query.page * logPageSize,
   )
 
   /** The filter words alone — "select all matching" answers for these, not
@@ -707,7 +706,7 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
   const pendingOnly = query.status === PENDING_STATUS_FILTER.value
 
   const pageCount = isLogs
-    ? Math.max(1, Math.ceil(sortedLogRows.length / LOGS_PAGE_SIZE))
+    ? Math.max(1, Math.ceil(sortedLogRows.length / logPageSize))
     : board === null
       ? 1
       : Math.max(1, Math.ceil(board.total / board.pageSize))
@@ -769,7 +768,7 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
           ? // The ledger is the table here: every chip — the last one
             // included — counts the event rows its own prefix query
             // produces, straight off the rows the table walks.
-            board === null
+            ledger === null
               ? undefined
               : buildLogRows(queryThrough(index)).length
           : index === ordered.length - 1
@@ -892,7 +891,7 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
                   heading there would say 9 over a table showing 2. */}
               <h2 className="card__caption card__caption--accent">
                 {isLogs
-                  ? `Notifications · ${board === null ? 'loading' : logRows.length}`
+                  ? `Notifications · ${ledger === null ? 'loading' : logRows.length}`
                   : `Employees · ${board === null ? 'loading' : board.total}`}
               </h2>
             </div>
@@ -939,7 +938,7 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
               busy={matchingBusy}
             />
           ) : null}
-          {board === null ? (
+          {(isLogs ? ledger === null : board === null) ? (
             skeletonVisible ? (
               <TableSkeleton
                 columns={[
@@ -984,13 +983,13 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
                         : 'No notification events on this page.'
                     }
                   />
-                ) : (
+                ) : readyBoard !== null ? (
                   <DataTable<ReviewStatusWire>
                     centered
                     mobileScrollHint
                     columns={rosterColumns}
                     headerAdornments={headerAdornments}
-                    rows={board.reviews}
+                    rows={readyBoard.reviews}
                     rowKey={(row) => row.employee.employeeId}
                     sort={{
                       sortBy: query.sortBy ?? 'employeeName',
@@ -1007,7 +1006,7 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
                     }}
                     emptyMessage="No employees match this search or filter. Empty the Search & Filter panel to see the whole roster."
                   />
-                )}
+                ) : null}
                 {busy ? (
                   <div
                     className="table-busy"
@@ -1019,22 +1018,18 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
                 ) : null}
               </div>
               <div className="notify-table-foot">
-                {!isLogs ? (
-                  <label className="notify-table-foot__size mono">
-                    Rows per page
-                    <Select
-                      className="notify-table-foot__select"
-                      ariaLabel="Rows per page"
-                      value={String(query.pageSize ?? DEFAULT_ROWS_PER_PAGE)}
-                      options={ROWS_PER_PAGE_OPTIONS}
-                      onChange={(value) =>
-                        setQuery((current) => ({ ...current, pageSize: Number(value), page: 1 }))
-                      }
-                    />
-                  </label>
-                ) : (
-                  <span />
-                )}
+                <label className="notify-table-foot__size mono">
+                  Rows per page
+                  <Select
+                    className="notify-table-foot__select"
+                    ariaLabel="Rows per page"
+                    value={String(query.pageSize ?? DEFAULT_ROWS_PER_PAGE)}
+                    options={ROWS_PER_PAGE_OPTIONS}
+                    onChange={(value) =>
+                      setQuery((current) => ({ ...current, pageSize: Number(value), page: 1 }))
+                    }
+                  />
+                </label>
                 <Pager
                   page={query.page}
                   pageCount={pageCount}
