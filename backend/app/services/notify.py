@@ -41,6 +41,7 @@ from app.repositories.reminder_receipt_repository import ReminderReceiptReposito
 from app.repositories.review_cycle_repository import ReviewCycleRepository
 from app.repositories.scheduled_reminder_repository import ScheduledReminderRepository
 from app.schemas.notifications import (
+    ReminderRecipientIds,
     NotifiedEntryOut,
     NotifiedList,
     ReminderSkipOut,
@@ -51,7 +52,9 @@ from app.schemas.notifications import (
 )
 from app.services.mail import send_self_eval_reminder
 from app.services.roster_mapping import to_row
+from app.schemas.table_query import TableQuery
 from app.services.self_evaluation import (
+    FILTER_STATUS_WORDS,
     PAST_SUBMISSION_WORDS,
     current_cycle,
     self_eval_progress,
@@ -76,6 +79,33 @@ def _normalized_selection(employee_ids: Sequence[str]) -> list[str]:
             status_code=400,
         )
     return cleaned
+
+
+async def reminder_recipient_ids(
+    query: TableQuery,
+    *,
+    employee_repository: EmployeeRepository,
+    cycle_repository: ReviewCycleRepository,
+) -> ReminderRecipientIds:
+    """The page's "select all matching": every employee the composed board
+    query matches (already scoped by the caller) whose form is still open
+    and who is active — exactly who a send would mail, so the count the admin
+    confirms is the count that goes out. Reads ids only for the page; the
+    send itself still takes explicit ids through the one skip rule."""
+    cycle = await current_cycle(cycle_repository)
+    open_words = FILTER_STATUS_WORDS["self_evaluation_open"]
+    chosen = FILTER_STATUS_WORDS[query.status]
+    statuses = open_words if not chosen else chosen & open_words
+    if not statuses:
+        return ReminderRecipientIds(employee_ids=[])
+    rows = await employee_repository.roster_year_matching(
+        cycle.review_year, query, statuses=sorted(statuses)
+    )
+    return ReminderRecipientIds(
+        employee_ids=[
+            employee.employee_id for employee, _evaluation in rows if not is_inactive(employee)
+        ]
+    )
 
 
 def _skip(employee_id: str, employee: Employee | None, reason: str) -> ReminderSkipOut:

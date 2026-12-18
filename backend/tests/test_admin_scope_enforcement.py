@@ -509,6 +509,18 @@ def test_board_csv_export_narrows_to_the_scope() -> None:
     assert "raj_patel@emids.com" not in text
 
 
+def test_reminder_recipients_narrow_to_the_scope() -> None:
+    w = make_client()
+
+    response = w.client.get(
+        "/api/evaluations/reminder-recipients", headers=ADMIN_HEADERS
+    )
+
+    assert response.status_code == 200
+    assert w.rosters.last_query.business_unit == SCOPE.business_unit
+    assert response.json() == {"employeeIds": ["EMP-V001", "EMP-V002"]}
+
+
 def test_completed_count_narrows_to_the_scope() -> None:
     w = make_client()
 
