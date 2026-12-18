@@ -58,8 +58,10 @@ from app.schemas.self_evaluation import (
     SelfEvaluationPatch,
     SelfEvaluationSubmit,
 )
+from app.schemas.notifications import ReminderRecipientIds
 from app.schemas.table_query import TableQuery, board_query, roster_query
 from app.services.evaluation_export import completed_count, completed_documents, employee_document
+from app.services.notify import reminder_recipient_ids
 from app.services.review_status_export import review_status_csv
 from app.services.self_evaluation import (
     current_self_evaluation,
@@ -113,6 +115,23 @@ async def list_review_form_statuses(
         cycle_repository=cycle_repository,
         paging=bounds,
         query=_scoped_query(query, scope),
+    )
+
+
+@router.get("/evaluations/reminder-recipients", response_model=ReminderRecipientIds)
+async def list_reminder_recipient_ids(
+    scope: Annotated[EmployeeScope, Depends(get_employee_scope)],
+    employee_repository: Annotated[EmployeeRepository, Depends(get_employee_repository)],
+    cycle_repository: Annotated[ReviewCycleRepository, Depends(get_review_cycle_repository)],
+    query: Annotated[TableQuery, Depends(board_query)],
+) -> ReminderRecipientIds:
+    """The Notify page's "select all matching": the ids of every employee the
+    board's filters match who would get a reminder (open form, active),
+    within the acting admin's scope — no paging."""
+    return await reminder_recipient_ids(
+        _scoped_query(query, scope),
+        employee_repository=employee_repository,
+        cycle_repository=cycle_repository,
     )
 
 

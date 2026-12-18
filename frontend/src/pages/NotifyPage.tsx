@@ -12,7 +12,9 @@ import { FilterChipsBar, type AppliedFilterChip } from '../components/molecules/
 import { appliedFilters, type AppliedFilter } from '../lib/exportFilters'
 import { MONTHS } from '../lib/dates'
 import { REVIEW_BOARD_COLUMNS } from '../components/organisms/ReviewStatusBoard'
-import { COMPLETION_FILTERS } from '../lib/reviewStatusStore'
+import { NOTIFY_STATUS_FILTERS, PENDING_STATUS_FILTER } from '../lib/reviewStatusStore'
+import { SelectionScopeBar } from '../components/molecules/SelectionScopeBar'
+import { Select } from '../components/atoms/Select'
 import { AdminTemplate } from '../components/templates/AdminTemplate'
 import { useDelaySkeleton } from '../hooks/useDelaySkeleton'
 import {
@@ -20,6 +22,7 @@ import {
   fetchCycleSettings,
   fetchEmployeeFacets,
   fetchNotifiedReminders,
+  fetchReminderRecipients,
   fetchReviewBoard,
   fetchScheduledReminders,
   scheduleSelfEvalReminders,
@@ -48,6 +51,14 @@ import type {
 /** The statuses a reminder never touches — past-submission rows render as
     their pill instead of a meter, and their checkboxes suppress. Mirrors the
     backend's PAST_SUBMISSION_WORDS (lib/reviewStatusStore keeps the wire list). */
+/** The roster pager's size choices; the backend caps a page at 100
+    (schemas/paging.py MAX_PAGE_SIZE) and defaults to 10. */
+const DEFAULT_ROWS_PER_PAGE = 10
+const ROWS_PER_PAGE_OPTIONS = [10, 25, 50, 100].map((size) => ({
+  value: String(size),
+  label: String(size),
+}))
+
 const PAST_SUBMISSION: readonly ReviewStatus[] = [
   'self_evaluation_completed',
   'in_manager_review',
@@ -209,6 +220,10 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
   const [facets, setFacets] = useState<RosterFacets | null>(null)
   const [settings, setSettings] = useState<CycleSettings | null>(null)
   const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<string>>(new Set())
+  /** The last "select all matching" answer: the filter words it was read
+      under (the page slice left out) and the ids it returned. */
+  const [matching, setMatching] = useState<{ key: string; ids: ReadonlySet<string> } | null>(null)
+  const [matchingBusy, setMatchingBusy] = useState(false)
   const [sending, setSending] = useState(false)
   /** Recipients handed to the server so far in a split send (null = idle). */
   const [sendProgress, setSendProgress] = useState<{ done: number; total: number } | null>(null)
@@ -387,6 +402,31 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
     })
   }
 
+  /** Widens the selection from the page to every employee the current
+      filters match who would get mail — the server answers the ids, so the
+      count the admin confirms is the count a send would reach. */
+  async function selectAllMatching(): Promise<void> {
+    setMatchingBusy(true)
+    const result = await fetchReminderRecipients(query)
+    setMatchingBusy(false)
+    if (!result.ok) {
+      notify('error', result.detail)
+      return
+    }
+    if (result.employeeIds.length === 0) {
+      notify('error', 'No pending employees match these filters.')
+      return
+    }
+    const ids = new Set(result.employeeIds)
+    setSelectedKeys(ids)
+    setMatching({ key: filterKey, ids })
+  }
+
+  function clearSelection(): void {
+    setSelectedKeys(new Set())
+    setMatching(null)
+  }
+
   /** The send reads the selection in the click's turn, so paging or
       filtering after the modal opened can never slip past a stale set. A
       selection over the server's per-request ceiling goes out in batches,
@@ -502,7 +542,7 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
     {
       key: 'status',
       label: 'Evaluation status',
-      options: COMPLETION_FILTERS,
+      options: NOTIFY_STATUS_FILTERS,
       value: query.status,
     },
     ...PAGE_FILTER_KEYS.map((spec) => ({
@@ -518,7 +558,7 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
       disagreement. */
   const statusFilter = {
     value: query.status,
-    options: COMPLETION_FILTERS,
+    options: NOTIFY_STATUS_FILTERS,
     onChange: (status: string) => updateQuery({ status: status as ReviewBoardQuery['status'] }),
   }
 
@@ -651,6 +691,20 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
     (query.page - 1) * LOGS_PAGE_SIZE,
     query.page * LOGS_PAGE_SIZE,
   )
+
+  /** The filter words alone — "select all matching" answers for these, not
+      for a page or a page size. */
+  const filterKey = JSON.stringify({ ...query, page: undefined, pageSize: undefined })
+  const selectableOnPage =
+    board === null ? [] : board.reviews.filter((row) => !PAST_SUBMISSION.includes(row.status))
+  const pageFullySelected =
+    selectableOnPage.length > 0 &&
+    selectableOnPage.every((row) => selectedKeys.has(row.employee.employeeId))
+  const allMatchingSelected =
+    matching !== null &&
+    matching.key === filterKey &&
+    [...matching.ids].every((id) => selectedKeys.has(id))
+  const pendingOnly = query.status === PENDING_STATUS_FILTER.value
 
   const pageCount = isLogs
     ? Math.max(1, Math.ceil(sortedLogRows.length / LOGS_PAGE_SIZE))
@@ -801,7 +855,7 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
                 : 'Send reminders'}
             </Button>
             {selectedKeys.size > 0 ? (
-              <Button variant="ghost" onClick={() => setSelectedKeys(new Set())}>
+              <Button variant="ghost" onClick={clearSelection}>
                 Clear selection
               </Button>
             ) : null}
@@ -842,6 +896,18 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
                   : `Employees · ${board === null ? 'loading' : board.total}`}
               </h2>
             </div>
+            {!isLogs ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-pressed={pendingOnly}
+                onClick={() =>
+                  updateQuery({ status: pendingOnly ? 'all' : PENDING_STATUS_FILTER.value })
+                }
+              >
+                {pendingOnly ? 'Show everyone' : 'Pending only'}
+              </Button>
+            ) : null}
             <TableQueryControls
               search={query.search ?? ''}
               onSearchChange={(search) => updateQuery({ search: search || undefined })}
@@ -853,6 +919,26 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
             />
           </div>
           <FilterChipsBar chips={filterChips} onClearAll={clearAllFilters} />
+          {!isLogs && allMatchingSelected && matching !== null ? (
+            <SelectionScopeBar
+              message={`All ${matching.ids.size} pending ${matching.ids.size === 1 ? 'employee' : 'employees'} ${
+                filterChips.length === 0 ? 'in the roster' : 'matching these filters'
+              } are selected.`}
+              actionLabel="Clear selection"
+              onAction={clearSelection}
+            />
+          ) : !isLogs && pageFullySelected && board !== null && board.total > board.reviews.length ? (
+            <SelectionScopeBar
+              message={`All ${selectableOnPage.length} pending ${selectableOnPage.length === 1 ? 'employee' : 'employees'} on this page are selected.`}
+              actionLabel={
+                filterChips.length === 0
+                  ? 'Select all pending employees in the roster'
+                  : 'Select all pending employees matching these filters'
+              }
+              onAction={() => void selectAllMatching()}
+              busy={matchingBusy}
+            />
+          ) : null}
           {board === null ? (
             skeletonVisible ? (
               <TableSkeleton
@@ -932,11 +1018,28 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
                   </div>
                 ) : null}
               </div>
-              <Pager
-                page={query.page}
-                pageCount={pageCount}
-                onPage={(page) => setQuery((current) => ({ ...current, page }))}
-              />
+              <div className="notify-table-foot">
+                {!isLogs ? (
+                  <label className="notify-table-foot__size">
+                    Rows per page
+                    <Select
+                      ariaLabel="Rows per page"
+                      value={String(query.pageSize ?? DEFAULT_ROWS_PER_PAGE)}
+                      options={ROWS_PER_PAGE_OPTIONS}
+                      onChange={(value) =>
+                        setQuery((current) => ({ ...current, pageSize: Number(value), page: 1 }))
+                      }
+                    />
+                  </label>
+                ) : (
+                  <span />
+                )}
+                <Pager
+                  page={query.page}
+                  pageCount={pageCount}
+                  onPage={(page) => setQuery((current) => ({ ...current, page }))}
+                />
+              </div>
             </>
           )}
         </Card>
@@ -954,6 +1057,15 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
                 Send a completion reminder to {selectedKeys.size}{' '}
                 {selectedKeys.size === 1 ? 'employee' : 'employees'}.
               </p>
+              {allMatchingSelected && matching !== null && selectedKeys.size === matching.ids.size ? (
+                <p>
+                  {filterChips.length === 0
+                    ? 'Everyone in the roster whose self-evaluation is still pending.'
+                    : `Everyone pending who matches ${filterChips
+                        .map((chip) => `${chip.label}: ${chip.value}`)
+                        .join(' · ')}.`}
+                </p>
+              ) : null}
               <p style={{ color: 'var(--ink-3)', marginBottom: 0 }}>
                 Employees who already submitted are skipped automatically, and each email states
                 the recipient's own progress and the deadline
