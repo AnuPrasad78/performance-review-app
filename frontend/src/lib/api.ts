@@ -32,6 +32,7 @@ import type {
   NotifyRemindersResult,
   NotifySummary,
   CancelScheduledResult,
+  ReminderRecipientsResult,
   ScheduleRemindersResult,
   ScheduledReminder,
   ScheduledReminderListResult,
@@ -669,6 +670,31 @@ function scheduledReminderFrom(value: unknown): ScheduledReminder | null {
 }
 
 /** The Notify page's pending strip: what is still coming. */
+/** The Notify page's "select all matching": the board's own filters, minus
+    the page slice, answered as the ids a send would mail. */
+export async function fetchReminderRecipients(
+  query: ReviewBoardQuery,
+): Promise<ReminderRecipientsResult> {
+  // tableQueryParams drops undefined words, so the page slice never ships.
+  const filters = { ...query, page: undefined, pageSize: undefined }
+  let response: Response
+  try {
+    response = await apiFetch(`/api/evaluations/reminder-recipients?${tableQueryParams(filters)}`)
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  const ids = parsed.employeeIds
+  if (!Array.isArray(ids) || !ids.every((id): id is string => typeof id === 'string')) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  return { ok: true, employeeIds: ids }
+}
+
 export async function fetchScheduledReminders(): Promise<ScheduledReminderListResult> {
   let response: Response
   try {

@@ -61,6 +61,22 @@ export const COMPLETION_FILTERS: readonly { value: CompletionFilter; label: stri
   { value: 'manager_evaluation_completed', label: 'Manager evaluation completed' },
 ]
 
+/** The Notify page's extra status noun: the forms still with the employee
+    (not started + in progress) — the backend's `self_evaluation_open`
+    bucket, i.e. exactly who a reminder is for. */
+export const PENDING_STATUS_FILTER = {
+  value: 'self_evaluation_open',
+  label: 'Pending (not yet submitted)',
+} as const satisfies { value: CompletionFilter; label: string }
+
+/** COMPLETION_FILTERS with the pending bucket after "All" — the Notify
+    page's status choices. */
+export const NOTIFY_STATUS_FILTERS: readonly { value: CompletionFilter; label: string }[] = [
+  ...COMPLETION_FILTERS.slice(0, 1),
+  PENDING_STATUS_FILTER,
+  ...COMPLETION_FILTERS.slice(1),
+]
+
 /** The past-submission side of the flow — the frontend mirror of the
     backend's PAST_SUBMISSION_WORDS, and deliberately NOT a filter noun: the
     boards' download affordances key off it ("a finished review, wherever it

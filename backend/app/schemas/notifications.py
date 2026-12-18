@@ -39,6 +39,13 @@ class SelfEvalReminderSummary(ApiModel):
     skipped: list[ReminderSkipOut]
 
 
+class ReminderRecipientIds(ApiModel):
+    """Every employee the Notify page's filters match who would get mail —
+    the "select all matching" read, in the board's own order."""
+
+    employee_ids: list[str]
+
+
 class SelfEvalReminderScheduleRequest(ApiModel):
     """The scheduled-shape reminder: the same selection, delivered at a
     moment the admin chose — one shot, not a repetition."""
