@@ -22,6 +22,7 @@ import { useManagerStatus } from './hooks/useManagerStatus'
 import { AdminUsersPage } from './pages/AdminUsersPage'
 import { AdminActivityPage } from './pages/AdminActivityPage'
 import type { AuthRole } from './lib/authUsers'
+import { ToastJanitor } from './state/AdminContext'  
 
 const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
   { to: '/review-status', label: 'Review status', icon: 'chart' },
@@ -370,13 +371,14 @@ export function AppRoutes() {
 
 export function App() {
   return (
-    <AdminStoreProvider>
-      <AuthProvider>
+    <AuthProvider>
+      <AdminStoreProvider>
+        <ToastJanitor />
         <BrowserRouter>
           <ScrollToTop />
           <AppRoutes />
         </BrowserRouter>
-      </AuthProvider>
-    </AdminStoreProvider>
+      </AdminStoreProvider>
+    </AuthProvider>
   )
 }

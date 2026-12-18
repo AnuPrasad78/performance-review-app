@@ -48,7 +48,7 @@ export function AppShell({ brandLabel, navSections, navLayout = 'header', navCla
   const hasDrawer = navSections !== undefined && navSections.length > 0
   const sidebar = navLayout === 'sidebar'
   const [navOpen, setNavOpen] = useState(false)
-  const [railOpen, setRailOpen] = useState(true)
+  const [railOpen, setRailOpen] = useState(false)
   const { session } = useAuth()
 
   // The admin rail's toggle must know which regime it sits in: wide, it

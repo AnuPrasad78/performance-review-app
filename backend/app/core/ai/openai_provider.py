@@ -10,6 +10,7 @@ import httpx
 from app.core.ai.openai_style import OpenAiStyleProvider
 from app.core.config import Settings
 
+
 class OpenAiProvider(OpenAiStyleProvider):
     def __init__(self, settings: Settings, http_client: httpx.AsyncClient) -> None:
         super().__init__(
