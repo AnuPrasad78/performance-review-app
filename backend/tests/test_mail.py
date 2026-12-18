@@ -5,6 +5,7 @@ import asyncio
 import datetime
 import email.message
 import io
+import threading
 import urllib.error
 from pathlib import Path
 
@@ -661,29 +662,36 @@ async def test_parallel_sends_hold_graph_to_the_mailbox_concurrency(monkeypatch)
     assert mailbox.peak == mail.GRAPH_MAILBOX_CONCURRENCY
 
 
-async def test_each_mailbox_gets_its_own_concurrency_gate(monkeypatch) -> None:
-    """Exchange's limit is per mailbox: a manager's own mailbox must not
-    queue behind the no-reply sender's bulk run, nor exceed four itself."""
-    no_reply = ThrottlingMailbox(limit=10_000)
-    manager_box = ThrottlingMailbox(limit=10_000)
+async def test_a_manager_mailbox_does_not_queue_behind_the_no_reply_gate(monkeypatch) -> None:
+    """Exchange's limit is per mailbox: with the no-reply sender's gate full
+    and stuck, a reminder from a manager's own mailbox still goes out."""
+    no_reply_stuck = threading.Event()
 
     def route(url: str, headers: dict[str, str], payload: dict) -> None:
-        (manager_box if "manager%40emids.com" in url else no_reply).send(url, headers, payload)
+        if "manager%40emids.com" not in url:
+            no_reply_stuck.wait(timeout=5)
 
     monkeypatch.setattr(mail, "_acquire_token", _token_stub)
     monkeypatch.setattr(mail, "_send_sync", route)
     sender = settings("no-reply@emids.com")
 
-    results = await asyncio.gather(
-        *[
-            mail.send_self_eval_reminder(
-                roster_employee(), CYCLE, 0, 9, sender,
-                sender_address="manager@emids.com" if index % 2 else "",
-            )
-            for index in range(20)
-        ]
-    )
+    blocked = [
+        asyncio.create_task(
+            mail.send_self_eval_reminder(roster_employee(), CYCLE, 0, 9, sender)
+        )
+        for _ in range(mail.GRAPH_MAILBOX_CONCURRENCY)
+    ]
+    await asyncio.sleep(0.05)  # let the four take every no-reply slot
 
-    assert all(results)
-    assert no_reply.peak == mail.GRAPH_MAILBOX_CONCURRENCY
-    assert manager_box.peak == mail.GRAPH_MAILBOX_CONCURRENCY
+    try:
+        sent = await asyncio.wait_for(
+            mail.send_self_eval_reminder(
+                roster_employee(), CYCLE, 0, 9, sender, sender_address="manager@emids.com"
+            ),
+            timeout=2,
+        )
+    finally:
+        no_reply_stuck.set()
+
+    assert sent is True
+    assert all(await asyncio.gather(*blocked))
