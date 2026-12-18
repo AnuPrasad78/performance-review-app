@@ -1020,9 +1020,10 @@ export function NotifyPage({ variant = 'nudge' }: { variant?: NotifyVariant } = 
               </div>
               <div className="notify-table-foot">
                 {!isLogs ? (
-                  <label className="notify-table-foot__size">
+                  <label className="notify-table-foot__size mono">
                     Rows per page
                     <Select
+                      className="notify-table-foot__select"
                       ariaLabel="Rows per page"
                       value={String(query.pageSize ?? DEFAULT_ROWS_PER_PAGE)}
                       options={ROWS_PER_PAGE_OPTIONS}
