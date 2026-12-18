@@ -9,6 +9,7 @@ from tests.evaluation_fixtures import (
     notify_reminders,
     roster_employee,
 )
+from tests.mail_fixtures import ThrottlingMailbox
 
 ADMIN = "asha_menon@emids.com"
 EMPLOYEE = "cara_fernandes@emids.com"
@@ -186,3 +187,28 @@ def test_a_via_dup_intersects_nothing() -> None:
     assert response.status_code == 200
     assert response.json()["sentCount"] == 1
     assert len(recorder.payloads) == 1
+
+
+def test_a_bulk_send_reaches_everyone_through_a_throttling_mailbox() -> None:
+    """The 17 Dec prod run: 819 reminders, 460 lost to Graph's 429
+    ApplicationThrottled (MailboxConcurrency) because sends raced past the
+    mailbox's concurrency and were never retried. Every recipient must land."""
+    employees = [
+        roster_employee(f"EMP-T{index:03d}", f"Test Person{index:03d}")
+        for index in range(30)
+    ]
+    client = make_notify_client(employees, [], admin_emails=[ADMIN])
+    mailbox = ThrottlingMailbox()
+
+    with SendRecorder():
+        mail._send_sync = mailbox.send
+        response = notify_reminders(
+            client, [employee.employee_id for employee in employees], ADMIN
+        )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["sentCount"] == 30
+    assert payload["failedCount"] == 0
+    assert mailbox.accepted == 30
+    assert mailbox.deferred == 0

@@ -1,7 +1,11 @@
 """The submission-receipt mail: payload composition and the failure policy
 around the Graph boundary. No network — the transport calls are stubbed."""
 
+import asyncio
 import datetime
+import email.message
+import io
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -10,6 +14,7 @@ import app
 from app.core.config import Settings
 from app.services import mail
 from tests.evaluation_fixtures import CYCLE, roster_employee
+from tests.mail_fixtures import ThrottlingMailbox
 
 
 def settings(sender: str) -> Settings:
@@ -521,3 +526,164 @@ def test_delegation_notice_team_wide_scope_skips_the_name_list() -> None:
     assert "starting now" not in content
     assert "Coverage window" not in content
     assert "Open Performance Review Portal" not in content  # no portal URL, no door
+
+
+async def _token_stub(_settings: object) -> str:
+    return "token-stub"
+
+
+def _graph_error(status: int, retry_after: str | None) -> urllib.error.HTTPError:
+    headers = email.message.Message()
+    if retry_after is not None:
+        headers["Retry-After"] = retry_after
+    return urllib.error.HTTPError(
+        "https://graph.microsoft.com/v1.0/users/x/sendMail",
+        status,
+        "error",
+        headers,
+        io.BytesIO(b'{"error":{"code":"ApplicationThrottled"}}'),
+    )
+
+
+def test_a_throttled_sendmail_reads_as_retryable_with_graphs_wait(monkeypatch) -> None:
+    def throttled(request: object, timeout: float) -> None:
+        raise _graph_error(429, "3")
+
+    monkeypatch.setattr(mail.urllib.request, "urlopen", throttled)
+
+    with pytest.raises(mail.GraphRetryableError) as caught:
+        mail._send_sync("https://graph.test/sendMail", {}, {"message": {}})
+
+    assert caught.value.status == 429
+    assert caught.value.retry_after == 3.0
+
+
+def test_a_rejected_sendmail_is_final_not_retryable(monkeypatch) -> None:
+    def rejected(request: object, timeout: float) -> None:
+        raise _graph_error(400, None)
+
+    monkeypatch.setattr(mail.urllib.request, "urlopen", rejected)
+
+    with pytest.raises(mail.MailDeliveryError) as caught:
+        mail._send_sync("https://graph.test/sendMail", {}, {"message": {}})
+
+    assert not isinstance(caught.value, mail.GraphRetryableError)
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [("7", 7.0), ("0", 0.0), (None, None), ("soon", None), ("-1", None)],
+)
+def test_retry_after_reads_seconds_only(header: str | None, expected: float | None) -> None:
+    assert mail._retry_after_seconds(header) == expected
+
+
+def test_retry_wait_prefers_graph_then_doubles_and_caps() -> None:
+    named = mail.GraphRetryableError(429, 5.0)
+    unnamed = mail.GraphRetryableError(503, None)
+    excessive = mail.GraphRetryableError(429, 600.0)
+
+    assert mail._retry_wait(named, 1) == 5.0
+    assert [mail._retry_wait(unnamed, attempt) for attempt in (1, 2, 3)] == [2.0, 4.0, 8.0]
+    assert mail._retry_wait(excessive, 1) == mail._RETRY_MAX_SECONDS
+
+
+async def test_a_throttled_reminder_is_retried_until_graph_accepts(monkeypatch) -> None:
+    calls: list[int] = []
+
+    def flaky(url: str, headers: dict[str, str], payload: dict) -> None:
+        calls.append(1)
+        if len(calls) < 3:
+            raise mail.GraphRetryableError(429, 0.0)
+
+    monkeypatch.setattr(mail, "_acquire_token", _token_stub)
+    monkeypatch.setattr(mail, "_send_sync", flaky)
+
+    sent = await mail.send_self_eval_reminder(
+        roster_employee(), CYCLE, 0, 9, settings("no-reply@emids.com")
+    )
+
+    assert sent is True
+    assert len(calls) == 3
+
+
+async def test_a_reminder_gives_up_after_the_attempt_budget(monkeypatch) -> None:
+    calls: list[int] = []
+
+    def always_throttled(url: str, headers: dict[str, str], payload: dict) -> None:
+        calls.append(1)
+        raise mail.GraphRetryableError(429, 0.0)
+
+    monkeypatch.setattr(mail, "_acquire_token", _token_stub)
+    monkeypatch.setattr(mail, "_send_sync", always_throttled)
+
+    sent = await mail.send_self_eval_reminder(
+        roster_employee(), CYCLE, 0, 9, settings("no-reply@emids.com")
+    )
+
+    assert sent is False
+    assert len(calls) == mail._SEND_ATTEMPTS
+
+
+async def test_a_throttled_receipt_is_retried_too(monkeypatch) -> None:
+    calls: list[int] = []
+
+    def flaky(url: str, headers: dict[str, str], payload: dict) -> None:
+        calls.append(1)
+        if len(calls) == 1:
+            raise mail.GraphRetryableError(503, 0.0)
+
+    monkeypatch.setattr(mail, "_acquire_token", _token_stub)
+    monkeypatch.setattr(mail, "_send_sync", flaky)
+
+    await mail.send_submission_receipt(
+        roster_employee(), CYCLE, None, settings("no-reply@emids.com")
+    )
+
+    assert len(calls) == 2
+
+
+async def test_parallel_sends_hold_graph_to_the_mailbox_concurrency(monkeypatch) -> None:
+    mailbox = ThrottlingMailbox(limit=10_000)
+    monkeypatch.setattr(mail, "_acquire_token", _token_stub)
+    monkeypatch.setattr(mail, "_send_sync", mailbox.send)
+
+    results = await asyncio.gather(
+        *[
+            mail.send_self_eval_reminder(
+                roster_employee(), CYCLE, 0, 9, settings("no-reply@emids.com")
+            )
+            for _ in range(20)
+        ]
+    )
+
+    assert all(results)
+    assert mailbox.peak == mail.GRAPH_MAILBOX_CONCURRENCY
+
+
+async def test_each_mailbox_gets_its_own_concurrency_gate(monkeypatch) -> None:
+    """Exchange's limit is per mailbox: a manager's own mailbox must not
+    queue behind the no-reply sender's bulk run, nor exceed four itself."""
+    no_reply = ThrottlingMailbox(limit=10_000)
+    manager_box = ThrottlingMailbox(limit=10_000)
+
+    def route(url: str, headers: dict[str, str], payload: dict) -> None:
+        (manager_box if "manager%40emids.com" in url else no_reply).send(url, headers, payload)
+
+    monkeypatch.setattr(mail, "_acquire_token", _token_stub)
+    monkeypatch.setattr(mail, "_send_sync", route)
+    sender = settings("no-reply@emids.com")
+
+    results = await asyncio.gather(
+        *[
+            mail.send_self_eval_reminder(
+                roster_employee(), CYCLE, 0, 9, sender,
+                sender_address="manager@emids.com" if index % 2 else "",
+            )
+            for index in range(20)
+        ]
+    )
+
+    assert all(results)
+    assert no_reply.peak == mail.GRAPH_MAILBOX_CONCURRENCY
+    assert manager_box.peak == mail.GRAPH_MAILBOX_CONCURRENCY
