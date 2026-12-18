@@ -18,7 +18,7 @@ import httpx
 from pydantic import ValidationError
 
 from app.core.ai.base import ProviderRequestRejected, ProviderUnavailable
-from app.core.ai.schemas import LlmRequest, LlmResponse
+from app.core.ai.schemas import ChatMessage, LlmRequest, LlmResponse
 
 logger = logging.getLogger("app.ai")
 
@@ -47,7 +47,7 @@ class OpenAiStyleProvider:
     async def complete(self, request: LlmRequest) -> LlmResponse:
         payload: dict[str, object] = {
             "model": self._model,
-            "messages": [message.model_dump() for message in request.messages],
+            "messages": [_wire_message(message) for message in request.messages],
         }
         if request.max_tokens is not None:
             payload["max_tokens"] = request.max_tokens
@@ -85,6 +85,24 @@ class OpenAiStyleProvider:
             raise ProviderUnavailable(
                 f"{self.name}: response body does not validate"
             ) from error
+
+
+def _wire_message(message: ChatMessage) -> dict[str, object]:
+    """The OpenAI-style wire form: plain content when the message carries no
+    images, otherwise the multimodal content-parts list — text first, then
+    one image part per data URI."""
+    if not message.images:
+        return message.model_dump(exclude={"images"})
+    return {
+        "role": message.role,
+        "content": [
+            {"type": "text", "text": message.content},
+            *[
+                {"type": "image_url", "image_url": {"url": data_uri}}
+                for data_uri in message.images
+            ],
+        ],
+    }
 
 
 def _refusal_detail(response: httpx.Response) -> str:

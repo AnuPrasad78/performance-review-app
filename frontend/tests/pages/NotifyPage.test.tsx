@@ -452,9 +452,9 @@ describe('NotifyPage', () => {
     fetchNotifiedRemindersMock.mockResolvedValue({
       ok: true,
       entries: [
-        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20 },
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20, evaluationStatus: 'self_evaluation_in_progress', submittedAt: null },
         { employee: ASHA, state: 'scheduled', emailedAt: null, sendAt: '2026-12-05T09:00:00.000Z', progressPercent: null },
-        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null, progressPercent: 45 },
+        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null, progressPercent: 45, evaluationStatus: 'self_evaluation_completed', submittedAt: '2026-11-27' },
       ],
     })
     const { container } = render(page('logs'))
@@ -483,7 +483,7 @@ describe('NotifyPage', () => {
     fetchNotifiedRemindersMock.mockResolvedValue({
       ok: true,
       entries: [
-        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: null },
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: null, evaluationStatus: 'self_evaluation_in_progress', submittedAt: null },
       ],
     })
     render(page('logs'))
@@ -497,8 +497,8 @@ describe('NotifyPage', () => {
     fetchNotifiedRemindersMock.mockResolvedValue({
       ok: true,
       entries: [
-        { employee: ASHA, state: 'scheduled', emailedAt: null, sendAt: '2026-12-05T09:00:00.000Z' },
-        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null },
+        { employee: ASHA, state: 'scheduled', emailedAt: null, sendAt: '2026-12-05T09:00:00.000Z', evaluationStatus: 'self_evaluation_in_progress', submittedAt: null },
+        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null, evaluationStatus: 'self_evaluation_completed', submittedAt: '2026-11-27' },
       ],
     })
     const { container } = render(page('logs'))
@@ -546,8 +546,8 @@ describe('NotifyPage', () => {
     fetchNotifiedRemindersMock.mockResolvedValue({
       ok: true,
       entries: [
-        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null },
-        { employee: BILAL, state: 'scheduled', emailedAt: null, sendAt: '2026-12-05T09:00:00.000Z' },
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, evaluationStatus: 'self_evaluation_in_progress', submittedAt: null },
+        { employee: BILAL, state: 'scheduled', emailedAt: null, sendAt: '2026-12-05T09:00:00.000Z', evaluationStatus: 'self_evaluation_completed', submittedAt: '2026-11-27' },
       ],
     })
     render(page('logs'))
@@ -910,8 +910,8 @@ describe('NotifyPage', () => {
     fetchNotifiedRemindersMock.mockResolvedValue({
       ok: true,
       entries: [
-        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20 },
-        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null, progressPercent: 45 },
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20, evaluationStatus: 'self_evaluation_in_progress', submittedAt: null },
+        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null, progressPercent: 45, evaluationStatus: 'self_evaluation_completed', submittedAt: '2026-11-27' },
       ],
     })
     render(page('logs'))
@@ -991,48 +991,50 @@ describe('NotifyPage', () => {
     })
   })
 
-  it('spins over the standing log rows while the roster read re-fires', async () => {
+  it('re-filters the ledger in the browser, never re-reading the roster', async () => {
     const user = userEvent.setup()
-    const releases: ((page: unknown) => void)[] = []
     fetchNotifiedRemindersMock.mockResolvedValue({
       ok: true,
       entries: [
-        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20 },
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20, evaluationStatus: 'self_evaluation_in_progress', submittedAt: null },
+        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null, progressPercent: 45, evaluationStatus: 'self_evaluation_completed', submittedAt: '2026-11-27' },
       ],
     })
     render(page('logs'))
     await screen.findByText(/Emailed · Nov. 30/)
-
-    // Quiet ledger and settled roster: no spinner.
-    expect(
-      screen.queryByRole('status', { name: 'Loading notifications' }),
-    ).not.toBeInTheDocument()
+    const rosterReads = fetchReviewBoardMock.mock.calls.length
 
     await user.click(screen.getByRole('button', { name: 'Search, filter and sort' }))
     const panel = await screen.findByRole('dialog', { name: 'Search, filter and sort' })
-    fetchReviewBoardMock.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          releases.push(resolve)
-        }),
-    )
     await user.selectOptions(
       within(panel).getByRole('combobox', { name: 'Filter by Business unit' }),
       'Payer Digital',
     )
-    // The roster read parks; the standing log row stays and the spinner
-    // answers — the Logs table says its own word.
-    expect(await screen.findByText(/Emailed · Nov. 30/)).toBeInTheDocument()
+    // The ledger re-filters client-side, instantly — no roster read rides a
+    // filter move, and no spinner ever parks over the standing rows.
+    expect(fetchReviewBoardMock.mock.calls.length).toBe(rosterReads)
     expect(
-      screen.getByRole('status', { name: 'Loading notifications' }),
-    ).toBeInTheDocument()
+      screen.queryByRole('status', { name: 'Loading notifications' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText(/Emailed · Nov. 30/)).toBeInTheDocument()
+  })
 
-    releases.forEach((release) => release(boardPage()))
-    await waitFor(() => {
-      expect(
-        screen.queryByRole('status', { name: 'Loading notifications' }),
-      ).not.toBeInTheDocument()
+  it('shows every logged employee, even one the roster read left out', async () => {
+    // The old bug: each row joined against a single 100-row roster read, so
+    // an event whose employee fell outside that slice silently vanished —
+    // the logs page showed only the roster's first hundred. The ledger now
+    // carries its own employee and evaluation columns, and this event
+    // renders whatever the roster read answers.
+    fetchNotifiedRemindersMock.mockResolvedValue({
+      ok: true,
+      entries: [
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20, evaluationStatus: 'self_evaluation_in_progress', submittedAt: null },
+      ],
     })
+    fetchReviewBoardMock.mockResolvedValue(boardPage([]))
+    render(page('logs'))
+
     expect(await screen.findByText(/Emailed · Nov. 30/)).toBeInTheDocument()
+    expect(within(rowOf('Asha Menon')).getByText(/Emailed · Nov. 30/)).toBeInTheDocument()
   })
 })

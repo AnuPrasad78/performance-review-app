@@ -577,13 +577,17 @@ export type CancelScheduledResult =
     still counting down (state `scheduled`, with its moment). A sent entry
     also carries the progress the email quoted — frozen at the send, never
     today's number; null on receipts predating the snapshot and on
-    promises (nothing has left the building yet). */
+    promises (nothing has left the building yet). The entry's evaluation
+    status and submission stamp ride along too, so the Logs table renders
+    its lifecycle pill and Submitted date straight off the event. */
 export interface NotifiedEntry {
   employee: Employee
   state: 'sent' | 'scheduled'
   emailedAt: string | null
   sendAt: string | null
   progressPercent?: number | null
+  evaluationStatus: ReviewStatus
+  submittedAt: string | null
 }
 
 export type NotifiedListResult =

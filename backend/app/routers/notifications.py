@@ -229,6 +229,10 @@ async def get_notified_reminders(
     reminder_receipt_repository: Annotated[
         ReminderReceiptRepository, Depends(get_reminder_receipt_repository)
     ],
+    evaluation_repository: Annotated[EvaluationRepository, Depends(get_evaluation_repository)],
+    cycle_repository: Annotated[
+        ReviewCycleRepository, Depends(get_review_cycle_repository)
+    ],
 ) -> NotifiedList:
     """The Notified tab: every triggered notification — a due moment still
     counting down (kind scheduled), or mail that already left (kind sent)
@@ -238,6 +242,8 @@ async def get_notified_reminders(
         reminder_receipt_repository=reminder_receipt_repository,
         scheduled_reminder_repository=scheduled_reminder_repository,
         employee_repository=employee_repository,
+        evaluation_repository=evaluation_repository,
+        cycle_repository=cycle_repository,
         scope=scope,
         admin_email=None if admin.role == "master_admin" else admin.email,
     )

@@ -168,3 +168,42 @@ def test_the_notified_tab_dockets_promises_then_history() -> None:
     assert entries[1]["progressPercent"] == 17
     # Roster columns ride along at full fidelity.
     assert entries[1]["employee"]["name"] == "Asha Menon"
+    # The evaluation columns ride the entry itself — the Logs table renders
+    # its pill and Submitted date straight off the event, no roster join.
+    assert entries[1]["evaluationStatus"] == "self_evaluation_in_progress"
+    assert entries[1]["submittedAt"] is None
+    # An employee the cycle has not reached is not-started by definition.
+    assert entries[0]["evaluationStatus"] == "not_started"
+
+
+def test_the_ledger_answers_every_receipt_beyond_any_roster_page_cap() -> None:
+    """The Logs table renders the ledger whole — each entry carries its own
+    evaluation columns, so no roster paging cap can drop an event."""
+    employees = [roster_employee(f"EMP-B{n:03d}", f"Batch Employee {n}") for n in range(150)]
+    client = make_notify_client(
+        employees, [], admin_emails=[ADMIN]  # type: ignore[arg-type]
+    )
+    for n in range(150):
+        RECEIPT_STUB.rows.append(
+            ReminderReceipt(
+                employee_id=f"EMP-B{n:03d}",
+                notification_kind="IMMEDIATE",
+                emailed_at=datetime.datetime(
+                    2026, 12, 1, 9, n % 60, tzinfo=datetime.UTC
+                ),
+                progress_percent=33,
+            )
+        )
+
+    listing = client.get(
+        "/api/notifications/reminders/notified",
+        headers={"X-Stub-User": ADMIN},
+    )
+
+    assert listing.status_code == 200
+    entries = listing.json()["entries"]
+    assert len(entries) == 150
+    assert all(entry["evaluationStatus"] == "not_started" for entry in entries)
+    assert {entry["employee"]["employeeId"] for entry in entries} == {
+        f"EMP-B{n:03d}" for n in range(150)
+    }

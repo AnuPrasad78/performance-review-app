@@ -41,21 +41,23 @@ from app.repositories.reminder_receipt_repository import ReminderReceiptReposito
 from app.repositories.review_cycle_repository import ReviewCycleRepository
 from app.repositories.scheduled_reminder_repository import ScheduledReminderRepository
 from app.schemas.notifications import (
-    ReminderRecipientIds,
     NotifiedEntryOut,
     NotifiedList,
+    ReminderRecipientIds,
     ReminderSkipOut,
     ScheduledReminderList,
     ScheduledReminderOut,
     SelfEvalReminderScheduleRequest,
     SelfEvalReminderSummary,
 )
+from app.schemas.table_query import TableQuery
 from app.services.mail import send_self_eval_reminder
 from app.services.roster_mapping import to_row
-from app.schemas.table_query import TableQuery
 from app.services.self_evaluation import (
     FILTER_STATUS_WORDS,
     PAST_SUBMISSION_WORDS,
+    _board_status,
+    _signed_at,
     current_cycle,
     self_eval_progress,
     submission_deadline_facts,
@@ -454,6 +456,8 @@ async def notified_entries(
     reminder_receipt_repository: ReminderReceiptRepository,
     scheduled_reminder_repository: ScheduledReminderRepository,
     employee_repository: EmployeeRepository,
+    evaluation_repository: EvaluationRepository,
+    cycle_repository: ReviewCycleRepository,
     scope: EmployeeScope | None = None,
     admin_email: str | None = None,
 ) -> NotifiedList:
@@ -462,7 +466,13 @@ async def notified_entries(
     newest moment first. Employees long gone from the roster or receipts
     whose ids no longer resolve drop out, silently — and a scoped admin's
     tab drops the entries whose employees answer no token of their scope
-    (pr_0023), by the same token rule every other surface applies."""
+    (pr_0023), by the same token rule every other surface applies.
+
+    Each entry also carries its employee's evaluation status and
+    submission stamp for the current cycle, so the Logs table renders its
+    lifecycle pill and Submitted date straight off the event — the table
+    answers the whole ledger with no second roster read to join against,
+    so no roster paging cap can ever drop an event below the fold."""
     receipts = await reminder_receipt_repository.latest(_NOTIFIED_LIMIT)
     # A promise is its maker's own choice, not shared state: a plain
     # admin's tab lists only the promises they made (masters see all).
@@ -477,10 +487,28 @@ async def notified_entries(
         wanted.append(receipt.employee_id)
     for promise in pending:
         wanted.extend(promise.employee_ids or [])
-    employees = await employee_repository.get_many(list(dict.fromkeys(wanted)))
+    wanted_ids = list(dict.fromkeys(wanted))
+    employees = await employee_repository.get_many(wanted_ids)
+    # The status columns ride the current cycle's evaluations — one keyed
+    # read over the event ids, the same words the board read serves. No
+    # configured cycle answers an unstatus'd entry rather than failing the
+    # whole ledger.
+    cycle = await cycle_repository.current()
+    evaluations: dict[str, Evaluation] = {}
+    if cycle is not None:
+        evaluations = await evaluation_repository.get_many_for_year(
+            wanted_ids, cycle.review_year
+        )
 
     def _in_scope(employee: Employee) -> bool:
         return employee_in_scope(employee, scope)
+
+    def _columns(employee_id: str) -> dict[str, object]:
+        evaluation = evaluations.get(employee_id)
+        return {
+            "evaluation_status": _board_status(evaluation),
+            "submitted_at": _signed_at(evaluation),
+        }
 
     entries: list[NotifiedEntryOut] = []
     for promise in pending:
@@ -495,6 +523,7 @@ async def notified_entries(
                     employee=to_row(employee),
                     state="scheduled",
                     send_at=promise.scheduled_at,
+                    **_columns(employee_id),  # type: ignore[arg-type]
                 )
             )
     # The promise half reads oldest-moment-first: the timer the admin waits
@@ -512,6 +541,7 @@ async def notified_entries(
                 state="sent",
                 emailed_at=receipt.emailed_at,
                 progress_percent=receipt.progress_percent,
+                **_columns(receipt.employee_id),  # type: ignore[arg-type]
             )
         )
     return NotifiedList(entries=entries)

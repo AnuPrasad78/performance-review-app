@@ -863,6 +863,10 @@ export async function fetchNotifiedReminders(): Promise<NotifiedListResult> {
       if (employee === null) return []
       const state = entry.state
       if (state !== 'sent' && state !== 'scheduled') return []
+      // The entry's own lifecycle word, held to the board's vocabulary like
+      // the roster rows are.
+      const evaluationStatus = entry.evaluationStatus as ReviewStatus
+      if (!BOARD_STATUSES.includes(evaluationStatus)) return []
       return [
         {
           employee,
@@ -870,6 +874,8 @@ export async function fetchNotifiedReminders(): Promise<NotifiedListResult> {
           emailedAt: typeof entry.emailedAt === 'string' ? entry.emailedAt : null,
           sendAt: typeof entry.sendAt === 'string' ? entry.sendAt : null,
           progressPercent: typeof entry.progressPercent === 'number' ? entry.progressPercent : null,
+          evaluationStatus,
+          submittedAt: typeof entry.submittedAt === 'string' ? entry.submittedAt : null,
         },
       ]
     }),
