@@ -15,6 +15,13 @@ Microsoft calls block, so each network step runs in a worker thread to keep
 the event loop responsive — the same shape services/sso.py uses for its IdP
 calls. The access token is cached until its expiry because submissions
 cluster around the deadline.
+
+Exchange Online lets one application hold only a few concurrent requests
+against one mailbox, and answers the rest with 429 ApplicationThrottled
+(MailboxConcurrency). Every sendMail therefore passes one per-process gate
+sized to that limit, and a throttled or briefly unavailable answer is
+retried after the Retry-After Graph names — so a bulk reminder run waits
+its turn instead of losing most of its mail.
 """
 
 import asyncio
@@ -26,6 +33,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+import weakref
 from pathlib import Path
 from typing import Final
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -39,6 +47,17 @@ logger = logging.getLogger(__name__)
 GRAPH_ROOT: Final[str] = "https://graph.microsoft.com"
 GRAPH_SCOPE: Final[str] = "https://graph.microsoft.com/.default"
 _TOKEN_REUSE_MARGIN: Final[float] = 60.0
+
+#: Exchange Online's per-app, per-mailbox concurrent-request limit.
+GRAPH_MAILBOX_CONCURRENCY: Final[int] = 4
+#: Statuses Graph pairs with Retry-After for a request worth repeating.
+_RETRYABLE_STATUSES: Final[frozenset[int]] = frozenset({429, 503, 504})
+#: Tries per message, the first included.
+_SEND_ATTEMPTS: Final[int] = 5
+#: Backoff base when Graph names no Retry-After (doubles per retry).
+_RETRY_FALLBACK_SECONDS: Final[float] = 2.0
+#: Upper bound on any single wait, whatever Retry-After says.
+_RETRY_MAX_SECONDS: Final[float] = 30.0
 
 #: One process-wide holder: the tenant and client are constant per process,
 #: so a second slot would never hold a different token.
@@ -113,6 +132,44 @@ class MailDeliveryError(Exception):
     """Internal: mail could not be sent. Never escapes the service."""
 
 
+class GraphRetryableError(MailDeliveryError):
+    """Graph refused for now (throttled or briefly unavailable); the same
+    request may succeed after `retry_after` seconds (None = not named)."""
+
+    def __init__(self, status: int, retry_after: float | None) -> None:
+        super().__init__(f"Graph answered {status}; retry later")
+        self.status = status
+        self.retry_after = retry_after
+
+
+def _retry_after_seconds(value: str | None) -> float | None:
+    """Graph sends Retry-After as whole seconds; anything else reads as
+    not named, so the caller's own backoff applies."""
+    if value is None:
+        return None
+    try:
+        seconds = float(value.strip())
+    except ValueError:
+        return None
+    return seconds if seconds >= 0 else None
+
+
+#: One gate per event loop: an asyncio.Semaphore binds to the loop that first
+#: waits on it, and the test suite runs many loops in one process.
+_send_gates: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _send_gate() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    gate = _send_gates.get(loop)
+    if gate is None:
+        gate = asyncio.Semaphore(GRAPH_MAILBOX_CONCURRENCY)
+        _send_gates[loop] = gate
+    return gate
+
+
 def _graph_sendmail_url(settings: Settings) -> str:
     mailbox = urllib.parse.quote(settings.mail_sender_address.strip())
     return f"{GRAPH_ROOT}/v1.0/users/{mailbox}/sendMail"
@@ -139,11 +196,53 @@ def _send_sync(
             response.read()
     except urllib.error.HTTPError as exc:
         diagnostic = exc.read().decode("utf-8", "replace")
+        if exc.code in _RETRYABLE_STATUSES:
+            logger.warning(
+                "Graph deferred the sendMail call (%s): %s", exc.code, diagnostic
+            )
+            raise GraphRetryableError(
+                exc.code, _retry_after_seconds(exc.headers.get("Retry-After"))
+            ) from None
         logger.error("Graph rejected the sendMail call: %s", diagnostic)
         raise MailDeliveryError("Graph rejected the sendMail call") from None
     except Exception as exc:
         logger.exception("The Graph sendMail call could not be delivered.")
         raise MailDeliveryError("the sendMail call failed") from exc
+
+
+def _retry_wait(error: GraphRetryableError, attempt: int) -> float:
+    named = error.retry_after
+    wait = named if named is not None else _RETRY_FALLBACK_SECONDS * 2 ** (attempt - 1)
+    return min(wait, _RETRY_MAX_SECONDS)
+
+
+async def _deliver(settings: Settings, payload: dict) -> None:
+    """Send one message through the mailbox gate, retrying what Graph
+    deferred. The wait happens outside the gate, so a sleeping retry never
+    holds a slot another message could use. Raises MailDeliveryError when
+    the message could not be sent, the last deferral included."""
+    for attempt in range(1, _SEND_ATTEMPTS + 1):
+        async with _send_gate():
+            # Inside the gate, so a cold cache under a bulk send costs a
+            # handful of token exchanges, not one per queued recipient.
+            token = await _acquire_token(settings)
+            try:
+                await asyncio.to_thread(
+                    _send_sync,
+                    _graph_sendmail_url(settings),
+                    _graph_sendmail_headers(token),
+                    payload,
+                )
+                return
+            except GraphRetryableError as deferred:
+                if attempt == _SEND_ATTEMPTS:
+                    logger.error(
+                        "Graph kept deferring the sendMail call; giving up after %d tries.",
+                        _SEND_ATTEMPTS,
+                    )
+                    raise
+                wait = _retry_wait(deferred, attempt)
+        await asyncio.sleep(wait)
 
 
 #: Month labels of the company date standard ("MON. DD, YYYY"): three-letter
@@ -518,7 +617,6 @@ async def send_submission_receipt(
     if settings.mail_sender_address.strip() == "":
         return
     try:
-        token = await _acquire_token(settings)
         payload = receipt_message(
             employee,
             cycle,
@@ -526,12 +624,7 @@ async def send_submission_receipt(
             portal_url=settings.portal_url,
             display_timezone=display_timezone,
         )
-        await asyncio.to_thread(
-            _send_sync,
-            _graph_sendmail_url(settings),
-            _graph_sendmail_headers(token),
-            payload,
-        )
+        await _deliver(settings, payload)
         logger.info(
             "Submission receipt mailed to %s for %s.",
             employee.email,
@@ -743,7 +836,6 @@ async def send_self_eval_reminder(
         )
         return False
     try:
-        token = await _acquire_token(settings)
         payload = reminder_message(
             employee,
             cycle,
@@ -751,12 +843,7 @@ async def send_self_eval_reminder(
             days_left,
             portal_url=settings.portal_url,
         )
-        await asyncio.to_thread(
-            _send_sync,
-            _graph_sendmail_url(settings),
-            _graph_sendmail_headers(token),
-            payload,
-        )
+        await _deliver(settings, payload)
         logger.info(
             "Self-evaluation reminder mailed to %s for %s.",
             employee.email,
