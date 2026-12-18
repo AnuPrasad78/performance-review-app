@@ -7,7 +7,9 @@ import { MeetingScheduler } from '../src/components/organisms/MeetingScheduler'
 import type {
   Employee,
   ManagerCommentsPartial,
-  ManagerMeetingMode,
+  ManagerMeeting,
+  ManagerMeetingCreateResult,
+  ManagerMeetingDraft,
   ManagerReminderResult,
   ReviewStatusWire,
   SelfEvaluationWire,
@@ -1395,7 +1397,7 @@ describe('MeetingScheduler', () => {
     reportees: [ASHA],
     busy: false,
     error: null,
-    onCreate: vi.fn(() => Promise.resolve()),
+    onCreate: vi.fn(async () => ({ ok: true as const, meeting: meetingOut() })),
   }
 
   it('cannot create until an employee is picked', () => {
@@ -1407,14 +1409,7 @@ describe('MeetingScheduler', () => {
   it('prefills the employee from the reviews tab navigation', async () => {
     const user = userEvent.setup()
     const onCreate = vi.fn(
-      async (_draft: {
-        employeeId: string
-        startsAt: string
-        endsAt: string
-        mode: ManagerMeetingMode
-        title: string
-        note: string
-      }) => undefined,
+      async (_draft: ManagerMeetingDraft) => ({ ok: true as const, meeting: meetingOut() }),
     )
     render(<MeetingScheduler {...base} onCreate={onCreate} prefillEmployeeId="EMP-A" />)
     // today's default slot is only schedulable before 10:00 local — move the
@@ -1466,5 +1461,105 @@ describe('MeetingScheduler', () => {
     // the past-slot hint may also be on screen at test-run hour; the server
     // verdict is matched by its own text
     expect(screen.getByText(/overlaps a meeting already scheduled/)).toBeInTheDocument()
+  })
+})
+
+function meetingOut(): ManagerMeeting {
+  return {
+    meetingId: 9,
+    employee: ASHA.employee,
+    startsAt: '2027-02-03T15:45:00+05:30',
+    endsAt: '2027-02-03T16:15:00+05:30',
+    mode: 'ONLINE',
+    title: 'Review discussion',
+    note: '',
+    status: 'SCHEDULED',
+  }
+}
+
+describe('MeetingScheduler conflict modal', () => {
+  /** Tomorrow's date — the default 10:00 slot stays future at any hour. */
+  function tomorrowDate(): string {
+    const day = todayIsoDate()
+    const next = new Date(`${day}T00:00:00`)
+    next.setDate(next.getDate() + 1)
+    return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`
+  }
+
+  function renderScheduler(
+    onCreate: (draft: ManagerMeetingDraft) => Promise<ManagerMeetingCreateResult>,
+  ): void {
+    render(
+      <MeetingScheduler
+        reportees={[ASHA]}
+        busy={false}
+        error={null}
+        onCreate={onCreate}
+        prefillEmployeeId="EMP-A"
+      />,
+    )
+    fireEvent.change(screen.getByDisplayValue(todayIsoDate()), {
+      target: { value: tomorrowDate() },
+    })
+  }
+
+  const conflictVerdict = {
+    ok: false as const,
+    detail: 'You have a meeting scheduled with Olevia Fernandes at this time.',
+    code: 'meeting_conflict',
+    conflict: {
+      busyEmployeeName: 'Olevia Fernandes',
+      busyStartsAt: '2027-02-03T10:00:00+00:00',
+      busyEndsAt: '2027-02-03T11:00:00+00:00',
+      sameReportee: false,
+    },
+  }
+
+  it('asks before scheduling through a clash, and Yes retries with the override', async () => {
+    const user = userEvent.setup()
+    const onCreate = vi
+      .fn<(draft: ManagerMeetingDraft) => Promise<ManagerMeetingCreateResult>>()
+      .mockResolvedValueOnce(conflictVerdict)
+      .mockResolvedValueOnce({ ok: true as const, meeting: meetingOut() })
+    renderScheduler(onCreate)
+
+    await user.click(screen.getByRole('button', { name: 'Schedule meeting' }))
+    expect(
+      await screen.findByText('Do you still want to schedule this meeting?'),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Olevia Fernandes/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Yes, schedule anyway' }))
+
+    await waitFor(() => {
+      expect(onCreate).toHaveBeenCalledTimes(2)
+    })
+    const retry = onCreate.mock.calls[1]?.[0] as
+      | { overrideConflict?: boolean }
+      | undefined
+    expect(retry?.overrideConflict).toBe(true)
+    expect(
+      screen.queryByText('Do you still want to schedule this meeting?'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('No closes the modal and leaves the schedule untouched', async () => {
+    const user = userEvent.setup()
+    const onCreate = vi
+      .fn<(draft: ManagerMeetingDraft) => Promise<ManagerMeetingCreateResult>>()
+      .mockResolvedValue(conflictVerdict)
+    renderScheduler(onCreate)
+
+    await user.click(screen.getByRole('button', { name: 'Schedule meeting' }))
+    expect(
+      await screen.findByText('Do you still want to schedule this meeting?'),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'No, pick another time' }))
+
+    expect(onCreate).toHaveBeenCalledTimes(1)
+    expect(
+      screen.queryByText('Do you still want to schedule this meeting?'),
+    ).not.toBeInTheDocument()
   })
 })

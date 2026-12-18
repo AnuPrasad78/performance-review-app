@@ -674,11 +674,24 @@ export interface ManagerMeetingDraft {
   mode: ManagerMeetingMode
   title: string
   note: string
+  /** The warning modal's second attempt: the manager confirmed through the
+      conflict dialog, and the backend skips its overlap probe. */
+  overrideConflict?: boolean
+}
+
+/** The 409 meeting_conflict payload — the busy meeting the server's probe
+    found, for the scheduler's warning modal. The client never derives
+    conflicts itself; it renders what the server found. */
+export interface MeetingConflictOffer {
+  busyEmployeeName: string
+  busyStartsAt: string
+  busyEndsAt: string
+  sameReportee: boolean
 }
 
 export type ManagerMeetingCreateResult =
   | { ok: true; meeting: ManagerMeeting }
-  | { ok: false; detail: string; code: string }
+  | { ok: false; detail: string; code: string; conflict?: MeetingConflictOffer }
 
 export type ManagerReporteesResult =
   | { ok: true; reportees: readonly ReviewStatusWire[]; total: number }

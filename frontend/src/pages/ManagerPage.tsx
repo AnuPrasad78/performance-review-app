@@ -63,7 +63,8 @@ import type {
   EvaluationDocumentSummary,
   ManagerCommentsPartial,
   ManagerMeeting,
-  ManagerMeetingMode,
+  ManagerMeetingCreateResult,
+  ManagerMeetingDraft,
   ManagerReminderResult,
   ReviewStatus,
   ReviewStatusWire,
@@ -1061,10 +1062,6 @@ type MeetingsLoad =
   | { ok: true; meetings: readonly ManagerMeeting[] }
   | { ok: false; detail: string; code: string }
 
-type MeetingsResult =
-  | { ok: true; meeting: ManagerMeeting }
-  | { ok: false; detail: string; code: string }
-
 function MeetingsSection({
   reportees,
   prefillEmployeeId,
@@ -1082,7 +1079,10 @@ function MeetingsSection({
   const [meetings, setMeetings] = useState<readonly ManagerMeeting[]>([])
   const [loaded, setLoaded] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  // One spinner per concern: the scheduler's button and the cancel rows
+  // used to share a single flag, so a create lit every Cancel at once.
+  const [scheduling, setScheduling] = useState(false)
+  const [cancellingId, setCancellingId] = useState<number | null>(null)
 
   const loadSchedule = useCallback((): void => {
     void fetchManagerMeetings().then((result: MeetingsLoad) => {
@@ -1095,27 +1095,32 @@ function MeetingsSection({
     loadSchedule()
   }, [loadSchedule])
 
-  const create = async (draft: {
-    employeeId: string
-    startsAt: string
-    endsAt: string
-    mode: ManagerMeetingMode
-    title: string
-    note: string
-  }): Promise<void> => {
-    setBusy(true)
+  /** The create rides through to the scheduler, so the 409's conflict
+      payload reaches the warning modal there; the retry with the override
+      flag re-enters here and reloads the schedule on success. */
+  const create = (draft: ManagerMeetingDraft): Promise<ManagerMeetingCreateResult> => {
+    setScheduling(true)
     setCreateError(null)
-    const result: MeetingsResult = await createManagerMeeting(draft)
-    setBusy(false)
-    if (result.ok) {
-      loadSchedule()
-    } else {
-      setCreateError(result.detail)
-    }
+    return createManagerMeeting(draft).then((result) => {
+      setScheduling(false)
+      if (result.ok) {
+        loadSchedule()
+      } else {
+        setCreateError(result.detail)
+      }
+      return result
+    })
   }
 
   const cancel = (meetingId: number): void => {
-    void cancelManagerMeeting(meetingId).then(loadSchedule)
+    // The clicked row spins; the rest only go quiet while a request runs.
+    setCancellingId(meetingId)
+    void cancelManagerMeeting(meetingId)
+      .then((result) => {
+        if (result.ok) loadSchedule()
+        else setCreateError(result.detail)
+      })
+      .finally(() => setCancellingId(null))
   }
 
   return (
@@ -1142,13 +1147,19 @@ function MeetingsSection({
       ) : (
         <>
           <MeetingScheduler
-        reportees={reportees}
-        prefillEmployeeId={prefillEmployeeId}
-        busy={busy}
-        error={createError}
-        onCreate={create}
-      />
-      <MeetingList meetings={meetings} loaded={loaded} busy={busy} onCancel={cancel} />
+            reportees={reportees}
+            prefillEmployeeId={prefillEmployeeId}
+            busy={scheduling}
+            error={createError}
+            onCreate={create}
+          />
+          <MeetingList
+            meetings={meetings}
+            loaded={loaded}
+            scheduling={scheduling}
+            cancellingId={cancellingId}
+            onCancel={cancel}
+          />
         </>
       )}
     </div>

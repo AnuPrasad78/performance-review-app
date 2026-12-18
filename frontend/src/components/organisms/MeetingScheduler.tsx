@@ -2,11 +2,18 @@ import { useState } from 'react'
 import { Button } from '../atoms/Button'
 import { Card } from '../atoms/Card'
 import { FormField } from '../molecules/FormField'
+import { Modal } from '../molecules/Modal'
 import { Input } from '../atoms/Input'
 import { Select } from '../atoms/Select'
 import { Textarea } from '../atoms/Textarea'
-import { todayIsoDate } from '../../lib/dates'
-import type { ManagerMeetingMode, ReviewStatusWire } from '../../lib/types'
+import { formatInstant, todayIsoDate } from '../../lib/dates'
+import type {
+  ManagerMeetingCreateResult,
+  ManagerMeetingDraft,
+  ManagerMeetingMode,
+  MeetingConflictOffer,
+  ReviewStatusWire,
+} from '../../lib/types'
 
 export interface MeetingSchedulerProps {
   reportees: readonly ReviewStatusWire[]
@@ -15,14 +22,10 @@ export interface MeetingSchedulerProps {
   busy: boolean
   /** The server's conflict/validation verdict, shown inline at the form. */
   error: string | null
-  onCreate: (draft: {
-    employeeId: string
-    startsAt: string
-    endsAt: string
-    mode: ManagerMeetingMode
-    title: string
-    note: string
-  }) => Promise<void>
+  /** The create call itself: the scheduler submits the draft, reads the
+      verdict back, and on a 409 meeting_conflict opens the warning modal —
+      the manager's Yes retries the same draft with overrideConflict. */
+  onCreate: (draft: ManagerMeetingDraft) => Promise<ManagerMeetingCreateResult>
 }
 
 const MODES: readonly { value: ManagerMeetingMode; label: string }[] = [
@@ -42,6 +45,16 @@ const DEFAULT_NOTE =
 const hhmm = (totalMinutes: number): string =>
   `${String(Math.floor(totalMinutes / 60)).padStart(2, '0')}:${String(totalMinutes % 60).padStart(2, '0')}`
 
+/** The busy meeting's window in the browser's own clock — the same render
+    the schedule list uses for the "When" column. */
+const busyWindow = (conflict: MeetingConflictOffer): string => {
+  const ends = new Date(conflict.busyEndsAt)
+  const endClock = Number.isNaN(ends.getTime())
+    ? conflict.busyEndsAt
+    : ends.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase()
+  return `${formatInstant(conflict.busyStartsAt)} – ${endClock}`
+}
+
 /** The browser's offset for the picked local date+time, ISO "+05:30"-style:
     without it the backend would read a naive instant and compare clock times
     against timezone-aware stored intervals. */
@@ -53,8 +66,10 @@ function offsetSuffix(): string {
 
 /** The scheduling half of the meetings tab: employee, date, half-hour slot,
     duration, mode — one card, one create. The backend's conflict verdict
-    (409 meeting_conflict) carries who is busy in which window; the error
-    line renders it where the slot is chosen. */
+    (409 meeting_conflict) carries who is busy in which window: the error
+    line renders it where the slot is chosen, and the warning modal asks
+    whether to schedule through the clash anyway — Yes retries the same
+    draft with overrideConflict, No leaves the form untouched. */
 export function MeetingScheduler({
   reportees,
   prefillEmployeeId,
@@ -81,6 +96,12 @@ export function MeetingScheduler({
   const [mode, setMode] = useState<ManagerMeetingMode>('IN_PERSON')
   const [title, setTitle] = useState(DEFAULT_TITLE)
   const [note, setNote] = useState(DEFAULT_NOTE)
+  // The 409 verdict: the busy meeting's details ride the error envelope's
+  // payload; the modal asks whether to schedule through the clash anyway.
+  const [conflict, setConflict] = useState<MeetingConflictOffer | null>(null)
+  // The draft that hit the conflict — kept so Yes can retry it unchanged
+  // with overrideConflict: true.
+  const [pendingDraft, setPendingDraft] = useState<ManagerMeetingDraft | null>(null)
 
   /** The custom slot's minutes only count once they parse to a positive
       number; a blank field keeps the form blocked like an empty employee. */
@@ -103,14 +124,32 @@ export function MeetingScheduler({
     if (employeeId === '' || !durationValid || !slotValid) return
     const [hour, minute] = slot.split(':').map((part) => Number(part))
     const offset = offsetSuffix()
-    void onCreate({
+    const draft: ManagerMeetingDraft = {
       employeeId,
       startsAt: `${date}T${slot}:00${offset}`,
       endsAt: `${date}T${hhmm((hour ?? 0) * 60 + (minute ?? 0) + duration)}:00${offset}`,
       mode,
       title,
       note,
+    }
+    void onCreate(draft).then((result) => {
+      // A conflict verdict opens the warning modal; every other failure is
+      // the parent's inline error line already.
+      if (!result.ok && result.conflict !== undefined) {
+        setPendingDraft(draft)
+        setConflict(result.conflict)
+      }
     })
+  }
+
+  /** The modal's Yes: retry the refused draft unchanged, now carrying the
+      override flag the backend reads to skip its overlap probe. */
+  const scheduleAnyway = (): void => {
+    if (pendingDraft === null) return
+    const draft = pendingDraft
+    setConflict(null)
+    setPendingDraft(null)
+    void onCreate({ ...draft, overrideConflict: true })
   }
 
   return (
@@ -225,6 +264,32 @@ export function MeetingScheduler({
           {busy ? 'Scheduling…' : 'Schedule meeting'}
         </Button>
       </div>
+      <Modal
+        open={conflict !== null}
+        label="Scheduling conflict"
+        onClose={() => setConflict(null)}
+      >
+        <div className="modal__body">
+          {conflict === null ? null : (
+            <>
+              <p>
+                {conflict.sameReportee
+                  ? `You already have a meeting scheduled with ${conflict.busyEmployeeName} at this time.`
+                  : `You already have a meeting scheduled with ${conflict.busyEmployeeName} — ${busyWindow(conflict)}.`}
+              </p>
+              <p>Do you still want to schedule this meeting?</p>
+            </>
+          )}
+        </div>
+        <div className="modal__actions">
+          <Button variant="ghost" onClick={() => setConflict(null)}>
+            No, pick another time
+          </Button>
+          <Button busy={busy} onClick={scheduleAnyway}>
+            Yes, schedule anyway
+          </Button>
+        </div>
+      </Modal>
     </Card>
   )
 }

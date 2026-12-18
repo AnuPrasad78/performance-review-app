@@ -711,6 +711,9 @@ def test_overlapping_same_pair_meeting_is_refused_with_conflict_detail() -> None
     body = response.json()
     assert body["code"] == "meeting_conflict"
     assert "Asha Menon" in body["detail"]
+    # The warning modal's material: the busy meeting rides the payload.
+    assert body["busyEmployeeName"] == "Asha Menon"
+    assert body["sameReportee"] is True
 
 
 def test_overlapping_meetings_with_other_reportees_are_refused() -> None:
@@ -1558,3 +1561,92 @@ def test_submit_records_the_editor_in_the_edit_history() -> None:
     assert history[0]["by"] == MANAGER.employee_id
     assert history[0]["name"] == MANAGER.employee_name
     assert row.manager_edited_at is not None
+
+def test_conflict_refusal_carries_the_cross_reportee_modal_material() -> None:
+    client, _ = make_manager_client(
+        ROSTER,
+        meetings=[meeting(employee_id=OLEVIA.employee_id, employee_name=OLEVIA.employee_name)],
+    )
+
+    response = client.post(
+        "/api/manager/meetings",
+        json={
+            "employeeId": ASHA.employee_id,
+            "startsAt": "2027-02-03T15:45:00+05:30",
+            "endsAt": "2027-02-03T16:15:00+05:30",
+            "mode": "ONLINE",
+        },
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 409
+    body = response.json()
+    assert body["busyEmployeeName"] == OLEVIA.employee_name
+    assert body["sameReportee"] is False
+    assert body["busyStartsAt"].startswith("2027-02-03T10:00")
+
+
+def test_override_conflict_schedules_through_the_clash() -> None:
+    # The warning modal's Yes: the same overlapping draft retried with
+    # overrideConflict schedules even though the probe found the clash.
+    client, _ = make_manager_client(
+        ROSTER,
+        meetings=[meeting(employee_id=OLEVIA.employee_id, employee_name=OLEVIA.employee_name)],
+    )
+
+    response = client.post(
+        "/api/manager/meetings",
+        json={
+            "employeeId": ASHA.employee_id,
+            "startsAt": "2027-02-03T15:45:00+05:30",
+            "endsAt": "2027-02-03T16:15:00+05:30",
+            "mode": "ONLINE",
+            "overrideConflict": True,
+        },
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 201
+    assert response.json()["employee"]["employeeId"] == ASHA.employee_id
+
+
+def test_same_reportee_override_schedules_the_double_booking() -> None:
+    client, _ = make_manager_client(ROSTER)
+
+    response = client.post(
+        "/api/manager/meetings",
+        json={
+            "employeeId": ASHA.employee_id,
+            "startsAt": "2027-02-03T15:30:00+05:30",
+            "endsAt": "2027-02-03T16:30:00+05:30",
+            "mode": "IN_PERSON",
+            "overrideConflict": True,
+        },
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 201
+
+
+def test_default_create_still_refuses_the_overlap() -> None:
+    # The hard 409 remains the first create's verdict — the modal only
+    # exists because the server found the clash.
+    client, _ = make_manager_client(
+        ROSTER,
+        meetings=[meeting(employee_id=OLEVIA.employee_id, employee_name=OLEVIA.employee_name)],
+    )
+
+    response = client.post(
+        "/api/manager/meetings",
+        json={
+            "employeeId": ASHA.employee_id,
+            "startsAt": "2027-02-03T15:45:00+05:30",
+            "endsAt": "2027-02-03T16:15:00+05:30",
+            "mode": "ONLINE",
+            "overrideConflict": False,
+        },
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "meeting_conflict"

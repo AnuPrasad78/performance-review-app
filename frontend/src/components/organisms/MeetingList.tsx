@@ -10,7 +10,10 @@ import type { ManagerMeeting } from '../../lib/types'
 export interface MeetingListProps {
   meetings: readonly ManagerMeeting[]
   loaded: boolean
-  busy: boolean
+  /** True while a create runs: the cancel rows go quiet, no spinner. */
+  scheduling: boolean
+  /** The row whose cancel is in flight — only that row spins. */
+  cancellingId: number | null
   onCancel: (meetingId: number) => void
 }
 
@@ -29,7 +32,13 @@ const when = (meeting: ManagerMeeting): string => {
 
 /** The upcoming half of the meetings tab: the scheduled discussions in
     order, each with its cancel confirm. Empty state names the next move. */
-export function MeetingList({ meetings, loaded, busy, onCancel }: MeetingListProps) {
+export function MeetingList({
+  meetings,
+  loaded,
+  scheduling,
+  cancellingId,
+  onCancel,
+}: MeetingListProps) {
   const [pendingCancel, setPendingCancel] = useState<number | null>(null)
   /** Placeholder bands wait 180ms before showing — fast answers never flash. */
   const skeletonVisible = useDelaySkeleton(!loaded)
@@ -73,7 +82,13 @@ export function MeetingList({ meetings, loaded, busy, onCancel }: MeetingListPro
                   <td>{meeting.title === '' ? '—' : meeting.title}</td>
                   <td>{MODE_LABELS[meeting.mode]}</td>
                   <td>
-                    <Button size="sm" variant="ghost" busy={busy} onClick={() => setPendingCancel(meeting.meetingId)}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      busy={meeting.meetingId === cancellingId}
+                      disabled={scheduling || cancellingId !== null}
+                      onClick={() => setPendingCancel(meeting.meetingId)}
+                    >
                       Cancel
                     </Button>
                   </td>
