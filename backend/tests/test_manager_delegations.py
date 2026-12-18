@@ -772,7 +772,9 @@ def test_assignment_notice_names_the_scope_and_the_window(monkeypatch) -> None:
     assert response.status_code == 201
     content = payloads[0]["message"]["body"]["content"]
     assert "Asha Menon" in content  # the scope names the covered report
-    assert "Dec. 15, 2026" in content and "Jan. 5, 2027" in content
+    # the window wording left the mail: no Coverage window section, no dates
+    assert "Coverage window" not in content
+    assert "Dec. 15, 2026" not in content
     assert "Warm regards,<br>Priya Raghavan" in content
 
 

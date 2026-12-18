@@ -493,7 +493,9 @@ def test_delegation_notice_uses_the_receipt_design_and_names_the_scope() -> None
     for stem in ("logo", "hero-photo-meeting", "icon-timer", "footer-band", "icon-arrow"):
         assert f"cid:{stem}" in content
     assert "Asha Menon" in content and "Chandni" in content
-    assert "Dec. 15, 2026" in content and "Jan. 5, 2027" in content
+    # the window wording left the mail: no Coverage window section, no dates
+    assert "Coverage window" not in content
+    assert "Dec. 15, 2026" not in content
     assert "Open Performance Review Portal" in content
     assert "Warm regards,<br>Priya Raghavan" in content
 
@@ -516,5 +518,6 @@ def test_delegation_notice_team_wide_scope_skips_the_name_list() -> None:
     content = payload["message"]["body"]["content"]
     assert "whole \n        direct-report team" in content or "whole" in content
     assert "Asha Menon" not in content
-    assert "starting now" in content
+    assert "starting now" not in content
+    assert "Coverage window" not in content
     assert "Open Performance Review Portal" not in content  # no portal URL, no door

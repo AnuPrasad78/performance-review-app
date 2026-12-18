@@ -320,12 +320,17 @@ def _status_band(
     icon_name: str,
     assets: dict[str, tuple[str, str, bytes]],
 ) -> str:
-    text_cell = (
+    title_cell = (
         f'<span style="font-family:{_FONT_STACK};font-size:17px;font-weight:700;color:{_ACCENT_DARK};">'
-        f"{title}</span><br>"
-        f'<span style="font-family:{_FONT_STACK};font-size:13px;color:{_ACCENT_DARK};">'
-        f"{subtitle_label}:&nbsp;<strong style=\"color:{_INK};\">{subtitle_value}</strong></span>"
+        f"{title}</span>"
     )
+    subtitle_cell = (
+        f'<br><span style="font-family:{_FONT_STACK};font-size:13px;color:{_ACCENT_DARK};">'
+        f"{subtitle_label}:&nbsp;<strong style=\"color:{_INK};\">{subtitle_value}</strong></span>"
+        if subtitle_label.strip() != ""
+        else ""
+    )
+    text_cell = title_cell + subtitle_cell
     if icon_name in assets:
         rows = (
             "<tr>"
@@ -1211,7 +1216,6 @@ def delegation_message(
     chrome: dark nav with the lockup, the meeting hero, a status band, the
     CTA door and the dark footer. The sign-off is the delegating manager's —
     the mail leaves under their mailbox."""
-    window = _coverage_window(starts_on, ends_on)
     assets = _load_assets(asset_dir)
     scope_items = (
         f"<li><strong>{html.escape(manager.employee_name)}</strong>'s whole "
@@ -1236,16 +1240,14 @@ def delegation_message(
         f"{review_year} Annual Performance Review coverage has been assigned by "
         f"<strong>{manager.employee_name}</strong>. While covered, you get the "
         "same review actions they have; they keep read-only access, and the "
-        "coverage ends automatically on its end date.</p>"
+        "coverage ends when they end or transfer the delegation.</p>"
         "<p style=\"margin:0 0 8px;\"><strong>Whose reviews you will cover</strong></p>"
         f"<ul style=\"margin:0 0 16px;padding-left:22px;\">{scope_items}</ul>"
-        "<p style=\"margin:0 0 8px;\"><strong>Coverage window</strong></p>"
-        f"<ul style=\"margin:0 0 16px;padding-left:22px;\"><li>{window}</li></ul>"
         + invite
         + f"<p style=\"margin:32px 0 0;\">Warm regards,<br>{html.escape(manager.employee_name)}</p>"
     )
     band = _status_band(
-        "Review Delegation Assigned", "Coverage window", window, "icon-timer", assets
+        "Review Delegation Assigned", "", "", "icon-timer", assets
     )
     content = _email_template(
         band,
@@ -1256,8 +1258,7 @@ def delegation_message(
     return {
         "message": {
             "subject": (
-                f"You are covering {manager.employee_name}'s performance "
-                f"reviews — {window}"
+                f"You are covering {manager.employee_name}'s performance reviews"
             ),
             "body": {
                 "contentType": "HTML",
@@ -1337,7 +1338,6 @@ def delegation_bp_message(
     business partner (TnC BP/BP) that coverage was assigned — the receipt
     mail's chrome with a formal note the BP can act on. Sent under the
     delegating manager's mailbox, signed off by them."""
-    window = _coverage_window(starts_on, ends_on)
     assets = _load_assets(asset_dir)
     scope_items = (
         f"<li><strong>{html.escape(manager.employee_name)}</strong>'s whole "
@@ -1365,11 +1365,10 @@ def delegation_bp_message(
         "</strong> while they are away. During the coverage window, the "
         "delegate carries the same review actions as the delegating manager; "
         "the delegating manager retains read-only access, and the coverage "
-        "ends automatically on its end date.</p>"
+        "ends when the delegating manager ends or transfers the delegation."
+        "</p>"
         "<p style=\"margin:0 0 8px;\"><strong>Reviews covered</strong></p>"
         f"<ul style=\"margin:0 0 16px;padding-left:22px;\">{scope_items}</ul>"
-        "<p style=\"margin:0 0 8px;\"><strong>Coverage window</strong></p>"
-        f"<ul style=\"margin:0 0 16px;padding-left:22px;\"><li>{window}</li></ul>"
         + invite
         + "<p style=\"margin:0 0 16px;\">Please reach out to the delegating "
         "manager or your HR team should any adjustment to this configuration "
@@ -1377,7 +1376,7 @@ def delegation_bp_message(
         + f"<p style=\"margin:32px 0 0;\">Warm regards,<br>{html.escape(manager.employee_name)}</p>"
     )
     band = _status_band(
-        "Review Delegation Assigned", "Coverage window", window, "icon-timer", assets
+        "Review Delegation Assigned", "", "", "icon-timer", assets
     )
     content = _email_template(
         band,
@@ -1387,9 +1386,7 @@ def delegation_bp_message(
     )
     return {
         "message": {
-            "subject": (
-                f"Review coverage assigned by {manager.employee_name} — {window}"
-            ),
+            "subject": f"Review delegation assigned by {manager.employee_name}",
             "body": {
                 "contentType": "HTML",
                 "content": content,

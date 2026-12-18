@@ -63,6 +63,8 @@ export function AssignCoverageModal({
   const [transferring, setTransferring] = useState(false)
   /** The grant a Transfer was pressed on — the wizard seeds from it. */
   const [seed, setSeed] = useState<DelegationWire | null>(null)
+  /** The grant whose record list is open — clicking a card toggles it. */
+  const [expandedId, setExpandedId] = useState<number | null>(null)
 
   // Reopening the modal starts the wizard fresh.
   useEffect(() => {
@@ -75,6 +77,7 @@ export function AssignCoverageModal({
     setEmployeeSearch('')
     setTransferring(false)
     setSeed(null)
+    setExpandedId(null)
   }, [open])
 
   const delegateName =
@@ -481,35 +484,74 @@ export function AssignCoverageModal({
               <div className="table__empty">No active delegations.</div>
             ) : (
               delegations.map((grant) => {
-                const records = grant.teamWide
-                  ? team.length
-                  : grant.coveringEmployees.length
+                const coveredRows = grant.teamWide
+                  ? team
+                  : grant.coveringEmployees
+                const records = coveredRows.length
                 return (
-                  <div className="deleg-grant" key={grant.delegationId}>
-                    <div className="deleg-grant__body">
-                      <strong>{grant.delegate.name}</strong>
-                      <span className="deleg-grant__meta">
-                        {grant.delegate.email} · {records} record
-                        {records === 1 ? '' : 's'}
-                      </span>
-                    </div>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => seedTransfer(grant)}
+                  <div className="deleg-grant-wrap" key={grant.delegationId}>
+                    <div className="deleg-grant">
+                      <button
+                        type="button"
+                        className="deleg-grant__body deleg-grant__body--clickable"
+                        aria-expanded={expandedId === grant.delegationId}
+                        onClick={() =>
+                          setExpandedId(
+                            expandedId === grant.delegationId
+                              ? null
+                              : grant.delegationId,
+                          )
+                        }
                       >
-                        Transfer
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="btn--warn"
-                        onClick={() => onEnd(grant.delegationId)}
-                      >
-                        Remove
-                      </Button>
+                        <strong>{grant.delegate.name}</strong>
+                        <span className="deleg-grant__meta">
+                          {grant.delegate.email} · {records} record
+                          {records === 1 ? '' : 's'}
+                        </span>
+                      </button>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => seedTransfer(grant)}
+                        >
+                          Transfer
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="btn--warn"
+                          onClick={() => onEnd(grant.delegationId)}
+                        >
+                          Remove
+                        </Button>
+                      </div>
                     </div>
+                    {expandedId === grant.delegationId ? (
+                      <div className="deleg-rows">
+                        {coveredRows.map((member) => (
+                          <div
+                            key={member.employeeId}
+                            className="deleg-confirm-row"
+                          >
+                            <span
+                              className="deleg-confirm-row__av"
+                              aria-hidden="true"
+                            >
+                              {member.name.charAt(0)}
+                            </span>
+                            <span className="deleg-confirm-row__who">
+                              <span className="deleg-confirm-row__name">
+                                {member.name}
+                              </span>
+                              <span className="deleg-confirm-row__meta">
+                                {member.employeeId} · {member.designation}
+                              </span>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
                 )
               })
