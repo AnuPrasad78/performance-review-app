@@ -2163,3 +2163,15 @@ a { color: var(--teal-deep); }
 }
 .theme-manager .btn--warn:hover:not(:disabled),
 .btn--warn:hover { background: #fadcdc !important; }
+
+/* the active-grant card stack: each card's record list opens under it */
+.deleg-grant-wrap { margin-bottom: 10px; }
+.deleg-grant-wrap .deleg-grant { margin-bottom: 8px; }
+.deleg-grant__body--clickable {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
