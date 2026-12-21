@@ -291,9 +291,14 @@ function ReviewsSection({
   // reads' shared busy/notice state. Both downloads answer the board's own
   // narrowing — the tile statuses, the search word, the facets — and, when
   // the manager has ticked rows, only those; with none ticked the whole
-  // filtered set is the answer.
+  // filtered set is the answer. Select All is the all-matched mode, not a
+  // page of ticks: the picks are every row the composed query matches (all
+  // pages), downloads ride the server's no-picks whole-set answer, and only
+  // the rows ticked off are kept as explicit exclusions.
   const [selecting, setSelecting] = useState(false)
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
+  const [allSelected, setAllSelected] = useState(false)
+  const [deselectedIds, setDeselectedIds] = useState<ReadonlySet<string>>(new Set())
   const [exportBusy, setExportBusy] = useState(false)
   const [exportNotice, setExportNotice] = useState<string | null>(null)
 
@@ -305,39 +310,74 @@ function ReviewsSection({
     businessUnit: facets.businessUnit,
     location: facets.location,
   }
-  const pickedIds = selectedIds.size > 0 ? [...selectedIds] : undefined
+
+  const selectedCount = allSelected
+    ? Math.max(0, boardPage.total - deselectedIds.size)
+    : selectedIds.size
+  const isSelected = (employeeId: string): boolean =>
+    allSelected ? !deselectedIds.has(employeeId) : selectedIds.has(employeeId)
+
+  /** The picked ids a download rides: undefined = every row the composed
+      narrowing matches. In the all-matched mode the ticked-off rows are
+      subtracted first — the one case that costs a whole-list read, so the
+      download still answers the exact list on screen. */
+  async function downloadIds(): Promise<string[] | undefined | null> {
+    if (!allSelected) return selectedIds.size > 0 ? [...selectedIds] : undefined
+    if (deselectedIds.size === 0) return undefined
+    const result = await fetchManagerReportees({
+      statuses: statusFilter ?? undefined,
+      search: debouncedQuery,
+      account: facets.account,
+      project: facets.project,
+      businessUnit: facets.businessUnit,
+      location: facets.location,
+    })
+    if (!result.ok) {
+      setExportNotice('Could not read the full selection — try again.')
+      return null
+    }
+    return result.reportees
+      .map((row) => row.employee.employeeId)
+      .filter((id) => !deselectedIds.has(id))
+  }
 
   function toggleSelect(employeeId: string): void {
-    setSelectedIds((previous) => {
+    function toggled(previous: ReadonlySet<string>): ReadonlySet<string> {
       const next = new Set(previous)
       if (next.has(employeeId)) next.delete(employeeId)
       else next.add(employeeId)
       return next
-    })
+    }
+    if (allSelected) setDeselectedIds(toggled)
+    else setSelectedIds(toggled)
   }
   function toggleAllSelect(): void {
-    setSelectedIds((previous) => {
-      const next = new Set(previous)
-      const everyPageRow =
-        boardPage.reportees.length > 0 &&
-        boardPage.reportees.every((row) => next.has(row.employee.employeeId))
-      for (const row of boardPage.reportees) {
-        if (everyPageRow) next.delete(row.employee.employeeId)
-        else next.add(row.employee.employeeId)
-      }
-      return next
-    })
+    const everythingSelected =
+      allSelected || (boardPage.total > 0 && selectedIds.size === boardPage.total)
+    setAllSelected(!everythingSelected)
+    setSelectedIds(new Set())
+    setDeselectedIds(new Set())
+  }
+  function resetPicks(): void {
+    setSelectedIds(new Set())
+    setAllSelected(false)
+    setDeselectedIds(new Set())
   }
   function exitSelection(): void {
     setSelecting(false)
-    setSelectedIds(new Set())
+    resetPicks()
     setExportNotice(null)
   }
 
-  function downloadForms(): void {
+  async function downloadForms(): Promise<void> {
     setExportBusy(true)
     setExportNotice(null)
-    void fetchReporteeExportForms({ ...exportFilters, employeeIds: pickedIds }).then(
+    const picked = await downloadIds()
+    if (picked === null) {
+      setExportBusy(false)
+      return
+    }
+    void fetchReporteeExportForms({ ...exportFilters, employeeIds: picked }).then(
       (result) => {
         if (!result.ok) {
           setExportBusy(false)
@@ -357,10 +397,15 @@ function ReviewsSection({
     )
   }
 
-  function downloadEmployeeData(format: ExportFormat): void {
+  async function downloadEmployeeData(format: ExportFormat): Promise<void> {
     setExportBusy(true)
     setExportNotice(null)
-    void fetchReporteeStatusCsv({ ...exportFilters, employeeIds: pickedIds }).then(
+    const picked = await downloadIds()
+    if (picked === null) {
+      setExportBusy(false)
+      return
+    }
+    void fetchReporteeStatusCsv({ ...exportFilters, employeeIds: picked }).then(
       (result) => {
         if (!result.ok) {
           setExportBusy(false)
@@ -376,7 +421,7 @@ function ReviewsSection({
         if (facets.location !== '') filters.push({ key: 'location', label: 'Location', value: facets.location })
         if (statusFilter !== null) filters.push({ key: 'status', label: 'Form status', value: statusFilter.join(', ') })
         // The key is unread on this path — only the file name and PDF heading consume it.
-        if (pickedIds !== undefined) filters.push({ key: 'status', label: 'Selected employees', value: `${pickedIds.length}` })
+        if (picked !== undefined) filters.push({ key: 'status', label: 'Selected employees', value: `${picked.length}` })
         const formatWord =
           EXPORT_FORMATS.find((entry) => entry.format === format)?.shortLabel ?? format
         void saveTableExport(result.blob, format, {
@@ -1010,14 +1055,15 @@ function ReviewsSection({
               ? undefined
               : () => {
                   setSelecting(true)
-                  setSelectedIds(new Set())
+                  resetPicks()
                   setExportNotice(null)
                 }
           }
           selection={
             selecting
               ? {
-                  selectedIds,
+                  selectedCount,
+                  isSelected,
                   total: boardPage.total,
                   busy: exportBusy,
                   notice: exportNotice,

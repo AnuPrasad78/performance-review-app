@@ -20,6 +20,7 @@ const {
   fetchScheduledRemindersMock,
   scheduleSelfEvalRemindersMock,
   cancelScheduledReminderMock,
+  fetchReminderRecipientsMock,
 } = vi.hoisted(() => ({
   fetchReviewBoardMock: vi.fn(),
   fetchEmployeeFacetsMock: vi.fn(),
@@ -29,6 +30,7 @@ const {
   fetchNotifiedRemindersMock: vi.fn(),
   scheduleSelfEvalRemindersMock: vi.fn(),
   cancelScheduledReminderMock: vi.fn(),
+  fetchReminderRecipientsMock: vi.fn(),
 }))
 vi.mock('../../src/lib/api', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -40,6 +42,7 @@ vi.mock('../../src/lib/api', async (importOriginal) => ({
   fetchNotifiedReminders: fetchNotifiedRemindersMock,
   scheduleSelfEvalReminders: scheduleSelfEvalRemindersMock,
   cancelScheduledReminder: cancelScheduledReminderMock,
+  fetchReminderRecipients: fetchReminderRecipientsMock,
   setApiIdentity: vi.fn(),
 }))
 
@@ -144,6 +147,7 @@ beforeEach(() => {
   fetchNotifiedRemindersMock.mockReset()
   scheduleSelfEvalRemindersMock.mockReset()
   cancelScheduledReminderMock.mockReset()
+  fetchReminderRecipientsMock.mockReset()
   fetchReviewBoardMock.mockResolvedValue(boardPage())
   fetchEmployeeFacetsMock.mockResolvedValue({ ok: true, facets: FACETS })
   fetchCycleSettingsMock.mockResolvedValue({ ok: true, settings: SETTINGS })
@@ -448,9 +452,9 @@ describe('NotifyPage', () => {
     fetchNotifiedRemindersMock.mockResolvedValue({
       ok: true,
       entries: [
-        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20 },
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20, evaluationStatus: 'self_evaluation_in_progress', submittedAt: null },
         { employee: ASHA, state: 'scheduled', emailedAt: null, sendAt: '2026-12-05T09:00:00.000Z', progressPercent: null },
-        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null, progressPercent: 45 },
+        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null, progressPercent: 45, evaluationStatus: 'self_evaluation_completed', submittedAt: '2026-11-27' },
       ],
     })
     const { container } = render(page('logs'))
@@ -479,7 +483,7 @@ describe('NotifyPage', () => {
     fetchNotifiedRemindersMock.mockResolvedValue({
       ok: true,
       entries: [
-        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: null },
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: null, evaluationStatus: 'self_evaluation_in_progress', submittedAt: null },
       ],
     })
     render(page('logs'))
@@ -493,8 +497,8 @@ describe('NotifyPage', () => {
     fetchNotifiedRemindersMock.mockResolvedValue({
       ok: true,
       entries: [
-        { employee: ASHA, state: 'scheduled', emailedAt: null, sendAt: '2026-12-05T09:00:00.000Z' },
-        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null },
+        { employee: ASHA, state: 'scheduled', emailedAt: null, sendAt: '2026-12-05T09:00:00.000Z', evaluationStatus: 'self_evaluation_in_progress', submittedAt: null },
+        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null, evaluationStatus: 'self_evaluation_completed', submittedAt: '2026-11-27' },
       ],
     })
     const { container } = render(page('logs'))
@@ -542,8 +546,8 @@ describe('NotifyPage', () => {
     fetchNotifiedRemindersMock.mockResolvedValue({
       ok: true,
       entries: [
-        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null },
-        { employee: BILAL, state: 'scheduled', emailedAt: null, sendAt: '2026-12-05T09:00:00.000Z' },
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, evaluationStatus: 'self_evaluation_in_progress', submittedAt: null },
+        { employee: BILAL, state: 'scheduled', emailedAt: null, sendAt: '2026-12-05T09:00:00.000Z', evaluationStatus: 'self_evaluation_completed', submittedAt: '2026-11-27' },
       ],
     })
     render(page('logs'))
@@ -650,6 +654,183 @@ describe('NotifyPage', () => {
     ).toBeInTheDocument()
   })
 
+  // Six hundred rendered rows are slow under jsdom on a busy runner; the
+  // default one-second find window is about the render, not the behaviour.
+  const SLOW = { timeout: 15_000 }
+
+  it('splits a selection over the 500 ceiling into batches instead of one refused request', async () => {
+    // 17 Dec prod: an 819-row selection was refused whole ("Send to at most
+    // 500 employees per request") and the admin had to split it by hand.
+    const user = userEvent.setup()
+    const crowd = Array.from({ length: 600 }, (_, index) => {
+      const id = `EMP-L${String(index).padStart(3, '0')}`
+      return boardRow(employee(id, `Load Person ${index}`, `load${index}@emids.com`), 'not_started', 0)
+    })
+    fetchReviewBoardMock.mockResolvedValue(boardPage(crowd))
+    sendSelfEvalRemindersMock.mockImplementation(async (payload: { employeeIds: string[] }) => ({
+      ok: true,
+      summary: {
+        reviewYear: 2026,
+        deadline: '2027-01-15T23:59:00Z',
+        sentCount: payload.employeeIds.length,
+        failedCount: 0,
+        skipped: [],
+      },
+    }))
+    render(page())
+    await screen.findByText('Load Person 0', undefined, SLOW)
+    await user.click(screen.getByRole('checkbox', { name: 'Select all listed employees' }))
+    expect(screen.getByText('600 selected')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Send reminders' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Send reminders' }, SLOW)
+    await user.click(within(dialog).getByRole('button', { name: 'Send right away' }))
+
+    expect(await screen.findByText('Sent 600 reminders.', undefined, SLOW)).toBeInTheDocument()
+    expect(
+      sendSelfEvalRemindersMock.mock.calls.map(([payload]) => payload.employeeIds.length),
+    ).toEqual([500, 100])
+    expect(await screen.findByText('0 selected', undefined, SLOW)).toBeInTheDocument()
+  }, 30_000)
+
+  it('keeps exactly the unsent recipients selected when a later batch fails', async () => {
+    const user = userEvent.setup()
+    const crowd = Array.from({ length: 600 }, (_, index) => {
+      const id = `EMP-L${String(index).padStart(3, '0')}`
+      return boardRow(employee(id, `Load Person ${index}`, `load${index}@emids.com`), 'not_started', 0)
+    })
+    fetchReviewBoardMock.mockResolvedValue(boardPage(crowd))
+    sendSelfEvalRemindersMock
+      .mockResolvedValueOnce({
+        ok: true,
+        summary: { reviewYear: 2026, deadline: '2027-01-15T23:59:00Z', sentCount: 500, failedCount: 0, skipped: [] },
+      })
+      .mockResolvedValueOnce({ ok: false, detail: 'The network is unavailable.', code: 'network_unavailable' })
+    render(page())
+    await screen.findByText('Load Person 0', undefined, SLOW)
+    await user.click(screen.getByRole('checkbox', { name: 'Select all listed employees' }))
+    await user.click(screen.getByRole('button', { name: 'Send reminders' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Send reminders' }, SLOW)
+    await user.click(within(dialog).getByRole('button', { name: 'Send right away' }))
+
+    expect(
+      await screen.findByText(
+        'Sent 500 reminders, then the send stopped: The network is unavailable. 100 employees were not sent to and stay selected.',
+        undefined,
+        SLOW,
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByText('100 selected')).toBeInTheDocument()
+  }, 30_000)
+
+  /** A ten-row page of a 1,000-employee roster — the board answers one
+      page, the total says how many more there are. */
+  function bigRosterPage(): ReturnType<typeof boardPage> {
+    const rows = Array.from({ length: 10 }, (_, index) =>
+      boardRow(employee(`EMP-B${index}`, `Big Person ${index}`, `big${index}@emids.com`), 'not_started', 0),
+    )
+    const pageOne = boardPage(rows)
+    return { ...pageOne, board: { ...pageOne.board, total: 1000 } }
+  }
+
+  it('widens a full page to every pending employee and sends them in one click', async () => {
+    const user = userEvent.setup()
+    fetchReviewBoardMock.mockResolvedValue(bigRosterPage())
+    const everyone = Array.from({ length: 1000 }, (_, index) => `EMP-R${index}`)
+    fetchReminderRecipientsMock.mockResolvedValue({ ok: true, employeeIds: everyone })
+    sendSelfEvalRemindersMock.mockImplementation(async (payload: { employeeIds: string[] }) => ({
+      ok: true,
+      summary: { reviewYear: 2026, deadline: '2027-01-15T23:59:00Z', sentCount: payload.employeeIds.length, failedCount: 0, skipped: [] },
+    }))
+    render(page())
+    await screen.findByText('Big Person 0')
+
+    await user.click(screen.getByRole('checkbox', { name: 'Select all listed employees' }))
+    expect(screen.getByText('All 10 pending employees on this page are selected.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Select all pending employees in the roster' }))
+
+    expect(await screen.findByText('All 1000 pending employees in the roster are selected.')).toBeInTheDocument()
+    expect(screen.getByText('1000 selected')).toBeInTheDocument()
+    expect(fetchReminderRecipientsMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'all' }))
+
+    await user.click(screen.getByRole('button', { name: 'Send reminders' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Send reminders' })
+    expect(within(dialog).getByText('Everyone in the roster whose self-evaluation is still pending.')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Send right away' }))
+
+    expect(await screen.findByText('Sent 1000 reminders.')).toBeInTheDocument()
+    expect(sendSelfEvalRemindersMock.mock.calls.map(([payload]) => payload.employeeIds.length)).toEqual([500, 500])
+  })
+
+  it('offers no widening while the roster fits on the page', async () => {
+    const user = userEvent.setup()
+    render(page())
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all listed employees' }))
+
+    expect(screen.queryByRole('button', { name: /Select all pending employees/ })).not.toBeInTheDocument()
+  })
+
+  it('clears a roster-wide selection from the bar', async () => {
+    const user = userEvent.setup()
+    fetchReviewBoardMock.mockResolvedValue(bigRosterPage())
+    fetchReminderRecipientsMock.mockResolvedValue({ ok: true, employeeIds: ['EMP-R1', 'EMP-R2', 'EMP-R3'] })
+    render(page())
+    await screen.findByText('Big Person 0')
+    await user.click(screen.getByRole('checkbox', { name: 'Select all listed employees' }))
+    await user.click(screen.getByRole('button', { name: 'Select all pending employees in the roster' }))
+    await screen.findByText('All 3 pending employees in the roster are selected.')
+
+    await user.click(within(screen.getByText(/All 3 pending employees/).closest('div') as HTMLElement).getByRole('button', { name: 'Clear selection' }))
+
+    expect(screen.getByText('0 selected')).toBeInTheDocument()
+  })
+
+  it('says so when no pending employee matches', async () => {
+    const user = userEvent.setup()
+    fetchReviewBoardMock.mockResolvedValue(bigRosterPage())
+    fetchReminderRecipientsMock.mockResolvedValue({ ok: true, employeeIds: [] })
+    render(page())
+    await screen.findByText('Big Person 0')
+    await user.click(screen.getByRole('checkbox', { name: 'Select all listed employees' }))
+    await user.click(screen.getByRole('button', { name: 'Select all pending employees in the roster' }))
+
+    expect(await screen.findByText('No pending employees match these filters.')).toBeInTheDocument()
+    expect(screen.getByText('10 selected')).toBeInTheDocument()
+  })
+
+  it('narrows to pending forms with one click and back', async () => {
+    const user = userEvent.setup()
+    render(page())
+    await screen.findByText('Asha Menon')
+
+    await user.click(screen.getByRole('button', { name: 'Pending only' }))
+
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'self_evaluation_open', page: 1 }),
+      )
+    })
+    expect(screen.getByText('Pending (not yet submitted)')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Show everyone' }))
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'all' }))
+    })
+  })
+
+  it('reads a bigger page when the admin picks more rows per page', async () => {
+    const user = userEvent.setup()
+    fetchReviewBoardMock.mockResolvedValue(bigRosterPage())
+    render(page())
+    await screen.findByText('Big Person 0')
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Rows per page' }), '100')
+
+    await waitFor(() => {
+      expect(fetchReviewBoardMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pageSize: 100, page: 1 }),
+      )
+    })
+  })
+
   it('surfaces a refused send as its detail toast', async () => {
     const user = userEvent.setup()
     sendSelfEvalRemindersMock.mockResolvedValue({
@@ -729,8 +910,8 @@ describe('NotifyPage', () => {
     fetchNotifiedRemindersMock.mockResolvedValue({
       ok: true,
       entries: [
-        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20 },
-        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null, progressPercent: 45 },
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20, evaluationStatus: 'self_evaluation_in_progress', submittedAt: null },
+        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null, progressPercent: 45, evaluationStatus: 'self_evaluation_completed', submittedAt: '2026-11-27' },
       ],
     })
     render(page('logs'))
@@ -810,48 +991,50 @@ describe('NotifyPage', () => {
     })
   })
 
-  it('spins over the standing log rows while the roster read re-fires', async () => {
+  it('re-filters the ledger in the browser, never re-reading the roster', async () => {
     const user = userEvent.setup()
-    const releases: ((page: unknown) => void)[] = []
     fetchNotifiedRemindersMock.mockResolvedValue({
       ok: true,
       entries: [
-        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20 },
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20, evaluationStatus: 'self_evaluation_in_progress', submittedAt: null },
+        { employee: BILAL, state: 'sent', emailedAt: '2026-11-28T10:00:00.000Z', sendAt: null, progressPercent: 45, evaluationStatus: 'self_evaluation_completed', submittedAt: '2026-11-27' },
       ],
     })
     render(page('logs'))
     await screen.findByText(/Emailed · Nov. 30/)
-
-    // Quiet ledger and settled roster: no spinner.
-    expect(
-      screen.queryByRole('status', { name: 'Loading notifications' }),
-    ).not.toBeInTheDocument()
+    const rosterReads = fetchReviewBoardMock.mock.calls.length
 
     await user.click(screen.getByRole('button', { name: 'Search, filter and sort' }))
     const panel = await screen.findByRole('dialog', { name: 'Search, filter and sort' })
-    fetchReviewBoardMock.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          releases.push(resolve)
-        }),
-    )
     await user.selectOptions(
       within(panel).getByRole('combobox', { name: 'Filter by Business unit' }),
       'Payer Digital',
     )
-    // The roster read parks; the standing log row stays and the spinner
-    // answers — the Logs table says its own word.
-    expect(await screen.findByText(/Emailed · Nov. 30/)).toBeInTheDocument()
+    // The ledger re-filters client-side, instantly — no roster read rides a
+    // filter move, and no spinner ever parks over the standing rows.
+    expect(fetchReviewBoardMock.mock.calls.length).toBe(rosterReads)
     expect(
-      screen.getByRole('status', { name: 'Loading notifications' }),
-    ).toBeInTheDocument()
+      screen.queryByRole('status', { name: 'Loading notifications' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText(/Emailed · Nov. 30/)).toBeInTheDocument()
+  })
 
-    releases.forEach((release) => release(boardPage()))
-    await waitFor(() => {
-      expect(
-        screen.queryByRole('status', { name: 'Loading notifications' }),
-      ).not.toBeInTheDocument()
+  it('shows every logged employee, even one the roster read left out', async () => {
+    // The old bug: each row joined against a single 100-row roster read, so
+    // an event whose employee fell outside that slice silently vanished —
+    // the logs page showed only the roster's first hundred. The ledger now
+    // carries its own employee and evaluation columns, and this event
+    // renders whatever the roster read answers.
+    fetchNotifiedRemindersMock.mockResolvedValue({
+      ok: true,
+      entries: [
+        { employee: ASHA, state: 'sent', emailedAt: '2026-11-30T12:00:00.000Z', sendAt: null, progressPercent: 20, evaluationStatus: 'self_evaluation_in_progress', submittedAt: null },
+      ],
     })
+    fetchReviewBoardMock.mockResolvedValue(boardPage([]))
+    render(page('logs'))
+
     expect(await screen.findByText(/Emailed · Nov. 30/)).toBeInTheDocument()
+    expect(within(rowOf('Asha Menon')).getByText(/Emailed · Nov. 30/)).toBeInTheDocument()
   })
 })

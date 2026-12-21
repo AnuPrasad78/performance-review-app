@@ -39,6 +39,13 @@ class SelfEvalReminderSummary(ApiModel):
     skipped: list[ReminderSkipOut]
 
 
+class ReminderRecipientIds(ApiModel):
+    """Every employee the Notify page's filters match who would get mail —
+    the "select all matching" read, in the board's own order."""
+
+    employee_ids: list[str]
+
+
 class SelfEvalReminderScheduleRequest(ApiModel):
     """The scheduled-shape reminder: the same selection, delivered at a
     moment the admin chose — one shot, not a repetition."""
@@ -70,13 +77,18 @@ class NotifiedEntryOut(ApiModel):
     it will leave (the tab hangs its countdown on it). A sent entry also
     carries the self-evaluation progress the email quoted — frozen at the
     send, not today's number; null on receipts written before the column
-    existed, and for promises (nothing has left the building yet)."""
+    existed, and for promises (nothing has left the building yet). The
+    entry's evaluation status and submission stamp ride along too — the
+    Logs table renders its lifecycle pill and Submitted date straight off
+    the event, with no second roster read to join against."""
 
     employee: RosterEmployeeOut
     state: Literal["sent", "scheduled"]
     emailed_at: datetime.datetime | None = None
     send_at: datetime.datetime | None = None
     progress_percent: int | None = None
+    evaluation_status: str
+    submitted_at: datetime.date | None = None
 
 
 class NotifiedList(ApiModel):

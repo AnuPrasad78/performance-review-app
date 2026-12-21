@@ -9,9 +9,10 @@ skipped with a reason, and only live, unfinished forms get mail — so a
 nudge can never arrive after the work is done.
 
 Recipients are read and evaluated in batches (get_many / get_many_for_year,
-never per id), and the sends go out ten at a time — enough parallelism for a
-deadline-week batch to land quickly, few enough not to hammer Graph into
-throttling; the token cache absorbs the rest of the cost.
+never per id), and every send is handed to the mail layer at once: its
+mailbox gate holds Graph to the concurrency Exchange allows and retries what
+Graph defers, so pacing lives in one place and a deferred send never stalls
+the others.
 """
 
 import asyncio
@@ -42,16 +43,21 @@ from app.repositories.scheduled_reminder_repository import ScheduledReminderRepo
 from app.schemas.notifications import (
     NotifiedEntryOut,
     NotifiedList,
+    ReminderRecipientIds,
     ReminderSkipOut,
     ScheduledReminderList,
     ScheduledReminderOut,
     SelfEvalReminderScheduleRequest,
     SelfEvalReminderSummary,
 )
+from app.schemas.table_query import TableQuery
 from app.services.mail import send_self_eval_reminder
 from app.services.roster_mapping import to_row
 from app.services.self_evaluation import (
+    FILTER_STATUS_WORDS,
     PAST_SUBMISSION_WORDS,
+    _board_status,
+    _signed_at,
     current_cycle,
     self_eval_progress,
     submission_deadline_facts,
@@ -60,9 +66,6 @@ from app.services.self_evaluation import (
 #: Upper bound for one request's selection — a whole roster fits, a runaway
 #: double-submit of a thousand-row payload does not.
 MAX_REMINDER_RECIPIENTS = 500
-
-#: Parallel send wave size (see module docstring).
-_REMINDER_WAVE = 10
 
 
 def _normalized_selection(employee_ids: Sequence[str]) -> list[str]:
@@ -78,6 +81,33 @@ def _normalized_selection(employee_ids: Sequence[str]) -> list[str]:
             status_code=400,
         )
     return cleaned
+
+
+async def reminder_recipient_ids(
+    query: TableQuery,
+    *,
+    employee_repository: EmployeeRepository,
+    cycle_repository: ReviewCycleRepository,
+) -> ReminderRecipientIds:
+    """The page's "select all matching": every employee the composed board
+    query matches (already scoped by the caller) whose form is still open
+    and who is active — exactly who a send would mail, so the count the admin
+    confirms is the count that goes out. Reads ids only for the page; the
+    send itself still takes explicit ids through the one skip rule."""
+    cycle = await current_cycle(cycle_repository)
+    open_words = FILTER_STATUS_WORDS["self_evaluation_open"]
+    chosen = FILTER_STATUS_WORDS[query.status]
+    statuses = open_words if not chosen else chosen & open_words
+    if not statuses:
+        return ReminderRecipientIds(employee_ids=[])
+    rows = await employee_repository.roster_year_matching(
+        cycle.review_year, query, statuses=sorted(statuses)
+    )
+    return ReminderRecipientIds(
+        employee_ids=[
+            employee.employee_id for employee, _evaluation in rows if not is_inactive(employee)
+        ]
+    )
 
 
 def _skip(employee_id: str, employee: Employee | None, reason: str) -> ReminderSkipOut:
@@ -121,15 +151,6 @@ def _reminder_candidates(
     return candidates, skipped
 
 
-def _waves(
-    candidates: Sequence[tuple[Employee, int]],
-) -> list[list[tuple[Employee, int]]]:
-    return [
-        list(candidates[start : start + _REMINDER_WAVE])
-        for start in range(0, len(candidates), _REMINDER_WAVE)
-    ]
-
-
 async def send_self_eval_reminders(
     employee_ids: list[str],
     *,
@@ -155,25 +176,21 @@ async def send_self_eval_reminders(
     )
 
     days_left, _passed = submission_deadline_facts(cycle)
-    sent = 0
-    failed = 0
-    mailed: list[tuple[Employee, int]] = []
-    for wave in _waves(candidates):
-        results = await asyncio.gather(
-            *[
-                send_self_eval_reminder(
-                    employee, cycle, progress, days_left, settings, sender_address
-                )
-                for employee, progress in wave
-            ]
-        )
-        mailed.extend(
-            (employee, progress)
-            for (employee, progress), accepted in zip(wave, results, strict=True)
-            if accepted
-        )
-        sent += sum(1 for accepted in results if accepted)
-        failed += sum(1 for accepted in results if not accepted)
+    results = await asyncio.gather(
+        *[
+            send_self_eval_reminder(
+                employee, cycle, progress, days_left, settings, sender_address
+            )
+            for employee, progress in candidates
+        ]
+    )
+    mailed: list[tuple[Employee, int]] = [
+        candidate
+        for candidate, accepted in zip(candidates, results, strict=True)
+        if accepted
+    ]
+    sent = len(mailed)
+    failed = len(results) - sent
 
     # The ledger reads after Graph's acceptance — only mail that left is
     # receipted, so the Notified tab stays a list of facts. Each receipt
@@ -362,7 +379,7 @@ async def cancel_scheduled_reminder(
 
 
 #: The dispatch wave: one cron pass emits at most this many batches, each
-#: bounded by the regular send's own 500 cap and its wave-of-10 transport.
+#: bounded by the regular send's own 500 cap and the mail layer's mailbox gate.
 _DISPATCH_BATCH_LIMIT = 20
 
 
@@ -439,6 +456,8 @@ async def notified_entries(
     reminder_receipt_repository: ReminderReceiptRepository,
     scheduled_reminder_repository: ScheduledReminderRepository,
     employee_repository: EmployeeRepository,
+    evaluation_repository: EvaluationRepository,
+    cycle_repository: ReviewCycleRepository,
     scope: EmployeeScope | None = None,
     admin_email: str | None = None,
 ) -> NotifiedList:
@@ -447,7 +466,13 @@ async def notified_entries(
     newest moment first. Employees long gone from the roster or receipts
     whose ids no longer resolve drop out, silently — and a scoped admin's
     tab drops the entries whose employees answer no token of their scope
-    (pr_0023), by the same token rule every other surface applies."""
+    (pr_0023), by the same token rule every other surface applies.
+
+    Each entry also carries its employee's evaluation status and
+    submission stamp for the current cycle, so the Logs table renders its
+    lifecycle pill and Submitted date straight off the event — the table
+    answers the whole ledger with no second roster read to join against,
+    so no roster paging cap can ever drop an event below the fold."""
     receipts = await reminder_receipt_repository.latest(_NOTIFIED_LIMIT)
     # A promise is its maker's own choice, not shared state: a plain
     # admin's tab lists only the promises they made (masters see all).
@@ -462,10 +487,28 @@ async def notified_entries(
         wanted.append(receipt.employee_id)
     for promise in pending:
         wanted.extend(promise.employee_ids or [])
-    employees = await employee_repository.get_many(list(dict.fromkeys(wanted)))
+    wanted_ids = list(dict.fromkeys(wanted))
+    employees = await employee_repository.get_many(wanted_ids)
+    # The status columns ride the current cycle's evaluations — one keyed
+    # read over the event ids, the same words the board read serves. No
+    # configured cycle answers an unstatus'd entry rather than failing the
+    # whole ledger.
+    cycle = await cycle_repository.current()
+    evaluations: dict[str, Evaluation] = {}
+    if cycle is not None:
+        evaluations = await evaluation_repository.get_many_for_year(
+            wanted_ids, cycle.review_year
+        )
 
     def _in_scope(employee: Employee) -> bool:
         return employee_in_scope(employee, scope)
+
+    def _columns(employee_id: str) -> dict[str, object]:
+        evaluation = evaluations.get(employee_id)
+        return {
+            "evaluation_status": _board_status(evaluation),
+            "submitted_at": _signed_at(evaluation),
+        }
 
     entries: list[NotifiedEntryOut] = []
     for promise in pending:
@@ -480,6 +523,7 @@ async def notified_entries(
                     employee=to_row(employee),
                     state="scheduled",
                     send_at=promise.scheduled_at,
+                    **_columns(employee_id),  # type: ignore[arg-type]
                 )
             )
     # The promise half reads oldest-moment-first: the timer the admin waits
@@ -497,6 +541,7 @@ async def notified_entries(
                 state="sent",
                 emailed_at=receipt.emailed_at,
                 progress_percent=receipt.progress_percent,
+                **_columns(receipt.employee_id),  # type: ignore[arg-type]
             )
         )
     return NotifiedList(entries=entries)

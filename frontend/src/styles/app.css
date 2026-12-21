@@ -2175,3 +2175,51 @@ a { color: var(--teal-deep); }
   text-align: left;
   cursor: pointer;
 }
+
+/* Notify: how far the selection reaches, above the table. */
+.selection-scope-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9.6px;
+  flex-wrap: wrap;
+  margin: 0 0 9.6px;
+  padding: 6.4px 9.6px;
+  border-radius: 6.4px;
+  background: var(--teal-wash);
+  font-size: 10.8px;
+  color: var(--ink-2);
+}
+.notify-table-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9.6px;
+  flex-wrap: wrap;
+}
+/* The label reads like the pager's PAGE 1 OF 20 beside it, and never wraps:
+   the shared .select is width: 100%, which inside this flex row squeezed
+   "Rows per page" onto three lines, so the control's select sizes to its
+   content instead. */
+.notify-table-foot__size {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6.4px;
+  padding-top: 11.2px;
+  white-space: nowrap;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.notify-table-foot__select {
+  width: auto;
+  flex: none;
+  padding-top: 4.8px;
+  padding-bottom: 4.8px;
+  font-size: 10.8px;
+  letter-spacing: normal;
+  text-transform: none;
+}

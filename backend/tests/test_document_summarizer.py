@@ -1,21 +1,25 @@
 """The summarizer's map-reduce pipeline against a fake AI client and a stub
 document repository: chunk counts, per-document summaries, the single-chunk
-shortcut, graceful skips, and the context ceiling; plus the opt-in
-consolidated reduce over individual summaries.
+shortcut, graceful skips, the vision reads for image-bearing documents, and
+the context ceiling; plus the opt-in consolidated reduce over individual
+summaries.
 `chunk_text` gets its own unit tests — no AI calls involved."""
 
 import io
 
 import pytest
 from docx import Document as write_docx
+from PIL import Image, ImageDraw
 from pypdf import PdfWriter
 
+from app.core.ai.base import ProviderRequestRejected
 from app.core.ai.schemas import LlmRequest, LlmResponse
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.models.document import SupportingDocument
 from app.services.document_summarizer import (
     _CONSOLIDATED_PROMPT,
+    _IMAGE_EVIDENCE_PROMPT,
     chunk_text,
     consolidate_document_summaries,
     summarize_evaluation_documents,
@@ -32,6 +36,17 @@ class FakeAiClient:
 
     async def complete(self, request: LlmRequest) -> LlmResponse:
         self.requests.append(request)
+        return LlmResponse(content=f"summary-{len(self.requests)}")
+
+
+class VisionlessAiClient(FakeAiClient):
+    """A configured model that answers text but refuses the image reads
+    (4xx) — the shape of a vision-less gateway model."""
+
+    async def complete(self, request: LlmRequest) -> LlmResponse:
+        self.requests.append(request)
+        if request.messages[-1].images:
+            raise ProviderRequestRejected("image input not supported", 400)
         return LlmResponse(content=f"summary-{len(self.requests)}")
 
 
@@ -89,6 +104,31 @@ def blank_pdf_bytes() -> bytes:
     writer.add_blank_page(width=200, height=200)
     buffer = io.BytesIO()
     writer.write(buffer)
+    return buffer.getvalue()
+
+
+def png_bytes() -> bytes:
+    """A real image whose pixels draw readable words."""
+    image = Image.new("RGB", (400, 120), color=(255, 255, 255))
+    draw = ImageDraw.Draw(image)
+    draw.text((10, 10), "Certified Scrum Master - 2026", fill=(0, 0, 0))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def scanned_pdf_bytes(pages: int = 1) -> bytes:
+    """A scanned-look PDF: image-only pages, no text layer."""
+    page_images = []
+    for index in range(pages):
+        image = Image.new("RGB", (300, 200), color=(255, 255, 255))
+        draw = ImageDraw.Draw(image)
+        draw.text((10, 20), f"Supporting document, page {index + 1}", fill=(0, 0, 0))
+        page_images.append(image)
+    buffer = io.BytesIO()
+    page_images[0].save(
+        buffer, format="PDF", save_all=True, append_images=page_images[1:]
+    )
     return buffer.getvalue()
 
 
@@ -174,6 +214,8 @@ async def test_consolidated_reduce_uses_the_synthesis_prompt() -> None:
 
 
 async def test_image_document_is_a_graceful_skip() -> None:
+    # Unreadable bytes behind an image name: the extraction seam refuses
+    # before any AI call.
     client = FakeAiClient()
     rows = [document(1, "scan.png", b"pretend image bytes")]
 
@@ -182,6 +224,52 @@ async def test_image_document_is_a_graceful_skip() -> None:
     assert client.requests == []
     assert result.documents[0].status == "document_not_summarizable"
     assert result.documents[0].summary is None
+
+
+async def test_image_document_rides_one_vision_call() -> None:
+    client = FakeAiClient()
+    rows = [document(1, "proposal.png", png_bytes())]
+
+    result = await summarize(rows, client)
+
+    outcome = result.documents[0]
+    assert outcome.status == "summarized"
+    assert outcome.summary == "summary-1"
+    # No map-reduce for images: exactly one call, carrying the image.
+    assert len(client.requests) == 1
+    request = client.requests[0]
+    assert request.messages[0].content == _IMAGE_EVIDENCE_PROMPT
+    user_message = request.messages[1]
+    assert "Summarize this supporting document" in user_message.content
+    assert len(user_message.images) == 1
+    assert user_message.images[0].startswith("data:image/png;base64,")
+
+
+async def test_scanned_pdf_rides_vision_with_capped_page_images() -> None:
+    client = FakeAiClient()
+    rows = [document(1, "scanned.pdf", scanned_pdf_bytes(pages=5))]
+
+    result = await summarize(rows, client, ai_vision_max_images_per_document=2)
+
+    assert result.documents[0].status == "summarized"
+    assert len(client.requests) == 1
+    assert len(client.requests[0].messages[1].images) == 2
+
+
+async def test_vision_refusal_skips_the_document_gracefully() -> None:
+    # A vision-less model rejects the image request — that document skips,
+    # the route never fails and the text documents still summarize.
+    client = VisionlessAiClient()
+    rows = [
+        document(1, "proposal.png", png_bytes()),
+        document(2, "notes.docx", docx_bytes(paragraph(1, 50))),
+    ]
+
+    result = await summarize(rows, client)
+
+    statuses = [outcome.status for outcome in result.documents]
+    assert statuses == ["document_not_summarizable", "summarized"]
+    assert result.documents[1].summary == "summary-2"
 
 
 async def test_empty_document_is_a_graceful_skip() -> None:

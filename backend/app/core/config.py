@@ -195,6 +195,12 @@ class Settings(DatabaseSettings):
     ai_summary_chunk_chars: int = Field(default=6000, ge=1)
     ai_summary_max_context_chars: int = Field(default=40000, ge=1)
 
+    # The vision reads' budget: per-image bytes after normalization (the
+    # base64 wire form is a third larger) and how many images one document
+    # may ride — a scanned PDF beyond the count answers its first pages.
+    ai_vision_max_image_bytes: int = Field(default=2_500_000, gt=0)
+    ai_vision_max_images_per_document: int = Field(default=4, ge=1)
+
     @property
     def stub_admin_emails_normalized(self) -> frozenset[str]:
         return frozenset(

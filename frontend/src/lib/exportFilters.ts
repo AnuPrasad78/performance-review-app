@@ -1,4 +1,4 @@
-import { COMPLETION_FILTERS } from './reviewStatusStore'
+import { NOTIFY_STATUS_FILTERS } from './reviewStatusStore'
 import type { RosterQuery } from './types'
 
 /** The filters an admin export was drawn under, in reading order — the one
@@ -31,7 +31,8 @@ const FILTER_LABELS: readonly (readonly [keyof RosterQuery, string])[] = [
 
 function displayValue(key: keyof RosterQuery, value: string): string {
   if (key !== 'status') return value
-  return COMPLETION_FILTERS.find((option) => option.value === value)?.label ?? value
+  // NOTIFY_STATUS_FILTERS is COMPLETION_FILTERS plus the pending bucket.
+  return NOTIFY_STATUS_FILTERS.find((option) => option.value === value)?.label ?? value
 }
 
 export function appliedFilters(query: RosterQuery): AppliedFilter[] {

@@ -33,6 +33,7 @@ import type {
   NotifyRemindersResult,
   NotifySummary,
   CancelScheduledResult,
+  ReminderRecipientsResult,
   ScheduleRemindersResult,
   ScheduledReminder,
   ScheduledReminderListResult,
@@ -738,6 +739,31 @@ function scheduledReminderFrom(value: unknown): ScheduledReminder | null {
 }
 
 /** The Notify page's pending strip: what is still coming. */
+/** The Notify page's "select all matching": the board's own filters, minus
+    the page slice, answered as the ids a send would mail. */
+export async function fetchReminderRecipients(
+  query: ReviewBoardQuery,
+): Promise<ReminderRecipientsResult> {
+  // tableQueryParams drops undefined words, so the page slice never ships.
+  const filters = { ...query, page: undefined, pageSize: undefined }
+  let response: Response
+  try {
+    response = await apiFetch(`/api/evaluations/reminder-recipients?${tableQueryParams(filters)}`)
+  } catch {
+    return { ok: false, detail: NETWORK_UNAVAILABLE.detail, code: NETWORK_UNAVAILABLE.code }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  if (!response.ok) return { ok: false, ...envelopeFields(parsed) }
+  const ids = parsed.employeeIds
+  if (!Array.isArray(ids) || !ids.every((id): id is string => typeof id === 'string')) {
+    return { ok: false, detail: UNSUPPORTED_ENV_ERROR.detail, code: UNSUPPORTED_ENV_ERROR.code }
+  }
+  return { ok: true, employeeIds: ids }
+}
+
 export async function fetchScheduledReminders(): Promise<ScheduledReminderListResult> {
   let response: Response
   try {
@@ -837,6 +863,10 @@ export async function fetchNotifiedReminders(): Promise<NotifiedListResult> {
       if (employee === null) return []
       const state = entry.state
       if (state !== 'sent' && state !== 'scheduled') return []
+      // The entry's own lifecycle word, held to the board's vocabulary like
+      // the roster rows are.
+      const evaluationStatus = entry.evaluationStatus as ReviewStatus
+      if (!BOARD_STATUSES.includes(evaluationStatus)) return []
       return [
         {
           employee,
@@ -844,6 +874,8 @@ export async function fetchNotifiedReminders(): Promise<NotifiedListResult> {
           emailedAt: typeof entry.emailedAt === 'string' ? entry.emailedAt : null,
           sendAt: typeof entry.sendAt === 'string' ? entry.sendAt : null,
           progressPercent: typeof entry.progressPercent === 'number' ? entry.progressPercent : null,
+          evaluationStatus,
+          submittedAt: typeof entry.submittedAt === 'string' ? entry.submittedAt : null,
         },
       ]
     }),
