@@ -23,12 +23,16 @@ manager's columns and the submit carry it the rest of the way.
 """
 
 import datetime
+import posixpath
 from collections.abc import Sequence
+
+import nh3
 
 from app.core.ai.base import LlmProvider
 from app.core.auth import AuthUser
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.models.document import SupportingDocument
 from app.models.document_summary import DocumentSummaryRecord
 from app.models.employee import Employee
 from app.models.evaluation import (
@@ -55,7 +59,7 @@ from app.schemas.ai_summary import (
     DocumentSummaryOut,
     EvaluationDocumentSummaryOut,
 )
-from app.schemas.documents import SupportingDocumentList
+from app.schemas.documents import EmailPreviewOut, SupportingDocumentList
 from app.schemas.manager import (
     ManagerCommentsPatch,
     ManagerReporteeList,
@@ -83,6 +87,7 @@ from app.services.self_evaluation import (
     manager_window_open,
     render_document,
 )
+from app.services.email_parsing import parse_email
 from app.services.supporting_documents import document_out, download_headers
 
 
@@ -521,6 +526,30 @@ async def reportee_documents(
     return SupportingDocumentList(documents=[document_out(row) for row in rows])
 
 
+async def _load_reportee_document(
+    user: AuthUser,
+    employee_id: str,
+    document_id: int,
+    *,
+    employee_repository: EmployeeRepository,
+    cycle_repository: ReviewCycleRepository,
+    document_repository: DocumentRepository,
+) -> tuple[SupportingDocument, bytes]:
+    """The reportee document read's shared resolution: the same pair/submission
+    gates as every sibling read, and the id hangs off the reportee's own
+    evaluation so a cross-ownership id resolves to the missing shape."""
+    _cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
+    evaluation = _reportee_pair(employee_id, pairs)[1]
+    evaluation = _submitted_evaluation(evaluation)
+    document = await document_repository.get_for_evaluation(
+        evaluation.evaluation_id, document_id
+    )
+    if document is None:
+        raise _document_missing()
+    data = await document_repository.load_data(document)
+    return document, data
+
+
 async def reportee_document_content(
     user: AuthUser,
     employee_id: str,
@@ -533,16 +562,67 @@ async def reportee_document_content(
     """One attachment's bytes for the manager — looked up against the
     reportee's own evaluation so an id from another employee's row resolves
     to the missing shape, never a cross-ownership read."""
-    _cycle, pairs = await reportee_pairs(user, employee_repository, cycle_repository)
-    evaluation = _reportee_pair(employee_id, pairs)[1]
-    evaluation = _submitted_evaluation(evaluation)
-    document = await document_repository.get_for_evaluation(
-        evaluation.evaluation_id, document_id
+    document, data = await _load_reportee_document(
+        user,
+        employee_id,
+        document_id,
+        employee_repository=employee_repository,
+        cycle_repository=cycle_repository,
+        document_repository=document_repository,
     )
-    if document is None:
-        raise _document_missing()
-    data = await document_repository.load_data(document)
     return download_headers(document, data)
+
+
+async def reportee_document_preview(
+    user: AuthUser,
+    employee_id: str,
+    document_id: int,
+    *,
+    employee_repository: EmployeeRepository,
+    cycle_repository: ReviewCycleRepository,
+    document_repository: DocumentRepository,
+) -> EmailPreviewOut:
+    """An attached email (.eml/.msg) read in place: the shared reportee
+    resolution, then the parser's structured fields. Only the email family
+    previews — a document type the browser can render itself (PDF, images)
+    keeps its own route, and the rest answer the same unavailable code the
+    frontend never reaches them from."""
+    document, data = await _load_reportee_document(
+        user,
+        employee_id,
+        document_id,
+        employee_repository=employee_repository,
+        cycle_repository=cycle_repository,
+        document_repository=document_repository,
+    )
+    if posixpath.splitext(document.file_name)[1].lower() not in (".eml", ".msg"):
+        raise AppError(
+            "Only .eml and .msg attachments have an in-place preview.",
+            code="document_preview_unavailable",
+            status_code=406,
+        )
+    parsed = parse_email(document.file_name, data)
+    html_body = None
+    if parsed.html:
+        html_body = nh3.clean(
+            parsed.html,
+            tags=set(nh3.ALLOWED_TAGS)
+            | {"html", "head", "body", "meta", "table", "tbody", "thead", "tfoot", "td", "tr", "center"},
+            attributes={
+                "*": {"style", "class", "align", "width", "height", "bgcolor", "role", "cellpadding", "cellspacing", "border", "dir"},
+                "a": {"href", "title"},
+                "img": {"src", "alt", "width", "height"},
+            },
+            url_schemes={"http", "https", "mailto", "cid"},
+        )
+    return EmailPreviewOut(
+        subject=parsed.subject,
+        sender=parsed.sender,
+        recipients=parsed.recipients,
+        sent_at=parsed.sent_at,
+        body=parsed.body,
+        html=html_body,
+    )
 
 
 async def reportee_documents_summary(

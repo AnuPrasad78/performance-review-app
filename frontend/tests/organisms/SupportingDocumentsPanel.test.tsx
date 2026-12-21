@@ -342,5 +342,74 @@ describe('SupportingDocumentsPanel', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('The document is gone.')
       expect(screen.queryByRole('dialog', { name: 'Preview acm-cert.pdf' })).not.toBeInTheDocument()
     })
+
+    it('renders an email attachment as its sanitized markup in a script-less frame', async () => {
+      const user = userEvent.setup()
+      const onPreview = vi.fn().mockResolvedValue({
+        ok: true,
+        preview: {
+          subject: 'Styled mail',
+          sender: 'noreply@emids.com',
+          recipients: 'reviewer@emids.com',
+          sentAt: '2026-12-21T08:16:16+00:00',
+          body: '',
+          html: '<p>Hello styled mail</p>',
+        },
+      })
+      render(
+        <SupportingDocumentsPanel
+          documents={[wire({ documentId: 4, fileName: 'cover.msg', contentType: 'application/octet-stream' })]}
+          loading={false}
+          busy={false}
+          actionError={null}
+          readOnly
+          onUpload={noop}
+          onDelete={noop}
+          onDownload={noop}
+          onPreview={onPreview}
+        />,
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Preview cover.msg' }))
+      const reader = await screen.findByRole('dialog', { name: 'Preview cover.msg' })
+      expect(reader.querySelector('.email-preview__row--subject dd')).toHaveTextContent('Styled mail')
+      const frame = reader.querySelector('iframe')
+      expect(frame).toHaveAttribute('sandbox', '')
+      expect(frame).toHaveAttribute('srcdoc', '<p>Hello styled mail</p>')
+      expect(frame).not.toHaveAttribute('src')
+    })
+
+    it('renders an email without markup as its plain-text body', async () => {
+      const user = userEvent.setup()
+      const onPreview = vi.fn().mockResolvedValue({
+        ok: true,
+        preview: {
+          subject: 'Plain note',
+          sender: null,
+          recipients: null,
+          sentAt: null,
+          body: 'Thank you for the support.',
+          html: null,
+        },
+      })
+      render(
+        <SupportingDocumentsPanel
+          documents={[wire({ documentId: 5, fileName: 'note.eml', contentType: 'message/rfc822' })]}
+          loading={false}
+          busy={false}
+          actionError={null}
+          readOnly
+          onUpload={noop}
+          onDelete={noop}
+          onDownload={noop}
+          onPreview={onPreview}
+        />,
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Preview note.eml' }))
+      const reader = await screen.findByRole('dialog', { name: 'Preview note.eml' })
+      expect(reader.querySelector('.email-preview__body')).toHaveTextContent('Thank you for the support.')
+      expect(reader.querySelector('iframe.email-preview__frame')).not.toBeInTheDocument()
+    })
   })
 })

@@ -53,7 +53,7 @@ from app.schemas.delegations import (
     DelegationListOut,
     DelegationOut,
 )
-from app.schemas.documents import SupportingDocumentList
+from app.schemas.documents import EmailPreviewOut, SupportingDocumentList
 from app.schemas.manager import (
     ManagerCommentsPatch,
     ManagerProgressList,
@@ -365,6 +365,38 @@ async def read_reportee_document_content(
         content=data,
         media_type=media_type,
         headers={"Content-Disposition": disposition},
+    )
+
+
+@router.get(
+    "/manager/reportees/{employee_id}/documents/{document_id}/preview",
+    response_model=EmailPreviewOut,
+    response_model_exclude_none=True,
+)
+async def preview_reportee_document(
+    employee_id: str,
+    document_id: int,
+    user: Annotated[AuthUser, Depends(get_manager_user)],
+    employee_repository: Annotated[
+        EmployeeRepository, Depends(get_employee_repository)
+    ],
+    cycle_repository: Annotated[
+        ReviewCycleRepository, Depends(get_review_cycle_repository)
+    ],
+    document_repository: Annotated[
+        DocumentRepository, Depends(get_document_repository)
+    ],
+) -> EmailPreviewOut:
+    """An attached .eml/.msg read in place by the manager — the same
+    reportee resolution as the content route, rendered as parsed fields
+    instead of the raw bytes (the browser never sees the email's markup)."""
+    return await manager_view.reportee_document_preview(
+        user,
+        employee_id,
+        document_id,
+        employee_repository=employee_repository,
+        cycle_repository=cycle_repository,
+        document_repository=document_repository,
     )
 
 

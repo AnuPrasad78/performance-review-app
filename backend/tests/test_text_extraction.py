@@ -1,12 +1,15 @@
-"""`text_extraction.extract_text` against real (minimal) pdf, docx and
-image bytes: the supported formats extract — text documents as text,
-image-bearing documents as normalized data URIs — unknown and unparseable
-types are a graceful `not_summarizable`, and documents that parse but
-yield neither text nor images are `empty`. Fixtures are built in-test —
-no checked-in binaries."""
+"""`text_extraction.extract_text` against real (minimal) pdf, docx, eml
+and image bytes, plus one checked-in sample `.msg`: the supported formats
+extract — text documents as text, image-bearing documents as normalized
+data URIs — unknown and unparseable types are a graceful
+`not_summarizable`, and documents that parse but yield neither text nor
+images are `empty`. Every fixture except the .msg sample is built
+in-test; the sample is the extract-msg project's own example file,
+carrying a subject and a body worth asserting on."""
 
 import base64
 import io
+from pathlib import Path
 
 from docx import Document as write_docx
 from PIL import Image, ImageDraw
@@ -14,6 +17,8 @@ from pypdf import PdfWriter
 
 from app.core.config import Settings
 from app.services.text_extraction import extract_text
+
+_MSG_SAMPLE_PATH = Path(__file__).parent / "data" / "sample-outlook.msg"
 
 
 def settings(**overrides: object) -> Settings:
@@ -220,3 +225,102 @@ def test_paragraph_free_docx_is_empty() -> None:
 
     assert extraction.status == "empty"
     assert extraction.text == ""
+
+
+def eml_bytes(subject: str | None, body: str, *, html_body: str | None = None) -> bytes:
+    lines = [f"From: sender@example.com", "To: reviewer@emids.com"]
+    if subject is not None:
+        lines.append(f"Subject: {subject}")
+    lines.append("MIME-Version: 1.0")
+    if html_body is None:
+        lines += ["Content-Type: text/plain; charset=utf-8", "", body]
+    else:
+        boundary = "=-boundary"
+        lines += [
+            f'Content-Type: multipart/alternative; boundary="{boundary}"',
+            "",
+            f"--{boundary}",
+            "Content-Type: text/plain; charset=utf-8",
+            "",
+            body,
+            f"--{boundary}",
+            "Content-Type: text/html; charset=utf-8",
+            "",
+            html_body,
+            f"--{boundary}--",
+        ]
+    return ("\r\n".join(lines) + "\r\n").encode("utf-8")
+
+
+def test_eml_extracts_subject_and_plain_body() -> None:
+    extraction = extract_text(
+        "client-note.eml",
+        eml_bytes("Great work on the delivery", "Thank you for the support."),
+        settings(),
+    )
+
+    assert extraction.status == "ok"
+    assert extraction.text == "Great work on the delivery\n\nThank you for the support."
+
+
+def test_eml_prefers_the_plain_part_over_html() -> None:
+    extraction = extract_text(
+        "client-note.eml",
+        eml_bytes(
+            "Great work",
+            "Thank you for the support.",
+            html_body="<html><body><p>Thank you for the support.</p></body></html>",
+        ),
+        settings(),
+    )
+
+    assert extraction.status == "ok"
+    assert extraction.text == "Great work\n\nThank you for the support."
+
+
+def test_eml_html_only_body_flattens_to_text() -> None:
+    extraction = extract_text(
+        "client-note.eml",
+        eml_bytes(
+            "Great work",
+            "",
+            html_body="<html><body><p>Thank you</p><p>for the support</p></body></html>",
+        ),
+        settings(),
+    )
+
+    assert extraction.status == "ok"
+    assert "Thank you" in extraction.text
+    assert "for the support" in extraction.text
+    assert "<p>" not in extraction.text
+
+
+def test_blank_eml_is_empty() -> None:
+    extraction = extract_text("blank.eml", b"", settings())
+
+    assert extraction.status == "empty"
+    assert extraction.text == ""
+
+
+def test_garbage_eml_still_yields_its_bytes_as_text() -> None:
+    """The stdlib parser is lenient: bytes without headers read as a bare
+    body rather than raising — the AI then judges the text as-is."""
+    extraction = extract_text("weird.eml", b"this is not an email", settings())
+
+    assert extraction.status == "ok"
+    assert extraction.text == "this is not an email"
+
+
+def test_msg_extracts_subject_and_body() -> None:
+    extraction = extract_text(
+        "award.msg", _MSG_SAMPLE_PATH.read_bytes(), settings()
+    )
+
+    assert extraction.status == "ok"
+    assert extraction.text == "Test: multiple To recipients\n\nTest email body."
+
+
+def test_unparseable_msg_bytes_are_not_summarizable() -> None:
+    extraction = extract_text("broken.msg", b"this is not an msg file", settings())
+
+    assert extraction.status == "not_summarizable"

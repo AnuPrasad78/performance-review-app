@@ -29,6 +29,12 @@ dependencies = [
     "pypdf==7.3.1",
     "python-docx==1.2.0",
     "Pillow==13.0.0",
+    # The .msg reader behind the document summarizer (emails attached to
+    # the self-evaluation; .eml is stdlib), and the HTML sanitizing the
+    # email preview rides on — an email's own markup never reaches the
+    # browser unsanitized.
+    "extract-msg==0.59.0",
+    "nh3==0.3.8",
 ]
 
 [project.optional-dependencies]

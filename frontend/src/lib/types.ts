@@ -436,6 +436,29 @@ export type SupportingDocumentDownloadResult =
   | { ok: true; blob: Blob }
   | { ok: false; detail: string; code: string }
 
+/** An attached .eml/.msg read in place — the backend's parsed fields. `html`
+    (when present) is the message's own markup, sanitized server-side and
+    rendered in a script-less sandboxed frame; `body` is the plain-text
+    fallback render. */
+export interface EmailPreview {
+  subject: string | null
+  sender: string | null
+  recipients: string | null
+  sentAt: string | null
+  body: string
+  html: string | null
+}
+
+export type SupportingDocumentEmailPreviewResult =
+  | { ok: true; preview: EmailPreview }
+  | { ok: false; detail: string; code: string }
+
+/** What a preview action may answer: browser-renderable bytes for the
+    PDF/image family, parsed fields for the email family. */
+export type SupportingDocumentPreviewResult =
+  | SupportingDocumentDownloadResult
+  | SupportingDocumentEmailPreviewResult
+
 /** One document's outcome from the on-demand AI summary (GET
     …/documents/summary): the skips are statuses the manager reads, never
     errors, and nothing is stored server-side. */

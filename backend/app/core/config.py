@@ -145,13 +145,23 @@ class Settings(DatabaseSettings):
     # attachment's bytes and the allowed extension/content-type vocabulary.
     # The service reads these — never hardcode the cutoff in a route.
     documents_max_upload_bytes: int = Field(default=10 * 1024 * 1024, ge=1024)
-    documents_allowed_extensions: list[str] = [".pdf", ".doc", ".docx", ".jpg", ".png"]
+    documents_allowed_extensions: list[str] = [
+        ".pdf",
+        ".doc",
+        ".docx",
+        ".jpg",
+        ".png",
+        ".eml",
+        ".msg",
+    ]
     documents_allowed_content_types: list[str] = [
         "application/pdf",
         "application/msword",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "image/jpeg",
         "image/png",
+        "message/rfc822",
+        "application/vnd.ms-outlook",
     ]
 
     # The activity ledger's storage cap (PR_ACTIVITY_MAX_CSV_BYTES): an

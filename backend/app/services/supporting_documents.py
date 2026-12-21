@@ -59,7 +59,14 @@ _EXTENSION_GROUPS: dict[str, str] = {
     ".jpg": "image/",
     ".jpeg": "image/",
     ".png": "image/",
+    ".eml": "message/",
+    ".msg": "application/",
 }
+
+#: The email family may also arrive as the generic octet stream — files
+#: saved out of Outlook often carry no specific type — while every other
+#: extension must name its real type.
+_OCTET_STREAM_EXTENSIONS: frozenset[str] = frozenset({".eml", ".msg"})
 
 
 def validate_upload(
@@ -98,6 +105,14 @@ def validate_upload(
             code="document_extension_not_allowed",
             status_code=400,
         )
+    if content_type == "application/octet-stream":
+        if extension not in _OCTET_STREAM_EXTENSIONS:
+            raise AppError(
+                "The file's type does not match its name.",
+                code="document_content_type_not_allowed",
+                status_code=400,
+            )
+        return
     if extension not in _EXTENSION_GROUPS or content_type not in settings.documents_allowed_content_types:
         raise AppError(
             "This file type is not accepted.",

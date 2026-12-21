@@ -49,6 +49,7 @@ import {
   fetchReporteeEvaluation,
   fetchReporteeExportForms,
   fetchReporteeStatusCsv,
+  previewReporteeDocument,
   saveDelegatedComments,
   saveManagerComments,
   sendReporteeReminder,
@@ -70,7 +71,7 @@ import type {
   ReviewStatusWire,
   SelfEvaluationWire,
   SupportingDocument,
-  SupportingDocumentDownloadResult,
+  SupportingDocumentPreviewResult,
 } from '../lib/types'
 
 export function ManagerPage() {
@@ -679,10 +680,16 @@ function ReviewsSection({
   )
 
   /** The preview read: the panel owns its own busy state and reader, the
-      page only answers with the reportee-gated bytes (or the failure). */
+      page only answers with the reportee-gated bytes (or the failure). The
+      email family previews as parsed fields; everything else rides the
+      blob the browser renders itself. */
   const previewDocument = useCallback(
-    async (doc: SupportingDocument): Promise<SupportingDocumentDownloadResult> => {
+    async (doc: SupportingDocument): Promise<SupportingDocumentPreviewResult> => {
       if (openId === null) return { ok: false, detail: 'No review is open.', code: 'no_open_review' }
+      const lower = doc.fileName.toLowerCase()
+      if (lower.endsWith('.eml') || lower.endsWith('.msg')) {
+        return previewReporteeDocument(openId, doc.documentId)
+      }
       return downloadReporteeDocument(openId, doc.documentId)
     },
     [openId],

@@ -6,7 +6,11 @@ import { Icon } from '../atoms/Icon'
 import { DocumentPreviewModal } from '../molecules/DocumentPreviewModal'
 import { formatInstant } from '../../lib/dates'
 import { PRIOR_MANAGER_REVIEW_STEPS } from '../../lib/selfEvaluationContent'
-import type { SupportingDocument, SupportingDocumentDownloadResult } from '../../lib/types'
+import type {
+  EmailPreview,
+  SupportingDocument,
+  SupportingDocumentPreviewResult,
+} from '../../lib/types'
 
 export interface SupportingDocumentsPanelProps {
   documents: readonly SupportingDocument[]
@@ -25,13 +29,13 @@ export interface SupportingDocumentsPanelProps {
   onUpload(file: File): void
   onDelete(documentId: number): void
   onDownload(document: SupportingDocument): void
-  /** The reader's in-place preview: the page fetches the bytes, the panel
-      opens its own reader over them. Present only where a reader exists
-      (the manager view); a DOC/DOCX has no browser preview, so those rows
-      never show the button. */
+  /** The reader's in-place preview: the page fetches the bytes (or, for the
+      email family, the parsed fields), the panel opens its own reader over
+      them. Present only where a reader exists (the manager view); a
+      DOC/DOCX has no browser preview, so those rows never show the button. */
   onPreview?(
     document: SupportingDocument,
-  ): Promise<SupportingDocumentDownloadResult>
+  ): Promise<SupportingDocumentPreviewResult>
   /** Card-title override for other readers of the same panel (the manager
       view reads the employee's list); the default is the employee's own. */
   caption?: string
@@ -45,7 +49,7 @@ export interface SupportingDocumentsPanelProps {
 }
 
 const ACCEPTED_FILES =
-  '.pdf,.doc,.docx,.jpg,.png,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png'
+  '.pdf,.doc,.docx,.jpg,.png,.eml,.msg,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,message/rfc822,application/vnd.ms-outlook'
 
 /** The employee's own defaults, per purpose — a prop override (the manager
     view's reader-facing wording) replaces the whole pair, and `prompt:
@@ -65,10 +69,16 @@ function formatSize(sizeBytes: number): string {
   return `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-/** The stored types the browser can render itself — everything else (the
-    Word family) is download-only. */
-function isPreviewable(contentType: string): boolean {
-  return contentType === 'application/pdf' || contentType.startsWith('image/')
+/** The rows a reader can open in place: the browser renders PDF and image
+    bytes itself, and the email family previews as its parsed fields (by
+    extension — some Outlook saves arrive as the generic octet stream).
+    Everything else (the Word family) is download-only. */
+function isPreviewable(document: SupportingDocument): boolean {
+  if (document.contentType === 'application/pdf' || document.contentType.startsWith('image/')) {
+    return true
+  }
+  const lower = document.fileName.toLowerCase()
+  return lower.endsWith('.eml') || lower.endsWith('.msg')
 }
 
 export function SupportingDocumentsPanel({
@@ -110,14 +120,19 @@ export function SupportingDocumentsPanel({
     right: number
   } | null>(null)
 
-  /** The reader's open preview: the fetched bytes' object URL, revoked when
-      the reader closes or the panel unmounts. */
-  const [preview, setPreview] = useState<{ document: SupportingDocument; url: string } | null>(null)
+  /** The reader's open preview: either the fetched bytes' object URL or the
+      parsed email; the URL is revoked when the reader closes or the panel
+      unmounts. */
+  const [preview, setPreview] = useState<{
+    document: SupportingDocument
+    url: string | null
+    email: EmailPreview | null
+  } | null>(null)
   const [previewDocId, setPreviewDocId] = useState<number | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
   useEffect(() => {
     return () => {
-      if (preview !== null) URL.revokeObjectURL(preview.url)
+      if (preview?.url !== null && preview !== null) URL.revokeObjectURL(preview.url)
     }
   }, [preview])
 
@@ -127,8 +142,13 @@ export function SupportingDocumentsPanel({
     setPreviewError(null)
     try {
       const result = await onPreview(document)
-      if (result.ok) setPreview({ document, url: URL.createObjectURL(result.blob) })
-      else setPreviewError(result.detail)
+      if (!result.ok) {
+        setPreviewError(result.detail)
+      } else if ('preview' in result) {
+        setPreview({ document, url: null, email: result.preview })
+      } else {
+        setPreview({ document, url: URL.createObjectURL(result.blob), email: null })
+      }
     } finally {
       setPreviewDocId(null)
     }
@@ -243,7 +263,7 @@ export function SupportingDocumentsPanel({
             Upload documents
           </Button>
           <p className="muted documents-panel__hint">
-            File formats: PDF, DOC, DOCX, JPG, PNG | Total upload limit: 5 MB.
+            File formats: PDF, DOC, DOCX, JPG, PNG, EML, MSG | Total upload limit: 5 MB.
           </p>
           <input
             ref={inputRef}
@@ -282,7 +302,7 @@ export function SupportingDocumentsPanel({
                 {document.uploadedAt !== null ? ` · ${formatInstant(document.uploadedAt)}` : ''}
               </span>
               <span className="documents-panel__actions">
-                {onPreview !== undefined && isPreviewable(document.contentType) ? (
+                {onPreview !== undefined && isPreviewable(document) ? (
                   <Button
                     variant="link"
                     size="sm"
@@ -328,6 +348,7 @@ export function SupportingDocumentsPanel({
         <DocumentPreviewModal
           doc={preview.document}
           url={preview.url}
+          email={preview.email}
           onClose={() => setPreview(null)}
         />
       ) : null}

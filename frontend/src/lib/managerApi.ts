@@ -46,6 +46,7 @@ import type {
   SelfEvaluationWire,
   SupportingDocument,
   SupportingDocumentDownloadResult,
+  SupportingDocumentEmailPreviewResult,
   SupportingDocumentListResult,
 } from './types'
 
@@ -325,6 +326,50 @@ export async function downloadReporteeDocument(
     return { ok: false, ...envelopeFields(parsed) }
   }
   return { ok: true, blob: await response.blob() }
+}
+
+/** GET /api/manager/reportees/{id}/documents/{documentId}/preview — an
+    attached .eml/.msg as its parsed fields, read through the same reportee
+    gates; the body is plain text by the time it reaches the browser. */
+export async function previewReporteeDocument(
+  employeeId: string,
+  documentId: number,
+): Promise<SupportingDocumentEmailPreviewResult> {
+  let response: Response
+  try {
+    response = await apiFetch(`/api/manager/reportees/${encodeURIComponent(employeeId)}/documents/${documentId}/preview`)
+  } catch {
+    return { ok: false, ...NETWORK_UNAVAILABLE }
+  }
+  if (!response.ok) {
+    const parsed = await envelopeOf(response)
+    if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+    return { ok: false, ...envelopeFields(parsed) }
+  }
+  const parsed = await envelopeOf(response)
+  if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
+  if (
+    !isRecord(parsed) ||
+    typeof parsed.body !== 'string' ||
+    !(parsed.subject === null || typeof parsed.subject === 'string') ||
+    !(parsed.sender === null || typeof parsed.sender === 'string') ||
+    !(parsed.recipients === null || typeof parsed.recipients === 'string') ||
+    !(parsed.sentAt === null || typeof parsed.sentAt === 'string') ||
+    !(parsed.html === null || typeof parsed.html === 'string')
+  ) {
+    return { ok: false, ...MANAGER_UNAVAILABLE }
+  }
+  return {
+    ok: true,
+    preview: {
+      subject: parsed.subject,
+      sender: parsed.sender,
+      recipients: parsed.recipients,
+      sentAt: parsed.sentAt,
+      body: parsed.body,
+      html: parsed.html,
+    },
+  }
 }
 
 function documentSummaryFrom(value: unknown): DocumentSummary | null {

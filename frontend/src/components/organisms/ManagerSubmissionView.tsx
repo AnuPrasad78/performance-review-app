@@ -22,7 +22,7 @@ import type {
   RatingValue,
   SelfEvaluationWire,
   SupportingDocument,
-  SupportingDocumentDownloadResult,
+  SupportingDocumentPreviewResult,
 } from '../../lib/types'
 
 /** Same five-point scale the wizard uses, top first. */
@@ -49,9 +49,10 @@ export interface ManagerSubmissionViewProps {
   docsBusy: boolean
   docsError: string | null
   onDownload: (document: SupportingDocument) => void
-  /** The attachments' in-place preview: the page fetches the bytes, the
-      panel opens its own reader over them. */
-  onPreview?: (document: SupportingDocument) => Promise<SupportingDocumentDownloadResult>
+  /** The attachments' in-place preview: the page fetches the bytes (or the
+      email family's parsed fields), the panel opens its own reader over
+      them. */
+  onPreview?: (document: SupportingDocument) => Promise<SupportingDocumentPreviewResult>
   /** The on-demand AI summaries for the attached documents, fetched when the
       review opens and shown in the always-present card below it; nothing is
       persisted. */

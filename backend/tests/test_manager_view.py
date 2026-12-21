@@ -8,6 +8,7 @@ import csv
 import datetime
 import io
 import urllib.parse
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -619,6 +620,142 @@ def test_reportee_document_download_answers_missing_for_other_rows_ids() -> None
 
     assert response.status_code == 404
     assert response.json()["code"] == "document_missing"
+
+
+def email_document(
+    evaluation_id: int, document_id: int, file_name: str, content_type: str
+) -> SupportingDocument:
+    return SupportingDocument(
+        document_id=document_id,
+        evaluation_id=evaluation_id,
+        file_name=file_name,
+        content_type=content_type,
+        size_bytes=len(b"From: client@example.com\r\nSubject: Great work\r\n\r\nThank you for the excellent support this year."),
+        file_data=b"From: client@example.com\r\nSubject: Great work\r\n\r\nThank you for the excellent support this year.",
+    )
+
+
+def test_reportee_email_document_preview_serves_parsed_fields() -> None:
+    rows = {
+        ASHA.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id, evaluation_id=7
+        )
+    }
+    client, _ = make_manager_client(
+        ROSTER,
+        rows=rows,
+        documents=[
+            email_document(7, 3, "client-note.eml", "message/rfc822"),
+        ],
+    )
+
+    response = client.get(
+        f"/api/manager/reportees/{ASHA.employee_id}/documents/3/preview",
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["subject"] == "Great work"
+    assert payload["sender"] == "client@example.com"
+    assert payload["body"] == "Thank you for the excellent support this year."
+
+
+def test_reportee_msg_document_preview_serves_parsed_fields() -> None:
+    rows = {
+        ASHA.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id, evaluation_id=7
+        )
+    }
+    sample = (Path(__file__).parent / "data" / "sample-outlook.msg").read_bytes()
+    document = SupportingDocument(
+        document_id=3,
+        evaluation_id=7,
+        file_name="award.msg",
+        content_type="application/vnd.ms-outlook",
+        size_bytes=len(sample),
+        file_data=sample,
+    )
+    client, _ = make_manager_client(ROSTER, rows=rows, documents=[document])
+
+    response = client.get(
+        f"/api/manager/reportees/{ASHA.employee_id}/documents/3/preview",
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["subject"] == "Test: multiple To recipients"
+    assert payload["body"] == "Test email body."
+
+
+def test_reportee_document_preview_refuses_non_email_types() -> None:
+    rows = {
+        ASHA.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id, evaluation_id=7
+        )
+    }
+    client, _ = make_manager_client(
+        ROSTER, rows=rows, documents=[document(7, 3, "Asha_2025.pdf", "application/pdf")]
+    )
+
+    response = client.get(
+        f"/api/manager/reportees/{ASHA.employee_id}/documents/3/preview",
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 406
+    assert response.json()["code"] == "document_preview_unavailable"
+
+
+def test_reportee_email_preview_serves_sanitized_html_and_no_500_without_plain_body(
+    monkeypatch,
+) -> None:
+    """A styled HTML-only mail (the app's own notifications saved from
+    Outlook) carries no plain body — the preview answers with the empty
+    text and the message's markup, scripts stripped, never a 500."""
+    from datetime import datetime, timezone
+
+    from app.services import manager_view as manager_view_module
+    from app.services.email_parsing import ParsedEmail
+
+    def fake_parse(file_name: str, data: bytes) -> ParsedEmail:
+        return ParsedEmail(
+            subject="You are covering a review",
+            sender="noreply@emids.com",
+            recipients="reviewer@emids.com",
+            sent_at=datetime(2026, 12, 21, 8, 16, 16, tzinfo=timezone.utc),
+            body="",
+            html="<html><body><p>Hello <b>styled</b> mail</p>"
+            "<script>alert(1)</script></body></html>",
+        )
+
+    monkeypatch.setattr(manager_view_module, "parse_email", fake_parse)
+    rows = {
+        ASHA.employee_id: evaluation(
+            "SELF_EVALUATION_COMPLETED", employee_id=ASHA.employee_id, evaluation_id=7
+        )
+    }
+    document = SupportingDocument(
+        document_id=3,
+        evaluation_id=7,
+        file_name="cover.msg",
+        content_type="application/octet-stream",
+        size_bytes=128,
+        file_data=b"msg-bytes",
+    )
+    client, _ = make_manager_client(ROSTER, rows=rows, documents=[document])
+
+    response = client.get(
+        f"/api/manager/reportees/{ASHA.employee_id}/documents/3/preview",
+        headers=MANAGER_HEADERS,
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["body"] == ""
+    assert "<script" not in payload["html"].lower()
+    assert "styled" in payload["html"]
 
 
 def test_manager_comments_save_writes_question_columns() -> None:

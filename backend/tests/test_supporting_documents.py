@@ -216,6 +216,72 @@ def test_upload_with_a_lying_content_type_is_rejected() -> None:
     assert response.json()["code"] == "document_content_type_not_allowed"
 
 
+def test_upload_accepts_email_attachments() -> None:
+    """The .eml/.msg pairs pass the same three-way seam: extension, content
+    type, and the two agreeing."""
+    client, documents = make_document_client()
+
+    eml = upload(
+        client,
+        name="client-note.eml",
+        content=b"From: x\r\nSubject: thanks\r\n",
+        content_type="message/rfc822",
+    )
+    msg = upload(
+        client,
+        name="award.msg",
+        content=b"\xd0\xcf\x11\xe0",
+        content_type="application/vnd.ms-outlook",
+    )
+
+    assert eml.status_code == 201
+    assert msg.status_code == 201
+    assert documents.rows[0].file_name == "client-note.eml"
+    assert documents.rows[0].content_type == "message/rfc822"
+    assert documents.rows[1].file_name == "award.msg"
+    assert documents.rows[1].content_type == "application/vnd.ms-outlook"
+
+
+def test_upload_of_email_files_with_mismatched_types_is_rejected() -> None:
+    client, _documents = make_document_client()
+
+    response = upload(
+        client, name="note.eml", content=b"From: x", content_type="image/png"
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "document_content_type_not_allowed"
+
+
+def test_upload_accepts_octet_stream_for_email_files() -> None:
+    """Files saved out of Outlook arrive as the generic octet stream; the
+    email family alone may carry it."""
+    client, documents = make_document_client()
+
+    eml = upload(
+        client, name="client-note.eml", content=b"From: x", content_type="application/octet-stream"
+    )
+    msg = upload(
+        client, name="award.msg", content=b"\xd0\xcf\x11\xe0", content_type="application/octet-stream"
+    )
+
+    assert eml.status_code == 201
+    assert msg.status_code == 201
+    assert documents.rows[0].content_type == "application/octet-stream"
+    assert documents.rows[1].content_type == "application/octet-stream"
+
+
+def test_upload_refuses_octet_stream_outside_the_email_family() -> None:
+    client, _documents = make_document_client()
+
+    response = upload(
+        client, name="cert.pdf", content=b"%PDF", content_type="application/octet-stream"
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "document_content_type_not_allowed"
+
+
 def test_upload_of_an_empty_file_is_rejected() -> None:
     client, _documents = make_document_client()
 

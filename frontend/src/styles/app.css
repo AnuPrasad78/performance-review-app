@@ -1737,6 +1737,68 @@ a { color: var(--teal-deep); }
   object-fit: contain;
 }
 
+/* the email family's in-place read — parsed header rows over the plain-text
+   body; the body renders as text, never as the email's own markup */
+.email-preview {
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 18px;
+  font-family: 'Inter', var(--font);
+}
+.email-preview__headers {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4.8px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 0.8px solid var(--hairline-2);
+  border-radius: 8px;
+}
+.email-preview__row {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.email-preview__row dt {
+  flex: 0 0 62px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  padding-top: 1px;
+}
+.email-preview__row dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--ink);
+}
+.email-preview__row--subject dd {
+  font-weight: 600;
+}
+.email-preview__body {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.email-preview__frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0.8px solid var(--hairline-2);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
 /* AI document summaries — the manager view's on-demand summaries card, the
    Summarize action's reader. Same voice as the attachment sheet it pairs
    with: Inter, teal accent, wash blocks; skips read as grey pills, not
