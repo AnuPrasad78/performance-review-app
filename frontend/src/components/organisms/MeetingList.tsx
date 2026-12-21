@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { Button } from '../atoms/Button'
-import { Card } from '../atoms/Card'
 import { Modal } from '../molecules/Modal'
 import { TableSkeleton } from '../molecules/TableSkeleton'
 import { useDelaySkeleton } from '../../hooks/useDelaySkeleton'
-import { formatInstant } from '../../lib/dates'
+import { MONTHS } from '../../lib/dates'
 import type { ManagerMeeting } from '../../lib/types'
 
 export interface MeetingListProps {
@@ -22,12 +21,24 @@ const MODE_LABELS: Record<ManagerMeeting['mode'], string> = {
   IN_PERSON: 'In person',
 }
 
+/** The row's clock in the mock's 24-hour form: "13:00 – 13:45". */
+const clockOf = (instant: string): string => {
+  const parsed = new Date(instant)
+  if (Number.isNaN(parsed.getTime())) return instant
+  return parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+}
+
+/** "Dec. 18, 2026, 13:00 – 13:45" — the company date standard with the
+    24-hour slot the mock shows. An unparseable instant passes through raw
+    rather than reading as "Invalid Date". */
 const when = (meeting: ManagerMeeting): string => {
-  const ends = new Date(meeting.endsAt)
-  const endClock = Number.isNaN(ends.getTime())
-    ? meeting.endsAt
-    : ends.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase()
-  return `${formatInstant(meeting.startsAt)} – ${endClock}`
+  const start = new Date(meeting.startsAt)
+  if (Number.isNaN(start.getTime())) {
+    return `${meeting.startsAt} – ${clockOf(meeting.endsAt)}`
+  }
+  return `${MONTHS[start.getMonth()]} ${start.getDate()}, ${start.getFullYear()}, ${clockOf(
+    meeting.startsAt,
+  )} – ${clockOf(meeting.endsAt)}`
 }
 
 /** The upcoming half of the meetings tab: the scheduled discussions in
@@ -44,7 +55,8 @@ export function MeetingList({
   const skeletonVisible = useDelaySkeleton(!loaded)
   return (
     <>
-      <Card caption="Upcoming meetings" captionAccent>
+      <div className="meetings-card">
+        <b className="meetings-card__title">Upcoming meetings ({meetings.length})</b>
         {!loaded ? (
           <div role="status">
             <span className="sr-only">Loading your schedule.</span>
@@ -60,44 +72,39 @@ export function MeetingList({
             discussion.
           </div>
         ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th scope="col">Employee</th>
-                <th scope="col">When</th>
-                <th scope="col">Title</th>
-                <th scope="col">Mode</th>
-                <th scope="col">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {meetings.map((meeting) => (
-                <tr key={meeting.meetingId}>
-                  <td>
-                    <strong>{meeting.employee.name}</strong>
-                  </td>
-                  <td>{when(meeting)}</td>
-                  <td>{meeting.title === '' ? '—' : meeting.title}</td>
-                  <td>{MODE_LABELS[meeting.mode]}</td>
-                  <td>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      busy={meeting.meetingId === cancellingId}
-                      disabled={scheduling || cancellingId !== null}
-                      onClick={() => setPendingCancel(meeting.meetingId)}
-                    >
-                      Cancel
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="meetings-list" role="table" aria-label="Upcoming meetings">
+            <div className="meetings-list__row meetings-list__row--head" role="row">
+              <span role="columnheader">Employee</span>
+              <span role="columnheader">When</span>
+              <span role="columnheader">Title</span>
+              <span role="columnheader">Mode</span>
+              <span role="columnheader">
+                <span className="sr-only">Actions</span>
+              </span>
+            </div>
+            {meetings.map((meeting) => (
+              <div className="meetings-list__row" role="row" key={meeting.meetingId}>
+                <b role="cell">{meeting.employee.name}</b>
+                <span role="cell">{when(meeting)}</span>
+                <span role="cell">{meeting.title === '' ? '—' : meeting.title}</span>
+                <span role="cell">{MODE_LABELS[meeting.mode]}</span>
+                <span role="cell">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="meetings-list__cancel"
+                    busy={meeting.meetingId === cancellingId}
+                    disabled={scheduling || cancellingId !== null}
+                    onClick={() => setPendingCancel(meeting.meetingId)}
+                  >
+                    Cancel
+                  </Button>
+                </span>
+              </div>
+            ))}
+          </div>
         )}
-      </Card>
+      </div>
       <Modal
         open={pendingCancel !== null}
         label="Cancel this meeting"

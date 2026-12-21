@@ -12,6 +12,9 @@ export interface BoardFooterProps {
   pageSize: number
   onPageChange: (page: number) => void
   onPageSizeChange: (pageSize: number) => void
+  /** The rows-per-page label's noun — the team boards count employees, the
+      Manager Overview counts manager rows. */
+  label?: string
 }
 
 /** The mock's board footer: rows-per-page select, the server range, and the
@@ -22,6 +25,7 @@ export function BoardFooter({
   pageSize,
   onPageChange,
   onPageSizeChange,
+  label = 'Employees per page',
 }: BoardFooterProps) {
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
   const rangeStart = (page - 1) * pageSize + 1
@@ -29,9 +33,9 @@ export function BoardFooter({
   return (
     <nav className="reportees-board__footer" aria-label="Board pages">
       <label className="reportees-board__rpp">
-        Employees per page
+        {label}
         <Select
-          ariaLabel="Employees per page"
+          ariaLabel={label}
           className="reportees-board__rpp-select"
           value={String(pageSize)}
           options={PAGE_SIZE_OPTIONS.map((size) => ({ value: String(size), label: String(size) }))}

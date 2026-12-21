@@ -24,12 +24,18 @@ export interface ReporteesSelection {
   isSelected: (employeeId: string) => boolean
   /** The composed query's whole matched count — Select All's "(n)". */
   total: number
+  /** Any export in flight — both download buttons go inert while it runs. */
   busy: boolean
+  /** Only the forms ZIP's download — Download Forms spins for it alone. */
+  formsBusy: boolean
   notice: string | null
   onToggle: (employeeId: string) => void
   onToggleAll: () => void
   onDownloadForms: () => void
-  onDownloadData: (format: ExportFormat) => void
+  /** Settles when the file is saved, so the export menu spins for the whole
+      download rather than until the promise hands the work off. Absent
+      where the board has no data export to offer. */
+  onDownloadData?: (format: ExportFormat) => Promise<void>
   onExit: () => void
 }
 
@@ -209,23 +215,22 @@ export function ReporteesBoard({
             <Button
               size="sm"
               variant="ghost"
-              busy={selection.busy}
+              busy={selection.formsBusy}
               disabled={selection.busy || selection.selectedCount === 0}
               data-tip={needsSelection ? 'Please select at least one employee' : undefined}
               onClick={selection.onDownloadForms}
             >
               Download Forms
             </Button>
-            <ExportMenuButton
-              label="Download Employee Data"
-              note="The ticked employees' data, downloaded as PDF, Excel or CSV."
-              disabled={selection.busy || selection.selectedCount === 0}
-              dataTip={needsSelection ? 'Please select at least one employee' : undefined}
-              onExport={(format) => {
-                selection.onDownloadData(format)
-                return Promise.resolve()
-              }}
-            />
+            {selection.onDownloadData !== undefined ? (
+              <ExportMenuButton
+                label="Download Employee Data"
+                note="The ticked employees' data, downloaded as PDF, Excel or CSV."
+                disabled={selection.busy || selection.selectedCount === 0}
+                dataTip={needsSelection ? 'Please select at least one employee' : undefined}
+                onExport={selection.onDownloadData}
+              />
+            ) : null}
             <span className="reportees-board__selection-spacer" />
             <Button size="sm" variant="ghost" onClick={selection.onExit}>
               <Icon name="close" size={12} /> Exit Selection

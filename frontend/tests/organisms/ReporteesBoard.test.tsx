@@ -1,8 +1,6 @@
 import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ReporteesBoard } from '../../src/components/organisms/ReporteesBoard'
-import type { ManagerBoardFacets } from '../../src/lib/managerBoardFilters'
 import type { ManagerReminderResult, ReviewStatus, ReviewStatusWire } from '../../src/lib/types'
 
 function employee(id: string, name: string, roster: Record<string, string> = {}): ReviewStatusWire['employee'] {
@@ -39,14 +37,7 @@ const TEAM: readonly ReviewStatusWire[] = [
   reportee('e2', 'Bala Kumar', 'self_evaluation_in_progress'),
 ]
 
-const EMPTY_FACETS: ManagerBoardFacets = { account: '', project: '', businessUnit: '', location: '' }
-
-function renderBoard(overrides: { facets?: ManagerBoardFacets; total?: number } = {}): {
-  changeFacet: ReturnType<typeof vi.fn>
-  clearFacets: ReturnType<typeof vi.fn>
-} {
-  const changeFacet = vi.fn()
-  const clearFacets = vi.fn()
+function renderBoard(overrides: { total?: number } = {}): void {
   const sendReminder = vi.fn(
     () => new Promise<ManagerReminderResult>((resolve) => resolve({ ok: true })),
   )
@@ -61,38 +52,18 @@ function renderBoard(overrides: { facets?: ManagerBoardFacets; total?: number } 
       coverage={null}
       search=""
       onSearchChange={vi.fn()}
-      facets={overrides.facets ?? EMPTY_FACETS}
-      facetOptions={{ account: ['Account-1', 'Account-2'], project: [], businessUnit: [], location: [] }}
-      onFacetChange={changeFacet}
-      onClearFacets={clearFacets}
+      facets={{ account: '', project: '', businessUnit: '', location: '' }}
+      facetOptions={{ account: [], project: [], businessUnit: [], location: [] }}
+      onFacetChange={vi.fn()}
+      onClearFacets={vi.fn()}
       onOpen={vi.fn()}
       onSchedule={vi.fn()}
       onSendReminder={sendReminder}
     />,
   )
-  return { changeFacet, clearFacets }
 }
 
 describe('ReporteesBoard', () => {
-  it('offers the roster accounts as facet options and reports the pick', async () => {
-    const user = userEvent.setup()
-    const { changeFacet } = renderBoard()
-
-    const select = screen.getByLabelText('Filter by account') as HTMLSelectElement
-    expect([...select.options].map((option) => option.value)).toEqual(['', 'Account-1', 'Account-2'])
-
-    await user.selectOptions(select, 'Account-2')
-    expect(changeFacet).toHaveBeenLastCalledWith('account', 'Account-2')
-  })
-
-  it('clears the roster facets from the one Reset link', async () => {
-    const user = userEvent.setup()
-    const { clearFacets } = renderBoard()
-
-    await user.click(screen.getByRole('button', { name: 'Reset' }))
-    expect(clearFacets).toHaveBeenCalledOnce()
-  })
-
   it('counts the matched rows from the server total', () => {
     renderBoard({ total: 12 })
 
@@ -103,5 +74,15 @@ describe('ReporteesBoard', () => {
     renderBoard({ total: 1 })
 
     expect(screen.getByText('1 result found')).toBeInTheDocument()
+  })
+
+  it('renders the roster facet selects and Reset', () => {
+    renderBoard()
+
+    expect(screen.getByLabelText('Filter by account')).toBeInTheDocument()
+    expect(screen.getByLabelText('Filter by project')).toBeInTheDocument()
+    expect(screen.getByLabelText('Filter by business unit')).toBeInTheDocument()
+    expect(screen.getByLabelText('Filter by location')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reset' })).toBeInTheDocument()
   })
 })

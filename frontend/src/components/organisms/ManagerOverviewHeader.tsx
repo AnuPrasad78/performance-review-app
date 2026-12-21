@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import clockIcon from '../../assets/clock.svg'
 import warningTriangleIcon from '../../assets/warning-triangle.svg'
+import { HeroLead } from './HeroHeader'
 import { formatIsoDate } from '../../lib/dates'
 import { greetingFor } from '../../lib/greeting'
 import type { DelegatedReviewWire, ReviewStatus, ReviewStatusWire } from '../../lib/types'
@@ -12,6 +13,9 @@ export interface ManagerOverviewHeaderProps {
   /** The page's tab buttons, rendered between the donut cards and the
       filter zone — the page owns them, the header only places the row. */
   toolbar?: ReactNode
+  /** The board the frame bottoms out with — the page renders it, the header
+      only places it inside the white frame. */
+  children?: ReactNode
   /** The page's status notice (the delegation strip), placed between the
       greeting and the donut cards — the page owns it, the header only
       places it. */
@@ -38,20 +42,69 @@ export interface OverviewDonutSegment {
   readonly color: string
 }
 
-/** The donut segment colors — the teal ramp the design review settled on:
-    Emids Teal for "in flight", Teal Deep for "waiting on a person", Surgeon
-    Green for "done", Teal Light for "not started". They read on the white
+/** The glass progress card the manager hero bands carry at their right edge —
+    the submitted count over the team size, the bar, and the due/remaining
+    lines. Shared by the team overview and the Manager Overview page, which
+    only differ in the label wording. */
+export function HeroProgressCard({
+  label,
+  submitted,
+  total,
+  dueDate,
+}: {
+  label: string
+  submitted: number
+  total: number
+  dueDate: string | null
+}) {
+  const percent = total === 0 ? 0 : Math.round((submitted / total) * 100)
+  return (
+    <div className="mgr-overview__progress">
+      <div className="mgr-overview__progress-head">
+        <b>{label}</b>
+        <b>
+          {submitted} / {total}
+        </b>
+      </div>
+      <div
+        role="img"
+        aria-label={`${percent} percent submitted`}
+        className="mgr-overview__progress-track"
+      >
+        <div className="mgr-overview__progress-fill" style={{ width: `${percent}%` }} />
+      </div>
+      <b className="mgr-overview__progress-pct">{percent}%</b>
+      {dueDate !== null ? (
+        <span className="mgr-overview__progress-due">
+          <img aria-hidden="true" src={clockIcon} width={16} height={16} alt="" />
+          Manager reviews due <b>{formatIsoDate(dueDate.slice(0, 10))}</b>
+        </span>
+      ) : null}
+      <span className="mgr-overview__progress-note">
+        <img aria-hidden="true" src={warningTriangleIcon} width={16} height={16} alt="" />
+        <b>
+          {total - submitted} employee{total - submitted === 1 ? '' : 's'}
+        </b>{' '}
+        still to submit
+      </span>
+    </div>
+  )
+}
+
+/** The donut segment colors — the Frame 56 palette: amber for "waiting on
+    a person", blue for "in flight", green for "done". They read on the white
     cards, so they keep the mock's own fills rather than tag washes. */
-export const TEAL = '#47A2B0'
-export const TEAL_DEEP = '#2A7682'
-export const GREEN = '#45BDA0'
-const TEAL_LIGHT = '#ABC7CA'
+export const AMBER = '#DA8A03'
+export const BLUE = '#2889C2'
+export const GREEN = '#46B06D'
+/** A donut with nothing to slice yet reads as one quiet fill. */
+const EMPTY_FILL = '#ABC7CA'
 /** The thin wedges between segments and the donut centre — warm white, the
     card's paper tone, so the ring reads as cut out of the card. */
 const WARM_WHITE = '#F2F2F0'
 /** The wedge width as a share of the ring's sweep — one per segment
     boundary, including the wrap back to twelve o'clock. */
-const DONUT_GAP_PCT = 0.9
+const DONUT_GAP_PCT = 0
 
 /** The dashboard header above the manager's boards: the greeting with the
     self-eval progress card, the three donut cards (your reviews, the
@@ -63,6 +116,7 @@ export function ManagerOverviewHeader({
   managerName,
   toolbar,
   notice,
+  children,
   reportees,
   delegated,
   dueDate,
@@ -120,7 +174,6 @@ export function ManagerOverviewHeader({
 
   const total = reportees.length
   const submitted = counts.waitingYou + counts.inYourReview + counts.reviewed
-  const submittedPercent = Math.round((submitted / total) * 100)
 
   const tiles: readonly { key: string; label: string; count: number; statuses: readonly ReviewStatus[] | null }[] = [
     { key: 'everyone', label: 'Everyone', count: total, statuses: null },
@@ -142,84 +195,56 @@ export function ManagerOverviewHeader({
   ]
 
   return (
-    <section className="mgr-overview" aria-label="Review cycle overview">
-      <div className="mgr-overview__top">
-        <div className="mgr-overview__intro">
-          <h1>{greeting}</h1>
-          <p>Get an overview of your team's review progress and sign-off status.</p>
-        </div>
-        <div className="mgr-overview__progress">
-          <div className="mgr-overview__progress-head">
-            <b>Submitted self-evaluations</b>
-            <b>
-              {submitted} / {total}
-            </b>
-          </div>
-          <div
-            role="img"
-            aria-label={`${submittedPercent} percent submitted`}
-            className="mgr-overview__progress-track"
-          >
-            <div className="mgr-overview__progress-fill" style={{ width: `${submittedPercent}%` }} />
-          </div>
-          <b className="mgr-overview__progress-pct">{submittedPercent}%</b>
-          {dueDate !== null ? (
-            <span className="mgr-overview__progress-due">
-              <img aria-hidden="true" src={clockIcon} width={16} height={16} alt="" />
-              Manager reviews due <b>{formatIsoDate(dueDate.slice(0, 10))}</b>
-            </span>
-          ) : null}
-          <span className="mgr-overview__progress-note">
-            <img aria-hidden="true" src={warningTriangleIcon} width={16} height={16} alt="" />
-            <b>
-              {total - submitted} employee{total - submitted === 1 ? '' : 's'}
-            </b>{' '}
-            still to submit
-          </span>
-        </div>
-      </div>
-      {notice !== undefined ? notice : null}
-      <div className="mgr-overview__cards">
-        <DonutCard
-          title="Your reviews"
-          ariaLabel="Your reviews"
-          centerTop={`${counts.reviewed}/${submitted}`}
-          centerSub="reviewed"
-          segments={[
-            { name: 'Awaiting your review', count: counts.waitingYou, color: TEAL_DEEP },
-            { name: 'Review in progress', count: counts.inYourReview, color: GREEN },
-            { name: 'Review completed', count: counts.reviewed, color: TEAL },
-          ]}
-        />
-        <DonutCard
-          title="Employee self-evaluation status"
-          ariaLabel="Employee self-evaluation status"
-          centerTop={String(total)}
-          centerSub="employees"
-          segments={[
-            { name: 'Yet to start', count: counts.notStarted, color: TEAL_LIGHT },
-            { name: 'In progress', count: counts.selfInProgress, color: TEAL },
-            { name: 'Submitted to you', count: submitted, color: TEAL_DEEP },
-          ]}
-        />
-        {delegated.length > 0 ? (
+    <>
+      <header className="hero" aria-label="Review cycle overview">
+        <HeroLead greeting={greeting} title="My Team Annual Review" />
+        <HeroProgressCard label="Submitted self-evaluations" submitted={submitted} total={total} dueDate={dueDate} />
+      </header>
+      <div className="mgr-frame">
+        <div className="mgr-overview__summary">
+        {notice !== undefined ? notice : null}
+        <div className="mgr-overview__cards">
           <DonutCard
-            title="Delegated to me"
-            ariaLabel="Delegated to me"
-            centerTop={String(delegated.length)}
-            centerSub="delegated"
+            title="Your reviews"
+            ariaLabel="Your reviews"
+            centerTop={`${counts.reviewed}/${submitted}`}
+            centerSub="reviewed"
             segments={[
-              { name: 'Awaiting review', count: delegatedCounts.toReview, color: TEAL_DEEP },
-              { name: 'Review in progress', count: delegatedCounts.inReview, color: GREEN },
-              { name: 'Review completed', count: delegatedCounts.reviewed, color: TEAL },
+              { name: 'Awaiting your review', count: counts.waitingYou, color: AMBER },
+              { name: 'Review in progress', count: counts.inYourReview, color: BLUE },
+              { name: 'Review completed', count: counts.reviewed, color: GREEN },
             ]}
           />
-        ) : null}
+          <DonutCard
+            title="Employee self-evaluation status"
+            ariaLabel="Employee self-evaluation status"
+            centerTop={String(total)}
+            centerSub="employees"
+            segments={[
+              { name: 'Yet to start', count: counts.notStarted, color: AMBER },
+              { name: 'In progress', count: counts.selfInProgress, color: BLUE },
+              { name: 'Submitted to you', count: submitted, color: GREEN },
+            ]}
+          />
+          {delegated.length > 0 ? (
+            <DonutCard
+              title="Delegated to me"
+              ariaLabel="Delegated to me"
+              centerTop={String(delegated.length)}
+              centerSub="delegated"
+              segments={[
+                { name: 'Awaiting review', count: delegatedCounts.toReview, color: AMBER },
+                { name: 'Review in progress', count: delegatedCounts.inReview, color: BLUE },
+                { name: 'Review completed', count: delegatedCounts.reviewed, color: GREEN },
+              ]}
+            />
+          ) : null}
+        </div>
       </div>
-      {toolbar !== undefined ? <div className="mgr-overview__toolbar">{toolbar}</div> : null}
-      {filtersShown ? (
-        <>
-          <div className="mgr-overview__tiles">
+        {toolbar !== undefined ? <div className="mgr-overview__toolbar">{toolbar}</div> : null}
+        <div className="mgr-overview__board">
+          {filtersShown ? (
+            <div className="mgr-overview__tiles">
             {tiles.map((tile) => {
               const active =
                 tile.statuses === null
@@ -238,10 +263,12 @@ export function ManagerOverviewHeader({
                 </button>
               )
             })}
-          </div>
-        </>
-      ) : null}
-    </section>
+            </div>
+          ) : null}
+          {children}
+        </div>
+      </div>
+    </>
   )
 }
 
@@ -252,16 +279,22 @@ function tileMatches(tile: readonly ReviewStatus[], active: readonly ReviewStatu
 export function DonutCard({
   title,
   ariaLabel,
-  centerTop,
-  centerSub,
+  centerTop = '',
+  centerSub = '',
   segments,
+  variant,
 }: {
   title: string
   ariaLabel: string
-  centerTop: string
-  centerSub: string
+  centerTop?: string
+  centerSub?: string
   segments: readonly OverviewDonutSegment[]
+  /** 'lg' — the Manager Overview's 150px ring with no centre counts, the
+      Frame 70 spec; the team cards keep the default 125px labelled ring. */
+  variant?: 'lg'
 }) {
+  const modifiers = variant === 'lg' ? ' mgr-overview__card--lg' : ''
+  const donutModifiers = variant === 'lg' ? ' mgr-overview__donut--lg' : ''
   const filled = segments.reduce((sum, segment) => sum + segment.count, 0)
   const stops: string[] = []
   if (filled > 0) {
@@ -280,18 +313,18 @@ export function DonutCard({
     }
   }
   return (
-    <div className="mgr-overview__card">
+    <div className={`mgr-overview__card${modifiers}`}>
       <b className="mgr-overview__card-title">{title}</b>
       <div className="mgr-overview__card-body">
         <div
           role="img"
           aria-label={ariaLabel}
-          className="mgr-overview__donut"
-          style={{ background: filled === 0 ? TEAL_LIGHT : `conic-gradient(${stops.join(',')})` }}
+          className={`mgr-overview__donut${donutModifiers}`}
+          style={{ background: filled === 0 ? EMPTY_FILL : `conic-gradient(${stops.join(',')})` }}
         >
           <div className="mgr-overview__donut-hole">
-            <b>{centerTop}</b>
-            <span>{centerSub}</span>
+            {centerTop !== '' ? <b>{centerTop}</b> : null}
+            {centerSub !== '' ? <span>{centerSub}</span> : null}
           </div>
         </div>
         <div className="mgr-overview__legend">

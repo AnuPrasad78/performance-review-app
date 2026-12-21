@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../atoms/Button'
-import { Icon } from '../atoms/Icon'
 import { useAuth } from '../../state/AuthContext'
-import { initialsOf, sessionProfileFor, ROLE_LABELS } from '../../lib/authUsers'
+import { initialsOf, sessionProfileFor } from '../../lib/authUsers'
 import type { Employee } from '../../lib/types'
 import { formatIsoDate } from '../../lib/dates'
 import { firstValue } from '../../lib/employeeTitles'
@@ -43,7 +42,6 @@ export function SessionMenu({ profile: profileProp }: SessionMenuProps) {
   if (session === null) return null
 
   const profile = profileProp ?? sessionProfileFor(session.email)
-  const employeeId = profile?.employeeId ?? ROLE_LABELS[session.role]
   const popoverFields =
     profile === null
       ? []
@@ -73,15 +71,7 @@ export function SessionMenu({ profile: profileProp }: SessionMenuProps) {
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        {/* the atom scales icons 0.8x; 20 lands at the spec's 16px */}
-        <span className="avatar avatar--profile-icon" aria-hidden="true">
-          <Icon name="user" size={26} />
-        </span>
-        <span className="session-chip__text">
-          <span className="session-chip__name">{initialsOf(session.name)}</span>
-          <span className="session-chip__id">{employeeId}</span>
-        </span>
-        <Icon name="chevron-down" size={20} />
+        <span className="avatar avatar--profile-icon">{initialsOf(session.name)}</span>
       </button>
       {open ? (
         <div className="session-popover" role="dialog" aria-label="Session details">

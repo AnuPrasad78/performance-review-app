@@ -1142,7 +1142,7 @@ a { color: var(--teal-deep); }
 .commitments__action:active { transform: translateY(0.8px); }
 .commitments__header .field__label { margin: 0 0 4.8px; }
 .commitments__cell { display: flex; flex-direction: column; gap: 4.8px; min-width: 0; }
-.commitments__row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14.4px; align-items: start; max-width: 94%; }
+.commitments__row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14.4px; align-items: start; width: 94%; margin-inline: auto; }
 .commitments__row .textarea { field-sizing: content; }
 /* the commitments' Add more, to the mock's spec: a transparent 110x42
    outlined button on the brand teal, 8px radius */

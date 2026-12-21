@@ -76,28 +76,10 @@
 .theme-manager .drawer__group .nav-item--group { border-left: none; }
 .theme-manager .drawer__submenu .nav-item--sub.is-active { color: var(--teal-deep); background: var(--wash); border-radius: 10px; }
 
-/* the same spec treatment carries into the header nav — pill rounds on the
-   wash, no ui.md left border. The rules hang off the nav's own class, not
-   the page's theme wrapper: the dashboard wrap renders the manager shell
-   outside .theme-manager, and its chrome must read the same. */
-.header-nav--manager .header-nav__item {
-  border-radius: 10px;
-  padding: 8px 14px;
-  font-size: 14px;
-  /* every item carries the 1px so the hover/active states never resize it */
-  border: 1px solid transparent;
-}
-.header-nav--manager .header-nav__item:hover {
-  background: var(--surface);
-  color: var(--teal-deep);
-}
-.header-nav--manager .header-nav__item.is-active {
-  background: var(--surface);
-  color: var(--teal-deep);
-}
-
-/* avatar — circle on the wash, teal initials (spec: 42px panels, round) */
-.theme-manager .avatar {
+/* avatar — circle on the wash, teal initials (spec: 42px panels, round).
+   The brand bar's initials chip keeps the Frame 3 spec on both themes, so
+   the session avatar is excluded from the theme's recolour. */
+.theme-manager .avatar:not(.avatar--profile-icon) {
   background: var(--wash);
   color: var(--teal-deep);
   border-radius: 50%;
@@ -200,7 +182,7 @@
 
 .theme-manager {
   background: linear-gradient(180deg, rgba(8, 24, 32, 0.86) 0%, rgba(8, 24, 32, 0.92) 46.36%, rgba(8, 24, 32, 0.91) 103.03%),
-    url('../assets/manager-backdrop.jpg') center 35% / cover no-repeat fixed;
+    url('../assets/business-team.webp') center 35% / cover no-repeat fixed;
 }
 .theme-manager .hero-page {
   min-height: auto;
@@ -214,7 +196,7 @@
   box-shadow: none;
   overflow: visible;
 }
-.theme-manager .hero-card__body { gap: 18px; padding: 28px clamp(16px, 4vw, 44px) 60px; }
+.theme-manager .hero-card__body { gap: 18px; }
 
 /* 8. Tables — hairline rows, canvas-striping heads, wash hover */
 .theme-manager .table th {
@@ -378,7 +360,8 @@
   outline-offset: 0;
 }
 
-/* the away-cover strip (§3.1.4): wash band, bold lead, actions right */
+/* the away-cover strip (Frame 56's status bar): wash band, bold lead,
+   actions right */
 .theme-manager .coverage-strip {
   display: flex;
   gap: 16px;
@@ -387,24 +370,19 @@
   border-style: solid;
   border-color: #3b82c4;
   border-width: 1px 1px 1px 4px;
-  border-radius: 16px;
+  border-radius: 8px;
   padding: 14px 16px;
   font-size: 14px;
-  /* the overview column's 52px gap already gives the strip its top spacing;
-     the cards below want only 24px, so pull the extra 28 back */
-  margin-top: 0;
-  margin-bottom: -28px;
 }
 .theme-manager .coverage-strip__icon { flex: none; }
-.theme-manager .coverage-strip__body { flex: 1 1 auto; display: grid; gap: 4px; }
-.theme-manager .coverage-strip__body > strong { font-size: 16px; line-height: 19.5px; font-weight: 700; color: #1d4a75; }
+.theme-manager .coverage-strip__body { flex: 1 1 auto; display: grid; gap: 2px; }
+.theme-manager .coverage-strip__body > strong { font-size: 14px; line-height: 20px; font-weight: 700; color: #1d4a75; }
 .theme-manager .coverage-strip__body > span {
-  font-size: 14px;
-  line-height: 16.5px;
-  font-weight: 400;
-  color: #263e3e;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: #26363e;
 }
-.theme-manager .coverage-strip__body > span > strong { font-weight: 600; }
 .theme-manager .coverage-strip__actions {
   display: flex;
   gap: 8px;
@@ -731,54 +709,77 @@
    chips). The donut segments and their thin warm-white wedges ride the
    component's inline styles; the centre hole picks up the card's warm
    white here. */
-.theme-manager .mgr-overview {
+/* The overview header is the dashboard hero band itself — the employee
+   dashboard's .hero CSS (lead left, card right, the band's 42/32/52
+   breathing); it fills the manager column instead of capping at the
+   employee band's 800px, so the frame beneath stays aligned. */
+.theme-manager .hero {
+  width: 100%;
+  margin: 0;
+  /* the band sits inside the body's padding, so it carries no side inset of
+     its own — the body's clamp is the one margin line it shares with the
+     sheet content and the employee band */
+  padding: 42px 32px 52px;
+}
+
+/* The white frame under the hero band — the design's Frame 68: a column
+   carrying the delegation strip, the donut cards, the tab row, the status
+   tiles and the team board, square where it meets the band, 8px at the
+   bottom edge. The tab row sits right on the status tiles — the two read
+   as one control block — so the frame carries no row gap of its own; the
+   donut row's one breathing space rides its own margin. */
+.theme-manager .mgr-frame {
   display: flex;
   flex-direction: column;
-  gap: 52px;
+  justify-content: center;
+  align-items: stretch;
+  width: min(1024px, 100%);
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 20px;
+  background: #ffffff;
+  border-radius: 0 0 8px 8px;
 }
-.theme-manager .mgr-overview__top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 20px;
-  flex-wrap: wrap;
+.theme-manager .mgr-overview__summary {
+  margin-bottom: 54px;
 }
-.theme-manager .mgr-overview__intro {
-  /* basis 0 rather than the content width — the paragraph's 560px cap
-     otherwise overflows the row by a rounding hair and pushes the progress
-     card to wrap below the greeting */
-  flex: 1 1 0;
-  min-width: 0;
+/* the board zone — the status tiles and the data box connect: the tiles
+   give up their bottom edge and the box begins flush beneath them */
+.theme-manager .mgr-overview__board { display: flex; flex-direction: column; }
+/* the data box — the frame's bottom block: white, hairline border, square
+   where it meets the tiles, 16px at the bottom corners, 24px padding */
+.theme-manager .mgr-overview__board > .card {
+  box-sizing: border-box;
+  padding: 24px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 0 0 16px 16px;
 }
-.theme-manager .mgr-overview__intro h1 {
-  font-size: 32px;
-  letter-spacing: -0.01em;
+/* The hero lead keeps the dashboard hero's typography on the dark band —
+   the theme's base h1 scale and darker --green are tuned for white cards. */
+.theme-manager .hero__lead { --green: #45bda0; }
+.theme-manager .hero__title {
+  font-size: 40px;
+  font-weight: 500;
+  letter-spacing: normal;
   color: #ffffff;
-  margin: 0;
-}
-.theme-manager .mgr-overview__intro p {
-  margin: 10px 0 0;
-  font-size: 14px;
-  color: #e3ecee;
-  max-width: 560px;
 }
 .theme-manager .mgr-overview__progress {
   width: 409px;
   flex: none;
   box-sizing: border-box;
   padding: 20px;
-  border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
   background: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   box-shadow:
     0 8px 10px -6px rgba(0, 0, 0, 0.1),
     0 20px 25px -5px rgba(0, 0, 0, 0.1);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 0;
   color: #ffffff;
 }
 .theme-manager .mgr-overview__progress-head {
@@ -787,17 +788,18 @@
   justify-content: space-between;
   gap: 8px;
 }
-.theme-manager .mgr-overview__progress-head > b { font-size: 14px; font-weight: 700; line-height: 17.88px; }
+.theme-manager .mgr-overview__progress-head > b { font-size: 14px; font-weight: 700; line-height: 18px; }
 .theme-manager .mgr-overview__progress-head > b:last-child { font-size: 22px; line-height: 1.2; }
 .theme-manager .mgr-overview__progress-pct {
   align-self: flex-end;
   font-size: 12px;
   font-weight: 400;
-  line-height: 16.5px;
-  margin-top: -4px;
+  line-height: 16px;
+  margin: 4px 0 8px;
 }
 .theme-manager .mgr-overview__progress-track {
   height: 8px;
+  margin-top: 8px;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.3);
   overflow: hidden;
@@ -805,7 +807,7 @@
 .theme-manager .mgr-overview__progress-fill {
   height: 100%;
   border-radius: 4px;
-  background:#47a2b0;
+  background:#3AA6B5;
 }
 .theme-manager .mgr-overview__progress-note,
 .theme-manager .mgr-overview__progress-due {
@@ -815,7 +817,7 @@
 }
 .theme-manager .mgr-overview__progress-note img,
 .theme-manager .mgr-overview__progress-due img { flex: none; }
-.theme-manager .mgr-overview__progress-note { font-size: 12px; font-weight: 400; line-height: 1.2; }
+.theme-manager .mgr-overview__progress-note { font-size: 12px; font-weight: 400; line-height: 1.2; margin-top: 12px; }
 .theme-manager .mgr-overview__progress-note b { font-weight: 700; }
 .theme-manager .mgr-overview__progress-due {
   font-size: 12px;
@@ -825,30 +827,35 @@
 }
 .theme-manager .mgr-overview__progress-due b { font-weight: 700; }
 
-/* the tab row under the cards — an 80px band with the buttons bottom-set
-   16px up, left tabs together and the teal setup action at the right */
+/* the tab row — Frame 59: the segmented toggle left, the teal setup action
+   at the right, 16px of air under the row */
 .theme-manager .mgr-overview__tabs {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 80px;
-  box-sizing: border-box;
   padding-bottom: 16px;
-  padding-top: 16px;
 }
 .theme-manager .mgr-overview__tabs-group {
   display: flex;
   /* the two tabs are one segmented control — the teal active segment and
-     the near-black inactive one sit flush, each rounding its outer edge */
+     the white inactive one sit flush, each rounding its outer edge */
   gap: 0;
+  border-radius: 12px;
 }
 .theme-manager .mgr-overview__tabs .mgr-overview__tabs-group .btn {
-  border: none;
-  height: 48px;
+  height: 38px;
   box-sizing: border-box;
-  padding: 12px;
+  padding: 8px 16px;
   gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.theme-manager .mgr-overview__tabs .mgr-overview__tabs-group .btn img {
+  width: 20px;
+  height: 20px;
 }
 .theme-manager .mgr-overview__tabs .mgr-overview__tabs-group .btn:first-child {
   border-radius: 12px 0 0 12px;
@@ -859,76 +866,85 @@
 .theme-manager .mgr-overview__tabs .mgr-overview__tabs-group .btn--primary {
   background: #47a2b0;
   border-color: #47a2b0;
+  color: #ffffff;
 }
 .theme-manager .mgr-overview__tabs .mgr-overview__tabs-group .btn--ghost {
-  background: #0e0e0e;
-  border: 1px solid #0f4c6c;
+  background: #ffffff;
+  border: 1px solid rgba(14, 14, 14, 0.1);
+  color: rgba(14, 14, 14, 0.7);
 }
 .theme-manager .mgr-overview__tabs .mgr-overview__tabs-group .btn--ghost:hover:not(:disabled) {
-  background: #0e0e0e;
-  border-color: #1a6b96;
+  background: var(--wash);
+  border-color: rgba(14, 14, 14, 0.1);
+  color: rgba(14, 14, 14, 0.7);
 }
-/* the tab row's own 16px bottom padding is the filter tiles' spacing — the
-   column's 52px gap would double it; below, the page-stack's 14.4px gap is
-   pulled back so the tiles sit flush on the board card */
-.theme-manager .mgr-overview__tiles { margin-top: -52px; margin-bottom: -14.4px; }
-.theme-manager .mgr-overview__tabs .btn {
+/* the setup action sits on its own at the right — same type as the tabs,
+   a touch taller, 8px radius */
+.theme-manager .mgr-overview__tabs > .btn {
   height: 40px;
   box-sizing: border-box;
   padding: 8px 16px;
   border-radius: 8px;
-  font-size: 16px;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
   line-height: 20px;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
   white-space: nowrap;
 }
-/* the inactive tab and, until it turns teal, the locked setup action sit on
-   the dark hero backdrop — the white card ghost recipe would blind there */
-.theme-manager .mgr-overview__tabs .btn--ghost {
-  background: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.2);
+.theme-manager .mgr-overview__tabs > .btn img {
+  width: 20px;
+  height: 20px;
 }
-.theme-manager .mgr-overview__tabs .btn--ghost:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.22);
-  border-color: rgba(255, 255, 255, 0.35);
+.theme-manager .mgr-overview__tabs > .btn--primary {
+  background: #47a2b0;
+  border-color: #47a2b0;
   color: #ffffff;
 }
 .theme-manager .mgr-overview__tabs .btn:disabled {
-  background: rgba(255, 255, 255, 0.14);
-  color: rgba(255, 255, 255, 0.55);
-  border-color: rgba(255, 255, 255, 0.2);
+  background: #ffffff;
+  color: rgba(14, 14, 14, 0.35);
+  border-color: rgba(14, 14, 14, 0.1);
 }
 
+/* the summary stack — Frame 56: the delegation strip and the donut cards
+   row, 24px apart inside the frame's wider breathing */
+.theme-manager .mgr-overview__summary {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 24px;
+}
 .theme-manager .mgr-overview__cards {
-  display: grid;
-  /* auto-fit collapses the empty third track when the delegated card is
-     hidden, so the remaining two split the row evenly */
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 18px;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
 }
 .theme-manager .mgr-overview__card {
-  background: var(--surface);
+  flex: 1 1 0;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.1);
   color: #14252b;
-  border-radius: 18px;
-  padding: 22px 24px;
+  border-radius: 16px;
+  box-sizing: border-box;
+  padding: 20px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   min-width: 0;
 }
-.theme-manager .mgr-overview__card-title { font-size: 14px; font-weight: 700; }
+.theme-manager .mgr-overview__card-title { font-size: 14px; line-height: 20px; font-weight: 600; color: #1c2b33; }
 .theme-manager .mgr-overview__card-body {
   flex: 1;
   display: flex;
   align-items: center;
   gap: 20px;
+  padding-top: 16px;
 }
 .theme-manager .mgr-overview__donut {
-  width: 130px;
-  height: 130px;
+  width: 125px;
+  height: 125px;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -936,8 +952,8 @@
   flex: none;
 }
 .theme-manager .mgr-overview__donut-hole {
-  width: 92px;
-  height: 92px;
+  width: 87px;
+  height: 87px;
   border-radius: 50%;
   background: #f2f2f0;
   display: flex;
@@ -951,7 +967,7 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
 }
 .theme-manager .mgr-overview__legend-row {
@@ -968,64 +984,67 @@
   flex: none;
 }
 
-/* the status tiles are the board's filters — dark glass chips on the hero,
-   the active one flipping to a white panel */
+/* the status tiles — Frame 60: a row of tiles that open onto the board
+   below (no bottom edge), the active one tinted teal */
 .theme-manager .mgr-overview__tiles {
   display: flex;
-  flex-wrap: nowrap;
+  align-items: flex-start;
 }
 .theme-manager .mgr-overview__tile {
   flex: 1 1 0;
-  min-width: 0;
-  height: 116px;
+  min-width: 140px;
+  height: 100px;
   box-sizing: border-box;
-  /* the tiles cap the hero: rounded only where they meet the dark backdrop,
-     square where they meet the white board card below */
+  border-style: solid;
+  border-width: 1px 1px 0 1px;
+  border-color: rgba(0, 0, 0, 0.1);
   border-radius: 16px 16px 0 0;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-  padding: 14px 12px;
+  background: #ffffff;
+  color: #14252b;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 12px;
   font: inherit;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
   transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
-/* hover deepens the glass itself — same translucent white raised 8% → 16% */
 .theme-manager .mgr-overview__tile:hover:not(.mgr-overview__tile--active) {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.16);
+  background: var(--wash);
+  border-color: rgba(0, 0, 0, 0.1);
 }
 .theme-manager .mgr-overview__tile--active {
-  background: #ffffff;
-  border-color: #ffffff;
-  color: #14252b;
+  background: rgba(71, 162, 176, 0.08);
+  border-color: rgba(71, 162, 176, 0.56);
+  color: #47a2b0;
 }
 .theme-manager .mgr-overview__tile-num {
-  font-size: 32px;
-  font-weight: 400;
-  line-height: 1;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 32px;
+  color: rgba(14, 14, 14, 0.8);
+  flex: 1 1 auto;
+}
+.theme-manager .mgr-overview__tile--active .mgr-overview__tile-num {
+  font-weight: 700;
+  color: #47a2b0;
 }
 .theme-manager .mgr-overview__tile-label {
   font-size: 14px;
   font-weight: 400;
-  color: rgba(255, 255, 255, 0.75);
+  line-height: 120%;
+  color: #0e0e0e;
 }
-.theme-manager .mgr-overview__tile--active .mgr-overview__tile-label { color: #33454c; }
+.theme-manager .mgr-overview__tile--active .mgr-overview__tile-label {
+  font-weight: 600;
+  color: #47a2b0;
+}
 
 /* the team board's filter row — facets and Reset at the left, the search
-   and download at the right, inside the card's 24/16 breathing */
-/* the board card caps flush under the status tiles: square top corners
-   (the tiles own that edge), 16px at the bottom, 20px padding */
-.theme-manager .page-stack > .card:has(> .reportees-board__filters) {
-  border-radius: 0 0 16px 16px;
-  padding: 20px;
-}
+   and download at the right, directly on the frame */
 .theme-manager .reportees-board__filters {
   display: flex;
   align-items: center;
@@ -1051,9 +1070,9 @@
   box-sizing: border-box;
   padding: 8px;
   border-radius: 8px;
-  border: 1px solid var(--line-grey);
+  border: 1px solid rgba(14, 14, 14, 0.1);
   background: var(--surface);
-  color: #14252b;
+  color: #0e0e0e;
 }
 .theme-manager .reportees-board__facet select {
   appearance: none;
@@ -1075,7 +1094,7 @@
   outline: 2px solid var(--teal);
   outline-offset: 2px;
 }
-.theme-manager .reportees-board__facet svg { pointer-events: none; color: #14252b; }
+.theme-manager .reportees-board__facet svg { pointer-events: none; color: #0e0e0e; }
 .theme-manager .reportees-board__reset {
   border: none;
   background: none;
@@ -1090,27 +1109,28 @@
 .theme-manager .reportees-board__filters-side {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
-  flex: 2 1 0;
+  flex: 1 1 auto;
   min-width: 0;
 }
 .theme-manager .reportees-board__count {
-  margin: 0 0 4px;
   font-size: 14px;
   font-weight: 400;
   color:#5b6b7a;
 }
 .theme-manager .reportees-board__search-box {
-  flex: 1 1 auto;
-  min-width: 0;
+  /* the mock's 273px input — it yields first when the row runs out of room */
+  flex: 0 1 273px;
+  min-width: 160px;
   display: flex;
   align-items: center;
   gap: 8px;
   height: 38px;
   box-sizing: border-box;
-  padding: 8px;
+  padding: 6px 12px;
   border-radius: 8px;
-  border: 1px solid var(--line-grey);
+  border: 1px solid rgba(14, 14, 14, 0.12);
   background: var(--surface);
 }
 .theme-manager .reportees-board__search-box img { flex: none; }
@@ -1140,77 +1160,197 @@
 /* narrow rows: the top stacks, the donut cards drop to one column and the
    tiles grow to full width */
 @media (max-width: 900px) {
-  .theme-manager .mgr-overview__top { flex-direction: column; }
+  .theme-manager .hero { flex-direction: column; }
   .theme-manager .mgr-overview__progress { width: 100%; }
   .theme-manager .mgr-overview__cards { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
   .theme-manager .mgr-overview__tile { flex: 1 1 100%; min-height: 0; }
 }
+@media (max-width: 900px) {
+  .theme-manager .mgr-progress__row { flex-wrap: wrap; }
+  .theme-manager .mgr-progress__row-counts { flex-wrap: wrap; white-space: normal; row-gap: 8px; }
+}
 
-/* Manager Progress tab — the roll-up summary card and the per-manager rows.
-   The donut card reuses the overview header's classes and component. */
-.theme-manager .mgr-progress__summary-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+/* Manager Overview page — the team overview's structure: the hero band
+   inside the padded body, then the frame's cards on the backdrop. The donut
+   card reuses the overview header's classes in its large no-centre variant. */
+/* the band sits flush on the frame beneath it: no band tail, and the body's
+   child gap reads as zero for this page's two children */
+
+.theme-manager .hero-card__body:has(> .mgr-progress__hero) { gap: 0; }
+
+/* the large ring — Frame 70: 150px, no centre counts, the legend beside it */
+.theme-manager .mgr-overview__card--lg { gap: 16px; }
+.theme-manager .mgr-overview__card--lg .mgr-overview__card-body { gap: 32px; padding-top: 0; }
+.theme-manager .mgr-overview__donut--lg { width: 150px; height: 150px; }
+.theme-manager .mgr-overview__donut--lg .mgr-overview__donut-hole { width: 105px; height: 105px; }
+.theme-manager .mgr-overview__card--lg .mgr-overview__legend { flex: none; }
+
+/* the rows card — the Data frame: 24px padding, the plain title, hairline
+   rows; it rides the same 16px white-card rounding as the overview's cards */
+.theme-manager .mgr-progress__board {
+  box-sizing: border-box;
+  padding: 24px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 16px;
 }
-.theme-manager .mgr-progress__summary-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+.theme-manager .mgr-progress__board-title {
+  display: block;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 120%;
+  color: #0e0e0e;
 }
-.theme-manager .mgr-progress__summary-head span b:first-child { font-size: 24px; }
-.theme-manager .mgr-progress__summary-pct { font-size: 12px; }
-.theme-manager .mgr-progress__summary-track {
-  height: 10px;
-  border-radius: 5px;
-  background: #e4e9eb;
-  overflow: hidden;
-}
-.theme-manager .mgr-progress__summary-fill {
-  height: 100%;
-  border-radius: 5px;
-  background: #47a2b0;
-}
-.theme-manager .mgr-progress__summary-note { font-size: 13px; font-weight: 600; }
-.theme-manager .mgr-progress__summary-due { font-size: 12.5px; color: #4a5c63; }
+.theme-manager .mgr-progress__rows { display: block; }
+
 .theme-manager .mgr-progress__row {
-  display: grid;
-  grid-template-columns: minmax(200px, 1fr) auto;
-  gap: 16px;
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  padding: 14px 0;
-  border-bottom: 1px solid #e4e9eb;
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid #e6ebed;
 }
 .theme-manager .mgr-progress__row:last-child { border-bottom: none; }
 .theme-manager .mgr-progress__row-who {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 auto;
   min-width: 0;
 }
-.theme-manager .mgr-progress__row-who b { font-size: 14px; }
+.theme-manager .mgr-progress__row-av {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  background: #e8f1f3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  color: #4a6670;
+}
+.theme-manager .mgr-progress__row-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.theme-manager .mgr-progress__row-id b {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: #0e0e0e;
+}
 .theme-manager .mgr-progress__row-coverage {
   font-size: 12px;
   font-weight: 600;
   color: #47a2b0;
+  flex: none;
 }
-.theme-manager .mgr-progress__row-meta { font-size: 12px; color: #4a5c63; }
+.theme-manager .mgr-progress__row-meta {
+  font-size: 12px;
+  line-height: 16px;
+  color: #5f6f77;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .theme-manager .mgr-progress__row-counts {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 24px;
+  flex: none;
   font-size: 12px;
+  line-height: 16px;
+  color: rgba(14, 14, 14, 0.8);
   white-space: nowrap;
 }
+.theme-manager .mgr-progress__row-counts b { font-weight: 700; color: #26363e; }
 .theme-manager .mgr-progress__dot {
   display: inline-block;
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  margin-right: 5px;
+  margin-right: 4px;
   vertical-align: middle;
 }
-.theme-manager .mgr-progress__row-share { font-size: 12px; color: #4a5c63; }
+.theme-manager .mgr-progress__row-share { display: inline-flex; align-items: center; gap: 4px; }
+.theme-manager .mgr-progress__disc {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #47a2b0;
+}
+
+/* Meetings tab — the upcoming list: plain white card, uppercase column
+   heads, hairline rows (Frame 56). The grid is shared by the head and the
+   rows so the columns stay aligned; narrow panes scroll instead of wrap. */
+.theme-manager .meetings-card {
+  box-sizing: border-box;
+  padding: 20px;
+  background: #ffffff;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+/* 16px of air between the meetings page's cards */
+.theme-manager .page-stack > .meeting-scheduler { margin-top: 16px; }
+.theme-manager .page-stack > .meeting-scheduler + .meetings-card { margin-top: 16px; }
+.theme-manager .meetings-card__title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 20px;
+  color: #1c2b33;
+}
+.theme-manager .meetings-list { display: flex; flex-direction: column; overflow-x: auto; }
+.theme-manager .meetings-list__row {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) minmax(130px, 1fr) minmax(150px, 1.5fr) minmax(56px, auto) 65px;
+  column-gap: 20px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid #e6ebed;
+  min-width: 620px;
+}
+.theme-manager .meetings-list__row:last-child { border-bottom: none; }
+.theme-manager .meetings-list__row--head {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  text-transform: uppercase;
+  color: rgba(14, 14, 14, 0.8);
+}
+.theme-manager .meetings-list__row:not(.meetings-list__row--head) > b {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: #0e0e0e;
+}
+.theme-manager .meetings-list__row:not(.meetings-list__row--head) > span[role='cell'] {
+  font-size: 12px;
+  line-height: 16px;
+  color: rgba(14, 14, 14, 0.8);
+}
+.theme-manager .meetings-list__cancel {
+  height: 28px;
+  padding: 6px 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: #b4483e;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.theme-manager .meetings-list__cancel:hover:not(:disabled) {
+  background: var(--wash);
+  border-color: transparent;
+  color: #b4483e;
+}

@@ -205,14 +205,16 @@
    with square shoulders where the band meets it — both share the card's cap
    so the band never outgrows the sheet. */
 .hero {
-  /* the design's 800×250 main block on a 1440 canvas; smaller windows fall
-     back to the 95% full sheet */
-  width: min(95%, 800px);
-  margin: 16px auto 0;
+  /* the manager column's geometry exactly: full width up to the 1080px cap,
+     centered, no side margins — both dashboards read as one column. The
+     band's own side inset is the shared clamp so its text lines up with the
+     sheet's content in both views. */
+  width: min(80%, 1080px);
+  margin: 28px auto 0;
 }
 .hero-card {
   /* both share the band's cap so the sheet never outgrows the band */
-  width: min(95%, 800px);
+  width: min(80%, 1080px);
   margin: 0 auto 51.2px;
 
   background: #ffffff;
@@ -220,7 +222,7 @@
   overflow: hidden;
   box-shadow: 0 14.4px 38.4px rgba(8, 18, 16, 0.4);
 }
-.hero-card__body {  padding: 25.6px; display: flex; flex-direction: column; gap: 16px; }
+.hero-card__body {  padding: 28px clamp(16px, 4vw, 44px) 60px; display: flex; flex-direction: column; gap: 16px; }
 
 /* mandatory-note: the fill-out wizard's required-fields hint, above the steps rail */
 .mandatory-note {
@@ -241,23 +243,44 @@
   align-items: center;
   justify-content: space-between;
   gap: 12.8px;
-  padding: 0 25.6px;
+  padding: 0 32px;
   /* background: color-mix(in srgb, var(--canvas) 86%, transparent); */
-  background: rgba(242, 242, 240, 1);
+  background: #f2f1f0;
 
   backdrop-filter: blur(11.2px) saturate(1.2);
   -webkit-backdrop-filter: blur(11.2px) saturate(1.2);
   border-bottom: 0.8px solid var(--hairline);
 }
-.brand-bar__brand { display: flex; align-items: center; gap: 9.6px; min-width: 0; }
-.brand-bar__logo { height: 17.6px; display: block; }
-.brand-bar__label { font-family: 'Inter', var(--font); font-size: 22px; font-weight: 700; line-height: 1; color: var(--teal); white-space: nowrap; }
-.brand-bar__session { display: flex; align-items: center; }
+.brand-bar__brand { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.brand-bar__logo { height: 14px; display: block; }
+.brand-bar__label { font-family: 'Inter', var(--font); font-size: 16px; font-weight: 700; line-height: 19px; color: var(--teal); white-space: nowrap; }
+.brand-bar__session { display: flex; align-items: center; gap: 16px; }
+/* the bar's right-cluster shortcut (Frame 5): the teal outlined Meeting pill */
+.header-meeting {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 34px;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--teal);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--teal);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.header-meeting .icon { width: 20px; height: 20px; }
+.header-meeting:hover { background: var(--teal-wash); }
+.header-meeting.is-locked { cursor: not-allowed; color: rgba(14, 14, 14, 0.35); border-color: rgba(0, 0, 0, 0.1); }
 .brand-bar .header__session { position: static; }
 
 /* hero band — the lead anchors the left; the announcement/progress cards
-   cluster along the right edge. The mock's breathing: ~42px top, ~32px
-   sides, ~52px under the meta before the sheet. */
+   cluster along the right edge. The band's side inset is the same clamp the
+   sheet body uses, so band text and sheet content share one margin line in
+   both dashboards. */
 .hero {
   position: relative;
   display: flex;
@@ -265,7 +288,7 @@
   justify-content: space-between;
   align-items: flex-start;
   gap: 19.2px;
-  padding: 42px 32px 52px;
+  padding: 42px clamp(16px, 4vw, 44px) 52px;
   container-type: inline-size;
   color: #ffffff;
   border-radius: 6.4px 6.4px 0 0;
@@ -523,45 +546,34 @@
 /* session chip inside the hero */
 .hero .header__session { position: static; }
 
-/* profile chip — profile icon + name + employee id + chevron, matching the header */
+/* profile chip — the person glyph and the initials circle (Frame 5's right
+   cluster); the details live in the popover it opens */
 .session-chip {
   min-height: 0;
-  height: 46px;
-  padding: 4px 8px;
-  background: var(--surface);
-  border: 1px solid var(--hairline-2);
-  border-radius: 8px;
-  gap: 14px;
+  height: auto;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  gap: 16px;
+  color: rgba(14, 14, 14, 0.7);
 }
 .avatar--profile-icon {
-  color: var(--teal-deep);
-  background: var(--teal-wash);
-  width: 36px;
-  height: 36px;
+  color: #084536;
+  background: #eefaf7;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-}
-.session-chip:hover { background: var(--teal-wash); border-color: var(--teal-light); }
-.session-chip__text { display: flex; flex-direction: column; line-height: 1.2; align-items: flex-start; }
-.session-chip__name {
   font-family: 'Inter', var(--font);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.5;
-  color: var(--black);
-  white-space: nowrap;
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 19px;
 }
-.session-chip__id {
-  font-family: 'Inter', var(--font);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.5;
-  color: var(--ink-3);
-  white-space: nowrap;
-}
+.session-chip:hover { background: transparent; }
 
 /* employee & review details record panel */
 .session-record {
@@ -669,7 +681,7 @@
 }
 .drawer__submenu .nav-item--sub.is-active { color: var(--teal-deep); }
 
-.page-stack { display: flex; flex-direction: column; gap: 14.4px; }
+.page-stack { display: flex; flex-direction: column; }
 
 /* header nav — the drawer's sections inline across the brand bar at desktop
    widths; below 900px it yields to the drawer, and the drawer opener yields
@@ -677,8 +689,8 @@
 .header-nav {
   display: flex;
   align-items: center;
-  gap: 2.4px;
-  margin-left: 19.2px;
+  gap: 0;
+  margin-inline: auto;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -701,6 +713,50 @@
 }
 .header-nav__item:hover { background: var(--teal-wash); color: var(--teal-deep); }
 .header-nav__item.is-active { background: var(--teal-wash); color: var(--teal-deep); }
+/* the top-level rows carry Frame 5's full-height treatment — the bar's own
+   height, hairline-divided, the active one opening white with a teal rule
+   along its base. Dropdown menu rows keep the compact pill above. */
+.header-nav > .header-nav__item,
+.header-nav > .header-nav__group > .header-nav__item {
+  height: 56px;
+  box-sizing: border-box;
+  gap: 4px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 17px;
+  color: rgba(14, 14, 14, 0.8);
+  background: transparent;
+  border-radius: 0;
+  position: relative;
+}
+.header-nav > .header-nav__item > svg.icon,
+.header-nav > .header-nav__group > .header-nav__item > svg.icon {
+  width: 20px;
+  height: 20px;
+}
+.header-nav > .header-nav__item:hover,
+.header-nav > .header-nav__group > .header-nav__item:hover {
+  background: transparent;
+  color: var(--teal-deep);
+}
+.header-nav > .header-nav__item.is-active,
+.header-nav > .header-nav__group > .header-nav__item.is-active {
+  background: #ffffff;
+  color: var(--teal);
+  font-weight: 700;
+}
+.header-nav > .header-nav__item.is-active::after,
+.header-nav > .header-nav__group > .header-nav__item.is-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--teal);
+  border-radius: 1px;
+}
 .header-nav__group { position: relative; flex: none; }
 .header-nav__menu {
   position: absolute;
@@ -742,10 +798,9 @@
      keeps the photo glued to the page instead */
   .hero-page, .hero { background-attachment: scroll; }
 }
-/* phone: the session chip collapses to its avatar so the header stays balanced */
+/* phone: the session chip collapses to its initials circle so the header stays balanced */
 @media (max-width: 600px) {
-  .session-chip { padding: 4px; gap: 0; justify-content: center; }
-  .session-chip__text { display: none; }
+  .session-chip { padding: 0; gap: 0; justify-content: center; }
   .session-chip > svg { display: none; }
   .brand-bar { padding: 0 12.8px; }
   .hero { padding: 17.6px 14.4px 14.4px; gap: 12.8px; width: calc(100% - 19.2px); }

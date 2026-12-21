@@ -1,6 +1,7 @@
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Spinner } from './components/atoms/Spinner'
+import { Icon } from './components/atoms/Icon'
 import { AppShell, type NavSection } from './components/organisms/AppShell'
 import { BrandBar } from './components/organisms/BrandBar'
 import { AdminStoreProvider } from './state/AdminContext'
@@ -41,9 +42,11 @@ const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
 ]
 
 const MANAGER_NAV_SECTIONS: readonly NavSection[] = [
-  { to: '/dashboard', label: 'Self-evaluation', icon: 'user' },
-  { to: '/manager/reviews', label: 'Team submission', icon: 'chart' },
-  { to: '/manager/meetings', label: 'Meeting', icon: 'calendar' },
+  { to: '/dashboard', label: 'My Evaluation', icon: 'user-star' },
+  { to: '/manager/reviews', label: 'My Team', icon: 'team' },
+  // Meeting lives in the bar's right cluster (Frame 5); the drawer keeps the
+  // row for the below-900px regime.
+  { to: '/manager/meetings', label: 'Meeting', icon: 'calendar', headerHidden: true },
 ]
 
 /** The Meeting surface joins the locked regime before the manager window:
@@ -167,9 +170,26 @@ function ManagerShell({
     managesManagers === true
       ? [
           ...baseSections,
-          { to: '/manager/progress', label: 'Manager progress', icon: 'users' },
+          { to: '/manager/progress', label: 'Manager Overview', icon: 'network' },
         ]
       : baseSections
+  // The Meeting shortcut rides the bar's right cluster; the locked window's
+  // verdict mutes it with the same tooltip the drawer row carries.
+  const meetingShortcut = locked ? (
+    <span
+      className="header-meeting is-locked"
+      aria-disabled="true"
+      title={unlockNote ?? undefined}
+    >
+      <Icon name="plus" size={25} />
+      Meeting
+    </span>
+  ) : (
+    <NavLink to="/manager/meetings" className="header-meeting">
+      <Icon name="plus" size={25} />
+      Meeting
+    </NavLink>
+  )
   return (
     <SessionProfileProvider>
       <ManagerProfileBridge />
@@ -177,6 +197,7 @@ function ManagerShell({
         brandLabel="MyPerformance Hub"
         navSections={navSections}
         navClassName="header-nav--manager"
+        trailing={meetingShortcut}
       >
         {children}
       </AppShell>

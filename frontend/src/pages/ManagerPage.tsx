@@ -19,8 +19,6 @@ import { ReporteesBoard } from '../components/organisms/ReporteesBoard'
 import { DelegatedReviewsBoard } from '../components/organisms/DelegatedReviewsBoard'
 import { ManagerSubmissionView } from '../components/organisms/ManagerSubmissionView'
 import { ManagerOverviewHeader } from '../components/organisms/ManagerOverviewHeader'
-import type { ManagerBoardFacetKey, ManagerBoardFacets } from '../lib/managerBoardFilters'
-import { uniqueValues } from '../lib/managerBoardFilters'
 import { useDebouncedValue } from '../hooks/useDebounce'
 import { AssignCoverageModal, type CoverageDraft } from '../components/molecules/AssignCoverageModal'
 import { MeetingScheduler } from '../components/organisms/MeetingScheduler'
@@ -29,6 +27,8 @@ import { useManagerReportees } from '../hooks/useManagerReportees'
 import { fetchCycleSettings } from '../lib/api'
 import { formatIsoDate } from '../lib/dates'
 import type { ManagerWindowContext } from '../lib/managerWindow'
+import type { ManagerBoardFacetKey, ManagerBoardFacets } from '../lib/managerBoardFilters'
+import { uniqueValues } from '../lib/managerBoardFilters'
 import { saveTableExport, EXPORT_FORMATS, type ExportFormat } from '../lib/tableExport'
 import type { AppliedFilter } from '../lib/exportFilters'
 import { saveReviewsZip } from '../lib/reviewDownloads'
@@ -184,10 +184,9 @@ function ReviewsSection({
   }, [])
 
   // The board's status filter, driven by the panel's tiles: null is the
-  // whole team. The search word, the roster facet picks and the page ride
-  // the same server read — the board is served paged, so every narrowing
-  // happens server-side; the header's counts and facet lists still read the
-  // whole team from the unpaginated hook read.
+  // whole team. The search word and the page ride the same server read —
+  // the board is served paged, so every narrowing happens server-side; the
+  // header's counts still read the whole team from the unpaginated hook read.
   const [statusFilter, setStatusFilter] = useState<readonly ReviewStatus[] | null>(null)
   const [query, setQuery] = useState('')
   const [facets, setFacets] = useState<ManagerBoardFacets>({ account: '', project: '', businessUnit: '', location: '' })
@@ -290,7 +289,7 @@ function ReviewsSection({
 
   // Bulk download: the selection mode and its picks, plus the two export
   // reads' shared busy/notice state. Both downloads answer the board's own
-  // narrowing — the tile statuses, the search word, the facets — and, when
+  // narrowing — the tile statuses and the search word — and, when
   // the manager has ticked rows, only those; with none ticked the whole
   // filtered set is the answer. Select All is the all-matched mode, not a
   // page of ticks: the picks are every row the composed query matches (all
@@ -301,6 +300,9 @@ function ReviewsSection({
   const [allSelected, setAllSelected] = useState(false)
   const [deselectedIds, setDeselectedIds] = useState<ReadonlySet<string>>(new Set())
   const [exportBusy, setExportBusy] = useState(false)
+  /** Only the forms ZIP's own download — the bar's other button spins for it
+      alone, while exportBusy keeps both inert during any export. */
+  const [formsBusy, setFormsBusy] = useState(false)
   const [exportNotice, setExportNotice] = useState<string | null>(null)
 
   const exportFilters = {
@@ -370,71 +372,68 @@ function ReviewsSection({
     setExportNotice(null)
   }
 
+  /** The promise settles when the ZIP is saved, so the button's own spinner
+      runs for the whole download; exportBusy only holds the other button
+      inert while any export runs. */
   async function downloadForms(): Promise<void> {
     setExportBusy(true)
+    setFormsBusy(true)
     setExportNotice(null)
-    const picked = await downloadIds()
-    if (picked === null) {
+    try {
+      const picked = await downloadIds()
+      if (picked === null) return
+      const result = await fetchReporteeExportForms({ ...exportFilters, employeeIds: picked })
+      if (!result.ok) {
+        setExportNotice(result.detail)
+        return
+      }
+      if (result.reviews.length === 0) {
+        setExportNotice('Only submitted forms can be downloaded.')
+        return
+      }
+      const count = await saveReviewsZip(result.reviews, 'team-submitted-reviews.zip')
+      setExportNotice(`Downloaded ${count} submitted form(s) as a ZIP.`)
+    } finally {
       setExportBusy(false)
-      return
+      setFormsBusy(false)
     }
-    void fetchReporteeExportForms({ ...exportFilters, employeeIds: picked }).then(
-      (result) => {
-        if (!result.ok) {
-          setExportBusy(false)
-          setExportNotice(result.detail)
-          return
-        }
-        if (result.reviews.length === 0) {
-          setExportBusy(false)
-          setExportNotice('Only submitted forms can be downloaded.')
-          return
-        }
-        void saveReviewsZip(result.reviews, 'team-submitted-reviews.zip').then((count) => {
-          setExportBusy(false)
-          setExportNotice(`Downloaded ${count} submitted form(s) as a ZIP.`)
-        })
-      },
-    )
   }
 
+  /** The promise settles when the file is saved, so the export menu's own
+      spinner runs for the whole download; the shared exportBusy flag only
+      holds the bar's buttons inert while either export runs. */
   async function downloadEmployeeData(format: ExportFormat): Promise<void> {
     setExportBusy(true)
     setExportNotice(null)
-    const picked = await downloadIds()
-    if (picked === null) {
+    try {
+      const picked = await downloadIds()
+      if (picked === null) return
+      const result = await fetchReporteeStatusCsv({ ...exportFilters, employeeIds: picked })
+      if (!result.ok) {
+        setExportNotice(result.detail)
+        return
+      }
+      const filters: AppliedFilter[] = []
+      const search = debouncedQuery.trim()
+      if (search !== '') filters.push({ key: 'search', label: 'Search', value: search })
+      if (facets.account !== '') filters.push({ key: 'currentAccount', label: 'Current account', value: facets.account })
+      if (facets.project !== '') filters.push({ key: 'project', label: 'Project', value: facets.project })
+      if (facets.businessUnit !== '') filters.push({ key: 'businessUnit', label: 'Business unit', value: facets.businessUnit })
+      if (facets.location !== '') filters.push({ key: 'location', label: 'Location', value: facets.location })
+      if (statusFilter !== null) filters.push({ key: 'status', label: 'Form status', value: statusFilter.join(', ') })
+      // The key is unread on this path — only the file name and PDF heading consume it.
+      if (picked !== undefined) filters.push({ key: 'status', label: 'Selected employees', value: `${picked.length}` })
+      const formatWord =
+        EXPORT_FORMATS.find((entry) => entry.format === format)?.shortLabel ?? format
+      await saveTableExport(result.blob, format, {
+        base: 'team-review-status',
+        title: 'Team review status',
+        filters,
+      })
+      setExportNotice(`Downloaded the team data as ${formatWord}.`)
+    } finally {
       setExportBusy(false)
-      return
     }
-    void fetchReporteeStatusCsv({ ...exportFilters, employeeIds: picked }).then(
-      (result) => {
-        if (!result.ok) {
-          setExportBusy(false)
-          setExportNotice(result.detail)
-          return
-        }
-        const filters: AppliedFilter[] = []
-        const search = debouncedQuery.trim()
-        if (search !== '') filters.push({ key: 'search', label: 'Search', value: search })
-        if (facets.account !== '') filters.push({ key: 'currentAccount', label: 'Current account', value: facets.account })
-        if (facets.project !== '') filters.push({ key: 'project', label: 'Project', value: facets.project })
-        if (facets.businessUnit !== '') filters.push({ key: 'businessUnit', label: 'Business unit', value: facets.businessUnit })
-        if (facets.location !== '') filters.push({ key: 'location', label: 'Location', value: facets.location })
-        if (statusFilter !== null) filters.push({ key: 'status', label: 'Form status', value: statusFilter.join(', ') })
-        // The key is unread on this path — only the file name and PDF heading consume it.
-        if (picked !== undefined) filters.push({ key: 'status', label: 'Selected employees', value: `${picked.length}` })
-        const formatWord =
-          EXPORT_FORMATS.find((entry) => entry.format === format)?.shortLabel ?? format
-        void saveTableExport(result.blob, format, {
-          base: 'team-review-status',
-          title: 'Team review status',
-          filters,
-        }).then(() => {
-          setExportBusy(false)
-          setExportNotice(`Downloaded the team data as ${formatWord}.`)
-        })
-      },
-    )
   }
 
   // Own team: one review open at a time, plus its documents.
@@ -920,21 +919,17 @@ function ReviewsSection({
       </p>
     ) : null
 
-  const tabsHeader = (
-    <>
-      <ManagerOverviewHeader
-        managerName={session?.name ?? null}
-        reportees={reportees}
-        toolbar={tabsRow}
-        notice={coverageStrip ?? undefined}
-        delegated={delegated}
-        dueDate={dueDate}
-        filtersShown={tab === 'team'}
-        activeStatuses={statusFilter}
-        onSelectStatuses={chooseStatuses}
-      />
-    </>
-  )
+  const tabsHeaderProps = {
+    managerName: session?.name ?? null,
+    reportees,
+    toolbar: tabsRow,
+    notice: coverageStrip ?? undefined,
+    delegated,
+    dueDate,
+    filtersShown: tab === 'team',
+    activeStatuses: statusFilter,
+    onSelectStatuses: chooseStatuses,
+  }
 
   if (tab === 'delegated') {
     if (delegatedOpenId !== null && delegatedDocument !== null) {
@@ -955,24 +950,25 @@ function ReviewsSection({
     }
     return (
       <div className="page-stack">
-        {tabsHeader}
-        {!delegatedLoaded ? (
-          delegatedBoardSkeleton
-        ) : (
-          <DelegatedReviewsBoard
-            reviews={delegatedBoard.reviews}
-            total={delegatedBoard.total}
-            page={delegatedPage}
-            pageSize={delegatedPageSize}
-            busy={delegatedBoardBusy}
-            onPageChange={setDelegatedPage}
-            onPageSizeChange={setDelegatedPageSize}
-            onOpen={(employeeId, submitted) => {
-              if (!submitted) return
-              setDelegatedOpenId(employeeId)
-            }}
-          />
-        )}
+        <ManagerOverviewHeader {...tabsHeaderProps}>
+          {!delegatedLoaded ? (
+            delegatedBoardSkeleton
+          ) : (
+            <DelegatedReviewsBoard
+              reviews={delegatedBoard.reviews}
+              total={delegatedBoard.total}
+              page={delegatedPage}
+              pageSize={delegatedPageSize}
+              busy={delegatedBoardBusy}
+              onPageChange={setDelegatedPage}
+              onPageSizeChange={setDelegatedPageSize}
+              onOpen={(employeeId, submitted) => {
+                if (!submitted) return
+                setDelegatedOpenId(employeeId)
+              }}
+            />
+          )}
+        </ManagerOverviewHeader>
         {delegatedOpenId !== null && delegatedDocument === null && delegatedError !== null ? (
           <p className="muted" role="alert">
             {delegatedError}
@@ -1017,24 +1013,24 @@ function ReviewsSection({
   }
   return (
     <div className="page-stack">
-      {tabsHeader}
-      {lockNote}
-      {coverageError !== null && coverageLoaded ? (
-        <p className="muted" role="status">
-          {coverageError}
-        </p>
-      ) : null}
-      {boardError !== null ? (
-        <p className="muted" role="alert">
-          {boardError}
-        </p>
-      ) : null}
-      {boardBusy && boardPage.reportees.length === 0 ? (
-        teamBoardSkeleton
-      ) : boardPage.reportees.length === 0 && reportees.length > 0 ? (
-        <div className="table__empty">No one matches. Try another filter.</div>
-      ) : (
-        <ReporteesBoard
+      <ManagerOverviewHeader {...tabsHeaderProps}>
+        {lockNote}
+        {coverageError !== null && coverageLoaded ? (
+          <p className="muted" role="status">
+            {coverageError}
+          </p>
+        ) : null}
+        {boardError !== null ? (
+          <p className="muted" role="alert">
+            {boardError}
+          </p>
+        ) : null}
+        {boardBusy && boardPage.reportees.length === 0 ? (
+          teamBoardSkeleton
+        ) : boardPage.reportees.length === 0 && reportees.length > 0 ? (
+          <div className="table__empty">No one matches. Try another filter.</div>
+        ) : (
+          <ReporteesBoard
           reportees={boardPage.reportees}
           total={boardPage.total}
           page={page}
@@ -1073,6 +1069,7 @@ function ReviewsSection({
                   isSelected,
                   total: boardPage.total,
                   busy: exportBusy,
+                  formsBusy,
                   notice: exportNotice,
                   onToggle: toggleSelect,
                   onToggleAll: toggleAllSelect,
@@ -1088,7 +1085,8 @@ function ReviewsSection({
             setPage(1)
           }}
         />
-      )}
+        )}
+      </ManagerOverviewHeader>
       <AssignCoverageModal
         open={coverageModalOpen}
         peers={peers}

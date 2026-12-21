@@ -19,6 +19,9 @@ export interface NavSection {
   disabled?: boolean
   /** The disabled row's tooltip: why the section cannot open yet. */
   title?: string
+  /** The header row drops this section (its shortcut lives in the bar's
+      right cluster instead); the below-900px drawer keeps it. */
+  headerHidden?: boolean
 }
 
 export interface NavSubItem {
@@ -41,10 +44,20 @@ export interface AppShellProps {
       (the manager theme) rides here rather than on the page wrapper, so it
       holds wherever the shell renders, the /dashboard wrap included. */
   navClassName?: string
+  /** A shortcut cluster before the session chip in the bar's right side
+      (the manager view's Meeting button); absent elsewhere. */
+  trailing?: ReactNode
   children: ReactNode
 }
 
-export function AppShell({ brandLabel, navSections, navLayout = 'header', navClassName, children }: AppShellProps) {
+export function AppShell({
+  brandLabel,
+  navSections,
+  navLayout = 'header',
+  navClassName,
+  trailing,
+  children,
+}: AppShellProps) {
   const hasDrawer = navSections !== undefined && navSections.length > 0
   const sidebar = navLayout === 'sidebar'
   const [navOpen, setNavOpen] = useState(false)
@@ -96,6 +109,7 @@ export function AppShell({ brandLabel, navSections, navLayout = 'header', navCla
         label={brandLabel ?? 'MyPerformance Hub'}
         leading={drawerOpener}
         nav={hasDrawer && !sidebar ? <HeaderNav sections={navSections} className={navClassName} /> : undefined}
+        trailing={trailing}
       />
       {hasDrawer && sidebar ? (
         <div className={railOpen ? 'shell-body' : 'shell-body shell-body--rail-closed'}>
@@ -201,7 +215,8 @@ function DrawerNav({
     stylesheet hides this nav and the drawer owns the wayfinding again. The
     sidebar layout ('navLayout="sidebar"') replaces it with the pinned left
     rail instead. */
-function HeaderNav({ sections, className }: { sections: readonly NavSection[]; className?: string }): ReactNode {
+function HeaderNav({ sections: allSections, className }: { sections: readonly NavSection[]; className?: string }): ReactNode {
+  const sections = allSections.filter((section) => section.headerHidden !== true)
   return (
     <nav className={className === undefined ? 'header-nav' : `header-nav ${className}`} aria-label="Primary">
       {sections.map((section) =>

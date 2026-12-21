@@ -12,13 +12,16 @@ export interface BrandBarProps {
   /** The shell's primary nav, inlined after the lockup at desktop widths;
       below 900px the stylesheet hides it and the drawer takes over. */
   nav?: ReactNode
+  /** A shortcut cluster before the session chip — the manager view's Meeting
+      button; absent elsewhere. */
+  trailing?: ReactNode
 }
 
 /** Sticky top bar: brand lockup on the left, the session chip on the right,
     so the signed-in identity stays reachable however far the page scrolls.
     The roster row arrives through the session-profile bridge, published by
     whichever page below loaded it. */
-export function BrandBar({ label, leading, nav }: BrandBarProps) {
+export function BrandBar({ label, leading, nav, trailing }: BrandBarProps) {
   const { profile } = useSessionProfile()
   return (
     <header className="brand-bar">
@@ -29,6 +32,7 @@ export function BrandBar({ label, leading, nav }: BrandBarProps) {
         {nav ?? null}
       </div>
       <div className="brand-bar__session">
+        {trailing ?? null}
         <SessionMenu profile={profile} />
       </div>
     </header>
