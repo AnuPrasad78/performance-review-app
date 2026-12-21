@@ -97,6 +97,22 @@ class MeetingCreate(ApiModel):
     mode: MeetingMode
     title: str = ""
     note: str = ""
+    #: The warning modal's second attempt sets this: the manager saw the
+    #: clash and chose to proceed. The default keeps the hard 409 — the
+    #: probe stays the server's job, the client never derives conflicts.
+    override_conflict: bool = False
+
+
+class MeetingConflictPayload(ApiModel):
+    """The 409 meeting_conflict payload: the busy meeting the probe found,
+    so the SPA's warning modal can name it without parsing prose. The
+    manager's Yes retries the create with overrideConflict; the modal's No
+    leaves the slot free."""
+
+    busy_employee_name: str
+    busy_starts_at: datetime.datetime
+    busy_ends_at: datetime.datetime
+    same_reportee: bool
 
 
 class MeetingOut(ApiModel):

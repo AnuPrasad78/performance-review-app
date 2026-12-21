@@ -27,6 +27,7 @@ import type {
   ManagerCommentsPartial,
   ManagerMeeting,
   ManagerMeetingCreateResult,
+  ManagerMeetingDraft,
   ManagerMeetingMode,
   ManagerMeetingStatus,
   ManagerMeetingsResult,
@@ -35,6 +36,7 @@ import type {
   ManagerProgressResult,
   ManagerReporteesResult,
   ManagerStatusResult,
+  MeetingConflictOffer,
   ReporteeDocumentSummaryResult,
   ReviewDocumentsResult,
   ReviewStatus,
@@ -468,14 +470,28 @@ export async function fetchManagerMeetings(): Promise<ManagerMeetingsResult> {
   return { ok: true, meetings }
 }
 
-export async function createManagerMeeting(draft: {
-  employeeId: string
-  startsAt: string
-  endsAt: string
-  mode: ManagerMeetingMode
-  title: string
-  note: string
-}): Promise<ManagerMeetingCreateResult> {
+/** The 409 meeting_conflict payload rides the error envelope as camelCase
+    keys; absent on every other failure. */
+function conflictOfferFrom(parsed: Record<string, unknown>): MeetingConflictOffer | null {
+  if (
+    typeof parsed.busyEmployeeName !== 'string' ||
+    typeof parsed.busyStartsAt !== 'string' ||
+    typeof parsed.busyEndsAt !== 'string' ||
+    typeof parsed.sameReportee !== 'boolean'
+  ) {
+    return null
+  }
+  return {
+    busyEmployeeName: parsed.busyEmployeeName,
+    busyStartsAt: parsed.busyStartsAt,
+    busyEndsAt: parsed.busyEndsAt,
+    sameReportee: parsed.sameReportee,
+  }
+}
+
+export async function createManagerMeeting(
+  draft: ManagerMeetingDraft,
+): Promise<ManagerMeetingCreateResult> {
   let response: Response
   try {
     response = await apiFetch('/api/manager/meetings', {
@@ -489,7 +505,14 @@ export async function createManagerMeeting(draft: {
   const parsed = await envelopeOf(response)
   if (parsed === null) return { ok: false, ...MANAGER_UNAVAILABLE }
   if (!response.ok) {
-    return { ok: false, ...envelopeFields(parsed) }
+    // The conflict payload rides the same envelope; other failures carry
+    // none, so the field stays optional on the result for the scheduler.
+    const conflict = conflictOfferFrom(parsed)
+    return {
+      ok: false,
+      ...envelopeFields(parsed),
+      ...(conflict === null ? {} : { conflict }),
+    }
   }
   const meeting = meetingFrom(parsed)
   if (meeting === null) return { ok: false, ...MANAGER_UNAVAILABLE }

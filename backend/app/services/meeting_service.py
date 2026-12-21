@@ -5,10 +5,13 @@ Business rules beyond the router's thin layer: a meeting may only pair the
 signed-in manager with one of their direct reportees (the same roster rule
 services/manager_access owns), a well-formed window must end after it
 starts and sit in the future, and a create that would overlap any SCHEDULED
-meeting of the same manager is a 409 whose detail names the busy meeting —
-the client renders the reason inline, it never derives conflicts itself.
-One manager, one calendar: two review meetings cannot run in parallel even
-across different reportees, and cancelled meetings free their slot.
+meeting of the same manager is a 409 whose detail and payload name the busy
+meeting — the client renders them in the warning modal, it never derives
+conflicts itself. The modal's Yes retries the create with override_conflict
+and the meeting schedules through the clash: the manager's calendar is
+advisory, their call. One manager, one calendar: two review meetings cannot
+run in parallel even across different reportees, and cancelled meetings
+free their slot.
 """
 
 import datetime
@@ -21,7 +24,12 @@ from app.models.meeting import Meeting
 from app.repositories.employee_repository import EmployeeRepository
 from app.repositories.meeting_repository import MeetingRepository
 from app.repositories.review_cycle_repository import ReviewCycleRepository
-from app.schemas.manager import MeetingCreate, MeetingList, MeetingOut
+from app.schemas.manager import (
+    MeetingConflictPayload,
+    MeetingCreate,
+    MeetingList,
+    MeetingOut,
+)
 from app.services.mail import (
     calendar_event_exists,
     delete_meeting_event,
@@ -113,26 +121,38 @@ async def create_meeting(
         user.employee_id, payload.starts_at, payload.ends_at
     )
     if conflicts:
-        if any(row.employee_id == reportee.employee_id for row in conflicts):
+        same_reportee = any(
+            row.employee_id == reportee.employee_id for row in conflicts
+        )
+        busy = next(
+            (row for row in conflicts if row.employee_id == reportee.employee_id),
+            conflicts[0],
+        )
+        if not payload.override_conflict:
+            if same_reportee:
+                detail = (
+                    "You already have a meeting scheduled with "
+                    f"{reportee.employee_name} at this time."
+                )
+            else:
+                detail = (
+                    "You have a meeting scheduled with "
+                    f"{busy.employee_name} at this time — you cannot be in "
+                    "two review meetings at once."
+                )
             raise AppError(
-                (
-                    "This slot overlaps a meeting already scheduled with "
-                    f"{reportee.employee_name}. Cancel that meeting first, or "
-                    "pick a different time."
-                ),
+                detail,
                 code="meeting_conflict",
                 status_code=409,
+                payload=MeetingConflictPayload(
+                    busy_employee_name=busy.employee_name,
+                    busy_starts_at=busy.starts_at,
+                    busy_ends_at=busy.ends_at,
+                    same_reportee=same_reportee,
+                ),
             )
-        busy = conflicts[0]
-        raise AppError(
-            (
-                "This slot overlaps a meeting already scheduled with "
-                f"{busy.employee_name}. You cannot be in two review meetings "
-                "at the same time — pick a different time."
-            ),
-            code="meeting_conflict",
-            status_code=409,
-        )
+        # override_conflict: the manager confirmed through the warning
+        # modal — the clash is their call, the create schedules anyway.
     manager = await employee_repository.get(user.employee_id)
     if manager is None:
         raise AppError(
