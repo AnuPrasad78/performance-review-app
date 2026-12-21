@@ -523,11 +523,11 @@ a { color: var(--teal-deep); }
 .form-row { display: grid; gap: 14.4px; }
 .form-row--2 { grid-template-columns: 1fr 1fr; }
 .form-date-error {
-  grid-column: 1 / -1;
   color: var(--red-deep);
-  font-size: 9.6px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.5;
+  margin-top: 4.8px;
 }
 .form-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 14.4px 22.4px 19.2px;  }
 /* split actions row: the save affordance (with its save-time stamp) anchors

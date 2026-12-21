@@ -196,6 +196,11 @@ export function MeetingScheduler({
             aria-label="Start time"
             onChange={(event) => setSlot(event.target.value)}
           />
+          {startsInPast ? (
+            <p className="form-date-error" role="alert">
+              This time has already passed — pick a future slot.
+            </p>
+          ) : null}
         </FormField>
       </div>
       <FormField id="meeting-duration" label="Duration">
@@ -249,11 +254,6 @@ export function MeetingScheduler({
       <FormField id="meeting-note" label="Note (optional)">
         <Textarea value={note} onChange={(event) => setNote(event.target.value)} />
       </FormField>
-      {startsInPast ? (
-        <p className="form-date-error" role="alert">
-          This time has already passed — pick a future slot.
-        </p>
-      ) : null}
       {error !== null ? (
         <p className="form-date-error" role="alert">
           {error}
