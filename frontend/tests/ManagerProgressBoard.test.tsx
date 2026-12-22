@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, type Matcher } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ManagerProgressBoard } from '../src/components/organisms/ManagerProgressBoard'
 import type { Employee, ManagerProgressEntry } from '../src/lib/types'
@@ -49,6 +49,15 @@ const ASHA = manager('EMP-A', 'Asha Menon', {
 const RAVI = manager('EMP-R', 'Ravi Kumar', { in_manager_review: 1 })
 const MANAGERS = [ASHA, RAVI]
 
+/** Matches the element whose own text, nested <b> runs included, reads
+    exactly `text` — the redesigned cards bold their numbers inline. */
+function wholeText(text: string): Matcher {
+  return (_content, element) =>
+    element !== null &&
+    element.textContent?.replace(/\s+/g, ' ').trim() === text &&
+    [...element.children].every((child) => child.textContent?.replace(/\s+/g, ' ').trim() !== text)
+}
+
 describe('ManagerProgressBoard', () => {
   it('renders the roll-up KPI cards and the per-manager rows', () => {
     render(
@@ -56,23 +65,21 @@ describe('ManagerProgressBoard', () => {
     )
 
     // The roll-up: Asha's team (2) plus Ravi's (1) — awaiting 1, in
-    // progress 1, completed 1. All three teams have submitted their
-    // self-evaluations, so the summary reads 3 / 3 with none still to
-    // submit, and the donut's center reads 1/3 (reviewed of submitted).
-    expect(screen.getByText('Reviews by your managers')).toBeInTheDocument()
-    expect(screen.getByText('Self-evaluations across your managers')).toBeInTheDocument()
-    expect(screen.getByText('1/3')).toBeInTheDocument()
+    // progress 1, completed 1. All three have submitted, so the hero card
+    // reads 3 / 3 with none still to submit.
+    expect(screen.getByText('Manager self-evaluations submitted')).toBeInTheDocument()
     expect(screen.getByText('3 / 3')).toBeInTheDocument()
-    expect(screen.getByText('0 employees still to submit')).toBeInTheDocument()
-    expect(screen.getByText('Manager reviews due Feb. 15, 2027')).toBeInTheDocument()
+    expect(screen.getByText(wholeText('0 employees still to submit'))).toBeInTheDocument()
+    expect(screen.getByText(wholeText('Manager reviews due Feb. 15, 2027'))).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: "Managers' evaluation progress" })).toBeInTheDocument()
 
     // Every manager-report rides its own row, counts-only — the roster
     // meta line reads id · designation · org like the team board's.
     expect(screen.getByText('Asha Menon')).toBeInTheDocument()
     expect(screen.getByText('Ravi Kumar')).toBeInTheDocument()
     expect(screen.getByText('EMP-A · Delivery Manager · Delivery')).toBeInTheDocument()
-    expect(screen.getByText('2/2 submitted')).toBeInTheDocument()
-    expect(screen.getByText('1/1 submitted')).toBeInTheDocument()
+    expect(screen.getByText(wholeText('Submitted 2/2'))).toBeInTheDocument()
+    expect(screen.getByText(wholeText('Submitted 1/1'))).toBeInTheDocument()
   })
 
   it('shows the coverage tail on a covered manager and nothing on an uncovered one', () => {
@@ -98,7 +105,8 @@ describe('ManagerProgressBoard', () => {
     expect(coverageLines).toHaveLength(1)
   })
 
-  it('keeps an unsigned team on the wire as not started, not an error', () => {    render(
+  it('keeps an unsigned team on the wire as not started, not an error', () => {
+    render(
       <ManagerProgressBoard
         managers={[manager('EMP-D', 'Deepa Nair', { not_started: 2 })]}
         loaded
@@ -109,9 +117,11 @@ describe('ManagerProgressBoard', () => {
 
     // The three review buckets all read zero — the team simply has not
     // reached the manager phase — while the summary still counts them.
-    expect(screen.getByText('0/0')).toBeInTheDocument()
+    expect(screen.getByText(wholeText('Awaiting your review 0'))).toBeInTheDocument()
+    expect(screen.getByText(wholeText('In progress 0'))).toBeInTheDocument()
+    expect(screen.getByText(wholeText('Completed 0'))).toBeInTheDocument()
     expect(screen.getByText('0 / 2')).toBeInTheDocument()
-    expect(screen.getByText('2 employees still to submit')).toBeInTheDocument()
+    expect(screen.getByText(wholeText('2 employees still to submit'))).toBeInTheDocument()
   })
 
   it('answers an empty list with the quiet empty state', () => {

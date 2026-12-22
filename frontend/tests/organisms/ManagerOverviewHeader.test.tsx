@@ -117,4 +117,23 @@ describe('ManagerOverviewHeader', () => {
 
     expect(screen.queryByRole('img', { name: 'Delegated to me' })).not.toBeInTheDocument()
   })
+
+  it('drops the overview but keeps the page content when the team is empty', () => {
+    render(
+      <ManagerOverviewHeader
+        managerName="VR Kumar"
+        reportees={[]}
+        delegated={[]}
+        dueDate={null}
+        filtersShown
+        activeStatuses={null}
+        onSelectStatuses={vi.fn()}
+      >
+        <p role="alert">Your team could not be loaded.</p>
+      </ManagerOverviewHeader>,
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Your team could not be loaded.')
+    expect(screen.queryByText('Submitted self-evaluations')).not.toBeInTheDocument()
+  })
 })

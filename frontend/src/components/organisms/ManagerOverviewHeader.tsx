@@ -170,7 +170,10 @@ export function ManagerOverviewHeader({
     return tally
   }, [delegated])
 
-  if (reportees.length === 0) return null
+  // No team means no overview to draw, but the page's own content (the lock
+  // note, a failed read's message, the board's empty state) must still show.
+  if (reportees.length === 0) return <>{children}</>
+
 
   const total = reportees.length
   const submitted = counts.waitingYou + counts.inYourReview + counts.reviewed
