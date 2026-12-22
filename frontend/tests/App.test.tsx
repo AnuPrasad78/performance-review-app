@@ -357,8 +357,8 @@ describe('App — the manager view is gated on the roster and the cycle window',
     if (!(drawer instanceof HTMLElement)) throw new Error('drawer not found')
     const sections = within(drawer).getAllByRole('link')
     expect(sections.map((link) => link.textContent)).toEqual([
-      'Self-evaluation',
-      'Team submission',
+      'My Evaluation',
+      'My Team',
       'Meeting',
     ])
   })
@@ -406,7 +406,7 @@ describe('App — the manager view is gated on the roster and the cycle window',
     await user.click(await screen.findByRole('button', { name: 'Open navigation' }))
     const drawer = document.querySelector('.drawer')
     if (!(drawer instanceof HTMLElement)) throw new Error('drawer not found')
-    const selfEvaluationLink = within(drawer).getByRole('link', { name: 'Self-evaluation' })
+    const selfEvaluationLink = within(drawer).getByRole('link', { name: 'My Evaluation' })
     expect(selfEvaluationLink).toHaveClass('is-active')
   })
 
@@ -429,7 +429,7 @@ describe('App — the manager view is gated on the roster and the cycle window',
     await user.click(await screen.findByRole('button', { name: 'Open navigation' }))
     const drawer = document.querySelector('.drawer')
     if (!(drawer instanceof HTMLElement)) throw new Error('drawer not found')
-    expect(within(drawer).getByRole('link', { name: 'Team submission' })).toHaveClass('is-active')
+    expect(within(drawer).getByRole('link', { name: 'My Team' })).toHaveClass('is-active')
   })
 
   it('lands a manager before the window in the locked manager view', async () => {
@@ -465,7 +465,7 @@ describe('App — the manager view is gated on the roster and the cycle window',
     await user.click(await screen.findByRole('button', { name: 'Open navigation' }))
     const drawer = document.querySelector('.drawer')
     if (!(drawer instanceof HTMLElement)) throw new Error('drawer not found')
-    const selfEvaluationLink = within(drawer).getByRole('link', { name: 'Self-evaluation' })
+    const selfEvaluationLink = within(drawer).getByRole('link', { name: 'My Evaluation' })
     expect(selfEvaluationLink).toHaveClass('is-active')
   })
 })
