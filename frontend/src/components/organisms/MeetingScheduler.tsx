@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '../atoms/Button'
 import { Card } from '../atoms/Card'
 import { FormField } from '../molecules/FormField'
@@ -81,11 +81,17 @@ export function MeetingScheduler({
     value: reportee.employee.employeeId,
     label: reportee.employee.name,
   }))
-  const [employeeId, setEmployeeId] = useState<string>(
-    prefillEmployeeId !== null && options.some((option) => option.value === prefillEmployeeId)
-      ? prefillEmployeeId
-      : '',
-  )
+  const [employeeId, setEmployeeId] = useState('')
+  // The deep link's prefill can only land once the roster is in hand — a
+  // fresh page load mounts with an empty list, so it re-applies on arrival.
+  const [prefillApplied, setPrefillApplied] = useState(false)
+  useEffect(() => {
+    if (prefillApplied || prefillEmployeeId === null) return
+    if (options.some((option) => option.value === prefillEmployeeId)) {
+      setEmployeeId(prefillEmployeeId)
+      setPrefillApplied(true)
+    }
+  }, [options, prefillEmployeeId, prefillApplied])
   const [date, setDate] = useState(todayIsoDate())
   const [slot, setSlot] = useState('10:00')
   const [minutes, setMinutes] = useState(45)

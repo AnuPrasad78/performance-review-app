@@ -123,22 +123,14 @@ export function ReporteesBoard({
   // The Details modal: one open row at a time; the card is the roster record
   // read view, with the row's own form status mapped from the lifecycle word.
   const [selected, setSelected] = useState<ReviewStatusWire | null>(null)
-  // An empty slice reaching the board means the team itself is empty — the
-  // page renders its own "no one matches" block for a filtered-empty read.
-  if (reportees.length === 0) {
-    return (
-      <Card caption="Your direct reports" captionAccent>
-        <div className="table__empty">
-          No direct reports are listed under you in the employee roster. Talk to HR if
-          your team is missing.
-        </div>
-      </Card>
-    )
-  }
   const selecting = selection !== undefined
   const needsSelection = selection !== undefined && selection.selectedCount === 0
   const everythingSelected =
     selection !== undefined && selection.total > 0 && selection.selectedCount === selection.total
+  // the Reset link and the results count speak for the facets and the search
+  // — a clean facet set with an empty search shows neither
+  const facetSet = Object.values(facets).some((value) => value !== '')
+  const narrowed = facetSet || search !== ''
   return (
     <Card>
       <div className="reportees-board__filters">
@@ -167,9 +159,11 @@ export function ReporteesBoard({
             options={facetOptions.location}
             onChange={(value) => onFacetChange('location', value)}
           />
-          <button type="button" className="reportees-board__reset" onClick={onClearFacets}>
-            Reset
-          </button>
+          {facetSet ? (
+            <button type="button" className="reportees-board__reset" onClick={onClearFacets}>
+              Reset
+            </button>
+          ) : null}
         </div>
         <div className="reportees-board__filters-side">
           <div className="reportees-board__search-box">
@@ -197,9 +191,11 @@ export function ReporteesBoard({
           ) : null}
         </div>
       </div>
-      <p className="reportees-board__count">
-        {total} result{total === 1 ? '' : 's'} found
-      </p>
+      {narrowed ? (
+        <p className="reportees-board__count">
+          {total} result{total === 1 ? '' : 's'} found
+        </p>
+      ) : null}
       {selection !== undefined ? (
         <>
           <div className="reportees-board__selection">
@@ -250,7 +246,9 @@ export function ReporteesBoard({
         </>
       ) : null}
       <div className={busy ? 'reportees-board__list reportees-board__list--busy' : 'reportees-board__list'} aria-busy={busy || undefined}>
-        {reportees.map((reportee) => (
+        {reportees.length === 0 ? (
+          <div className="table__empty">No one matches. Try another filter.</div>
+        ) : reportees.map((reportee) => (
           <EmployeeReviewCard
             key={reportee.employee.employeeId}
             reportee={reportee}

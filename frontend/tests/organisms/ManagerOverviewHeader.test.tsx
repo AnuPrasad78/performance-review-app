@@ -92,7 +92,7 @@ describe('ManagerOverviewHeader', () => {
     const user = userEvent.setup()
     const { selectStatuses } = renderHeader()
 
-    await user.click(screen.getByRole('button', { name: /Review in progress/ }))
+    await user.click(screen.getByRole('button', { name: /In your review/ }))
     expect(selectStatuses).toHaveBeenLastCalledWith(['in_manager_review', 'manager_evaluation_in_progress'])
   })
 
@@ -100,7 +100,7 @@ describe('ManagerOverviewHeader', () => {
     const user = userEvent.setup()
     const { selectStatuses } = renderHeader({ activeStatuses: ['not_started'] })
 
-    await user.click(screen.getByRole('button', { name: /Self-evaluation not started/ }))
+    await user.click(screen.getByRole('button', { name: /Members not started yet/ }))
     expect(selectStatuses).toHaveBeenLastCalledWith(null)
   })
 

@@ -135,11 +135,11 @@ describe('ReporteesBoard', () => {
     expect(screen.getByText('Ready for your review')).toBeInTheDocument()
     // The stage verb: a submitted row opens the form, an unsubmitted row
     // carries the reminder instead.
-    expect(screen.getByRole('button', { name: 'Open review' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Add review' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Send reminder' })).toBeEnabled()
     // Details and Schedule ride every row, per the mock.
     expect(screen.getAllByRole('button', { name: 'Details' })).toHaveLength(2)
-    expect(screen.getAllByRole('button', { name: 'Schedule' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: 'Schedule meeting' })).toHaveLength(2)
   })
 
   it('opens a submitted review from its row', async () => {
@@ -156,7 +156,7 @@ describe('ReporteesBoard', () => {
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: 'Open review' }))
+    await user.click(screen.getByRole('button', { name: 'Add review' }))
 
     expect(onOpen).toHaveBeenCalledWith('EMP-A')
   })
@@ -193,7 +193,7 @@ describe('ReporteesBoard', () => {
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: 'Schedule' }))
+    await user.click(screen.getByRole('button', { name: 'Schedule meeting' }))
 
     expect(onSchedule).toHaveBeenCalledWith('EMP-A')
   })
@@ -212,7 +212,7 @@ describe('ReporteesBoard', () => {
       />,
     )
 
-    for (const name of ['Open review', 'Schedule']) {
+    for (const name of ['Add review', 'Schedule meeting']) {
       const button = screen.getByRole('button', { name })
       expect(button).toBeDisabled()
       expect(button).toHaveAttribute('title', 'Manager review opens on Jan. 16, 2999.')
@@ -332,7 +332,7 @@ describe('ReporteesBoard', () => {
     expect(screen.getByRole('button', { name: 'Send reminder' })).toBeEnabled()
   })
 
-  it('shows the "no direct reports" empty state', () => {
+  it('keeps the filters and shows the no-match note when nothing matches', () => {
     render(
       <ReporteesBoard
         reportees={[]}
@@ -345,7 +345,7 @@ describe('ReporteesBoard', () => {
         onOpen={() => undefined}
         onSchedule={() => undefined}
         onSendReminder={sendReminderStub}
-        search=""
+        search="Nobody Realname"
         onSearchChange={() => undefined}
         facets={BOARD_DEFAULTS.facets}
         facetOptions={BOARD_DEFAULTS.facetOptions}
@@ -354,7 +354,10 @@ describe('ReporteesBoard', () => {
       />,
     )
 
-    expect(screen.getByText(/No direct reports/i)).toBeInTheDocument()
+    expect(screen.getByLabelText('Search team')).toBeInTheDocument()
+    expect(screen.getByLabelText('Filter by account')).toBeInTheDocument()
+    expect(screen.getByText('0 results found')).toBeInTheDocument()
+    expect(screen.getByText(/No one matches. Try another filter./i)).toBeInTheDocument()
   })
 
   it('sits the team search between the caption and the rows', async () => {

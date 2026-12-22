@@ -180,19 +180,19 @@ export function ManagerOverviewHeader({
 
   const tiles: readonly { key: string; label: string; count: number; statuses: readonly ReviewStatus[] | null }[] = [
     { key: 'everyone', label: 'Everyone', count: total, statuses: null },
-    { key: 'self-not-started', label: 'Self-evaluation not started', count: counts.notStarted, statuses: ['not_started'] },
-    {
-      key: 'self-in-progress',
-      label: 'Self-evaluation in progress',
-      count: counts.selfInProgress,
-      statuses: ['self_evaluation_in_progress'],
-    },
-    { key: 'needs-your-review', label: 'Needs your review', count: counts.waitingYou, statuses: ['self_evaluation_completed'] },
+    { key: 'needs-your-review', label: 'Waiting for your review', count: counts.waitingYou, statuses: ['self_evaluation_completed'] },
     {
       key: 'in-your-review',
-      label: 'Review in progress',
+      label: 'In your review',
       count: counts.inYourReview,
       statuses: ['in_manager_review', 'manager_evaluation_in_progress'],
+    },
+    { key: 'self-not-started', label: 'Members not started yet', count: counts.notStarted, statuses: ['not_started'] },
+    {
+      key: 'self-in-progress',
+      label: 'Members in progress',
+      count: counts.selfInProgress,
+      statuses: ['self_evaluation_in_progress'],
     },
     { key: 'reviewed', label: 'Reviewed', count: counts.reviewed, statuses: ['manager_evaluation_completed'] },
   ]
@@ -261,8 +261,9 @@ export function ManagerOverviewHeader({
                   aria-pressed={active}
                   onClick={() => onSelectStatuses(active ? null : tile.statuses)}
                 >
-                  <span className="mgr-overview__tile-num">{tile.count}</span>
-                  <span className="mgr-overview__tile-label">{tile.label}</span>
+                  <span className="mgr-overview__tile-label">
+                    {tile.label} ({tile.count})
+                  </span>
                 </button>
               )
             })}

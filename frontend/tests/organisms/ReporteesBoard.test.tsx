@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ReporteesBoard } from '../../src/components/organisms/ReporteesBoard'
 import type { ManagerReminderResult, ReviewStatus, ReviewStatusWire } from '../../src/lib/types'
+import type { ManagerBoardFacets } from '../../src/lib/managerBoardFilters'
 
 function employee(id: string, name: string, roster: Record<string, string> = {}): ReviewStatusWire['employee'] {
   return {
@@ -37,7 +38,7 @@ const TEAM: readonly ReviewStatusWire[] = [
   reportee('e2', 'Bala Kumar', 'self_evaluation_in_progress'),
 ]
 
-function renderBoard(overrides: { total?: number } = {}): void {
+function renderBoard(overrides: { total?: number; facets?: Partial<ManagerBoardFacets> } = {}): void {
   const sendReminder = vi.fn(
     () => new Promise<ManagerReminderResult>((resolve) => resolve({ ok: true })),
   )
@@ -52,7 +53,7 @@ function renderBoard(overrides: { total?: number } = {}): void {
       coverage={null}
       search=""
       onSearchChange={vi.fn()}
-      facets={{ account: '', project: '', businessUnit: '', location: '' }}
+      facets={{ account: '', project: '', businessUnit: '', location: '', ...overrides.facets }}
       facetOptions={{ account: [], project: [], businessUnit: [], location: [] }}
       onFacetChange={vi.fn()}
       onClearFacets={vi.fn()}
@@ -64,25 +65,32 @@ function renderBoard(overrides: { total?: number } = {}): void {
 }
 
 describe('ReporteesBoard', () => {
-  it('counts the matched rows from the server total', () => {
-    renderBoard({ total: 12 })
+  it('counts the matched rows from the server total while a facet is set', () => {
+    renderBoard({ total: 12, facets: { account: 'Account-1' } })
 
     expect(screen.getByText('12 results found')).toBeInTheDocument()
   })
 
   it('singles the count out for one match', () => {
-    renderBoard({ total: 1 })
+    renderBoard({ total: 1, facets: { account: 'Account-1' } })
 
     expect(screen.getByText('1 result found')).toBeInTheDocument()
   })
 
   it('renders the roster facet selects and Reset', () => {
-    renderBoard()
+    renderBoard({ facets: { account: 'Account-1' } })
 
     expect(screen.getByLabelText('Filter by account')).toBeInTheDocument()
     expect(screen.getByLabelText('Filter by project')).toBeInTheDocument()
     expect(screen.getByLabelText('Filter by business unit')).toBeInTheDocument()
     expect(screen.getByLabelText('Filter by location')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reset' })).toBeInTheDocument()
+  })
+
+  it('hides Reset and the results count until a facet narrows the board', () => {
+    renderBoard()
+
+    expect(screen.queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/results? found/)).not.toBeInTheDocument()
   })
 })
