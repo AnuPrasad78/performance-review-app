@@ -324,7 +324,7 @@ _ASSET_MIME = {
 _RECEIPT_FILES = ("hero-photo.jpg", "icon-thumbs-up.png")
 _REMINDER_FILES = ("hero-photo-meeting.jpg", "icon-timer.png")
 _LOGO_FILE = "Emids_Logo_RGB_Inverted.png"
-_SHARED_FILES = ("footer-band.png", "icon-arrow.png", _LOGO_FILE)
+_SHARED_FILES = ("footer-band.png", "icon-arrow.png", "icon-info.png", "icon-calendar.png", _LOGO_FILE)
 
 
 def _load_assets(extra_dir: str = "") -> dict[str, tuple[str, str, bytes]]:
@@ -1119,11 +1119,16 @@ def meeting_invite_message(
         f"<p style=\"margin:0 0 16px;\">Hello {employee.employee_name},</p>"
         "<p style=\"margin:0 0 16px;\">This is to inform you that your "
         f"{review_year} Annual Performance Review discussion has been scheduled "
-        f"by your reporting manager, <strong>{manager.employee_name}</strong>. "
-        "Please make yourself available at the scheduled date and time.</p>"
+        f"by <strong>{manager.employee_name}</strong>. Please make yourself "
+        "available at the scheduled date and time.</p>"
         "<p style=\"margin:0 0 8px;\"><strong>Meeting details</strong></p>"
         "<ul style=\"margin:0 0 16px;padding-left:22px;\">"
-        f"<li>When: <strong>{window}</strong></li>"
+        + (
+            f"<li>Title: <strong>{html.escape(meeting.title)}</strong></li>"
+            if (meeting.title or "").strip() != ""
+            else ""
+        )
+        + f"<li>When: <strong>{window}</strong></li>"
         f"<li>Mode: {_MEETING_MODE_LABELS.get(meeting.mode, meeting.mode)}</li>"
         + (f"<li>Agenda: {agenda}</li>" if agenda else "")
         + "</ul>"
@@ -1131,7 +1136,7 @@ def meeting_invite_message(
         + f"<p style=\"margin:32px 0 0;\">Warm regards,<br>{html.escape(manager.employee_name)}</p>"
     )
     band = _status_band(
-        "Performance Review Meeting Scheduled", "Scheduled for", window, "icon-timer", assets
+        "Performance Review Meeting Scheduled", "Scheduled for", window, "icon-calendar", assets
     )
     content = _email_template(
         band,
@@ -1319,18 +1324,18 @@ def delegation_message(
         )
     body_html = (
         f"<p style=\"margin:0 0 16px;\">Hello {delegate.employee_name},</p>"
-        "<p style=\"margin:0 0 16px;\">This is to inform you that your "
-        f"{review_year} Annual Performance Review coverage has been assigned by "
-        f"<strong>{manager.employee_name}</strong>. While covered, you get the "
-        "same review actions they have; they keep read-only access, and the "
-        "coverage ends when they end or transfer the delegation.</p>"
-        "<p style=\"margin:0 0 8px;\"><strong>Whose reviews you will cover</strong></p>"
+        "<p style=\"margin:0 0 16px;\">This is to inform you that the "
+        f"{review_year} Annual Performance Review of "
+        f"<strong>{manager.employee_name}</strong>'s reportees has been delegated "
+        "to you. The delegation is active until "
+        f"<strong>{manager.employee_name}</strong> ends or transfers it.</p>"
+        "<p style=\"margin:0 0 8px;\"><strong>Reviews delegated to you</strong></p>"
         f"<ul style=\"margin:0 0 16px;padding-left:22px;\">{scope_items}</ul>"
         + invite
         + f"<p style=\"margin:32px 0 0;\">Warm regards,<br>{html.escape(manager.employee_name)}</p>"
     )
     band = _status_band(
-        "Review Delegation Assigned", "", "", "icon-timer", assets
+        "Review Delegation Assigned", "", "", "icon-info", assets
     )
     content = _email_template(
         band,
@@ -1341,7 +1346,7 @@ def delegation_message(
     return {
         "message": {
             "subject": (
-                f"You are covering {manager.employee_name}'s performance reviews"
+                f"Review delegated to you by {manager.employee_name}"
             ),
             "body": {
                 "contentType": "HTML",
@@ -1424,36 +1429,33 @@ def delegation_bp_message(
     )
     if portal_url.strip() == "":
         invite = (
-            "<p style=\"margin:0;\">The coverage configuration can be reviewed "
+            "<p style=\"margin:0;\">The delegation configuration can be reviewed "
             f"any time in {_portal_phrase(portal_url, html=True)}.</p>"
         )
     else:
         invite = (
-            "<p style=\"margin:0 0 16px;\">The coverage configuration can be reviewed "
+            "<p style=\"margin:0 0 16px;\">The delegation configuration can be reviewed "
             "any time in the Performance Review Portal:&nbsp;</p>"
             + _portal_cta(portal_url, assets)
         )
     body_html = (
         "<p style=\"margin:0 0 16px;\">Dear Business Partner,</p>"
         "<p style=\"margin:0 0 16px;\">This is to formally inform you that "
-        f"<strong>{html.escape(manager.employee_name)}</strong> has assigned "
-        f"coverage of their {review_year} Annual Performance Review "
-        f"responsibilities to <strong>{html.escape(delegate.employee_name)}"
-        "</strong> while they are away. During the coverage window, the "
-        "delegate carries the same review actions as the delegating manager; "
-        "the delegating manager retains read-only access, and the coverage "
-        "ends when the delegating manager ends or transfers the delegation."
-        "</p>"
-        "<p style=\"margin:0 0 8px;\"><strong>Reviews covered</strong></p>"
+        f"<strong>{html.escape(manager.employee_name)}</strong> has delegated "
+        f"their {review_year} Annual Performance Review responsibilities to "
+        f"<strong>{html.escape(delegate.employee_name)}</strong> while they "
+        "are away. The delegation ends when the delegating manager ends or "
+        "transfers it.</p>"
+        "<p style=\"margin:0 0 8px;\"><strong>Reviews delegated</strong></p>"
         f"<ul style=\"margin:0 0 16px;padding-left:22px;\">{scope_items}</ul>"
         + invite
         + "<p style=\"margin:0 0 16px;\">Please reach out to the delegating "
-        "manager or your HR team should any adjustment to this configuration "
+        "manager or your HR team should any adjustment to this delegation "
         "be required.</p>"
         + f"<p style=\"margin:32px 0 0;\">Warm regards,<br>{html.escape(manager.employee_name)}</p>"
     )
     band = _status_band(
-        "Review Delegation Assigned", "", "", "icon-timer", assets
+        "Review Delegation Assigned", "", "", "icon-info", assets
     )
     content = _email_template(
         band,

@@ -284,6 +284,8 @@ def test_mail_artwork_ships_inside_the_app_package() -> None:
         "icon-timer",
         "footer-band",
         "icon-arrow",
+        "icon-info",
+        "icon-calendar",
         "logo",
     }
 
@@ -449,9 +451,11 @@ def test_meeting_invite_mail_quotes_the_note_as_the_agenda() -> None:
     assert recipient == "asha_menon@emids.com"
     assert "Priya Raghavan" in payload["message"]["subject"]
     # the branded chrome rides its cid references, like the receipt mail
-    for stem in ("logo", "hero-photo-meeting", "icon-timer", "footer-band"):
+    for stem in ("logo", "hero-photo-meeting", "icon-calendar", "footer-band"):
         assert f"cid:{stem}" in content
     assert "Feb. 3, 2027, 10:00 am – 10:45 am" in content
+    # the title rides the details list bolded, like When and Mode
+    assert "Annual Performance Review Discussion" in content
     # the manager's note is the agenda — no second "note" block beside it
     assert "Agenda: Please be prepared to discuss your year." in content
     assert "A note from your manager" not in content
@@ -496,7 +500,7 @@ def test_delegation_notice_uses_the_receipt_design_and_names_the_scope() -> None
     assert recipient == "olevia_fernandes@emids.com"
     assert "Priya Raghavan" in payload["message"]["subject"]
     # the branded chrome rides its cid references, like the receipt mail
-    for stem in ("logo", "hero-photo-meeting", "icon-timer", "footer-band", "icon-arrow"):
+    for stem in ("logo", "hero-photo-meeting", "icon-info", "footer-band", "icon-arrow"):
         assert f"cid:{stem}" in content
     assert "Asha Menon" in content and "Chandni" in content
     # the window wording left the mail: no Coverage window section, no dates

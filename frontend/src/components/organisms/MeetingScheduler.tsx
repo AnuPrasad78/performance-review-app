@@ -257,7 +257,7 @@ export function MeetingScheduler({
       <FormField id="meeting-title" label="Title (optional)">
         <Input value={title} onChange={(event) => setTitle(event.target.value)} />
       </FormField>
-      <FormField id="meeting-note" label="Note (optional)">
+      <FormField id="meeting-note" label="Agenda (optional)">
         <Textarea value={note} onChange={(event) => setNote(event.target.value)} />
       </FormField>
       {error !== null ? (
