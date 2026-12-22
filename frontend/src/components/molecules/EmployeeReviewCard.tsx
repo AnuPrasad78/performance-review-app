@@ -2,7 +2,10 @@ import { useState } from 'react'
 import { Button } from '../atoms/Button'
 import { ReviewRow } from './ReviewRow'
 import { managerStatusDescriptor } from '../../lib/managerStatus'
-import clockScheduleIcon from '../../assets/clock-schedule.svg'
+import editReviewIcon from '../../assets/edit-review.svg'
+import addReviewIcon from '../../assets/add-review.svg'
+import calendarMeetingIcon from '../../assets/calendar-meeting.svg'
+import sendReminderIcon from '../../assets/send-reminder.svg'
 import type { ManagerReminderResult, ReviewStatusWire } from '../../lib/types'
 
 export interface EmployeeReviewCardProps {
@@ -86,39 +89,50 @@ export function EmployeeReviewCard({
           />
         ) : undefined
       }
+      tag={<span className={`mtag mtag--${descriptor.tone}`}>{descriptor.word}</span>}
       actions={
         <>
-          <span className={`mtag mtag--${descriptor.tone}`}>{descriptor.word}</span>
           <Button variant="ghost" onClick={onDetails}>
             Details
           </Button>
           {descriptor.stage === 0 ? (
             <Button
               variant="ghost"
+              className="btn--review-chip"
               busy={reminderState === 'busy'}
               disabled={reminderState !== 'idle'}
               onClick={() => void sendReminder()}
             >
+              <img aria-hidden="true" src={sendReminderIcon} width={15} height={15} alt="" />
               {reminderState === 'sent' ? 'Reminder sent' : 'Send reminder'}
             </Button>
           ) : (
             <Button
               variant="ghost"
+              className="btn--review-chip"
               disabled={locked}
               title={locked ? (unlockNote ?? undefined) : undefined}
               onClick={() => onOpen(employee.employeeId)}
             >
-              {descriptor.stage === 3 ? 'Edit review' : 'Open review'}
+              <img
+                aria-hidden="true"
+                src={descriptor.stage === 3 ? editReviewIcon : addReviewIcon}
+                width={16}
+                height={16}
+                alt=""
+              />
+              {descriptor.stage === 3 ? 'Edit review' : 'Add review'}
             </Button>
           )}
           <Button
             variant="ghost"
+            className="btn--review-chip"
             disabled={locked}
             title={locked ? (unlockNote ?? undefined) : undefined}
             onClick={() => onSchedule(employee.employeeId)}
           >
-            <img aria-hidden="true" src={clockScheduleIcon} width={16} height={16} alt="" />
-            Schedule
+            <img aria-hidden="true" src={calendarMeetingIcon} width={16} height={16} alt="" />
+            Schedule meeting
           </Button>
         </>
       }

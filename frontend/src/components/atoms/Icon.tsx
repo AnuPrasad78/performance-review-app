@@ -27,6 +27,7 @@ export type IconName =
   | 'download'
   | 'user-star'
   | 'team'
+  | 'swap'
   | 'network'
 
 const GLYPHS: Record<IconName, ReactNode> = {
@@ -164,6 +165,14 @@ const GLYPHS: Record<IconName, ReactNode> = {
       <path d="M13.3333 2.6084C14.0503 2.79198 14.6859 3.20898 15.1397 3.79366C15.5935 4.37833 15.8399 5.09742 15.8399 5.83757C15.8399 6.57771 15.5935 7.2968 15.1397 7.88147C14.6859 8.46615 14.0503 8.88315 13.3333 9.06673" />
       <path d="M17.5 17.5V15.8333C17.4958 15.0976 17.2483 14.384 16.7961 13.8037C16.3439 13.2233 15.7124 12.8089 15 12.625" />
     </g>
+  ),
+  // The design's two-arrow swap mark on the 24 grid; strokes ride
+  // currentColor so states recolor it.
+  swap: (
+    <>
+      <path d="M17 10H3l4-4" />
+      <path d="M7 14h14l-4 4" />
+    </>
   ),
   // The design's node-tree mark, drawn on a 20 grid — scaled into the
   // atom's 24 box; strokes ride currentColor so states recolor it.

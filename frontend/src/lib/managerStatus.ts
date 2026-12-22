@@ -21,10 +21,10 @@ export interface ManagerStatusDescriptor {
 export const MANAGER_STATUS_DESCRIPTORS: Record<ReviewStatus, ManagerStatusDescriptor> = {
   not_started: { word: 'Self-evaluation not started', tone: 'grey', stage: 0, group: 'waiting' },
   self_evaluation_in_progress: { word: 'Self-evaluation in progress', tone: 'grey', stage: 0, group: 'waiting' },
-  self_evaluation_completed: { word: 'Ready for your review', tone: 'amber', stage: 1, group: 'needs' },
-  in_manager_review: { word: 'Ready for your review', tone: 'amber', stage: 1, group: 'needs' },
+  self_evaluation_completed: { word: 'Ready for your review', tone: 'green', stage: 1, group: 'needs' },
+  in_manager_review: { word: 'Ready for your review', tone: 'green', stage: 1, group: 'needs' },
   manager_evaluation_in_progress: { word: "You're reviewing", tone: 'blue', stage: 2, group: 'needs' },
-  manager_evaluation_completed: { word: 'Review done', tone: 'green', stage: 3, group: 'done' },
+  manager_evaluation_completed: { word: 'Review done', tone: 'amber', stage: 3, group: 'done' },
 }
 
 export function managerStatusDescriptor(status: ReviewStatus): ManagerStatusDescriptor {

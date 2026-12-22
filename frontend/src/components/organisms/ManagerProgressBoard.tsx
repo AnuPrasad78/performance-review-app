@@ -87,7 +87,7 @@ function initialsOf(name: string): string {
     .join('')
 }
 
-/** The row's coverage tail: "N covered by <delegate>" while an active
+/** The row's coverage tail: "N delegated to <delegate>" while an active
     grant covers this manager's reportees, null when they review their
     own team. The names ride the wire denormalized (the same roster
     render the banner reads), so no second lookup happens here. */
@@ -99,7 +99,7 @@ function coverageLine(manager: ManagerProgressEntry) {
   if (who === '') return null
   return (
     <span className="mgr-progress__row-coverage">
-      {count} covered by {who}
+      {count} delegated to {who}
     </span>
   )
 }

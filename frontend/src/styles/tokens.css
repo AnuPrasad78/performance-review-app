@@ -6,6 +6,8 @@
   --teal-mid: #72b3be;
   --teal-light: #abc7ca;
   --teal-wash: #eef5f6;
+  /* manager overview tab toggle — track behind the segmented control */
+  --toggle-track: #eef3f5;
   --grad: linear-gradient(90deg, #9dc6cc 0%, #72b3be 50%, #57a6b3 100%);
   /* Harbor mock — deep green-teal used for review section headings */
   --band-green: #0b8174;

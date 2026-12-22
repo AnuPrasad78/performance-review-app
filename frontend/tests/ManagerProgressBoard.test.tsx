@@ -100,8 +100,8 @@ describe('ManagerProgressBoard', () => {
 
     // The covered manager's row carries the count and the delegate's name;
     // the uncovered manager's row stays clean — exactly one coverage line.
-    expect(screen.getByText('2 covered by Meera Pillai')).toBeInTheDocument()
-    const coverageLines = screen.getAllByText(/covered by/)
+    expect(screen.getByText('2 delegated to Meera Pillai')).toBeInTheDocument()
+    const coverageLines = screen.getAllByText(/delegated to/)
     expect(coverageLines).toHaveLength(1)
   })
 

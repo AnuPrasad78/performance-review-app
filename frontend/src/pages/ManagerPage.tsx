@@ -7,8 +7,7 @@ import {
 } from 'react-router-dom'
 import iconInfoDelegation from '../assets/icon-info-delegation.svg'
 import plusIcon from '../assets/plus.svg'
-import swapArrowsIcon from '../assets/swap-arrows.svg'
-import teamIcon from '../assets/team.svg'
+import { Icon } from '../components/atoms/Icon'
 import { Button } from '../components/atoms/Button'
 import { Card } from '../components/atoms/Card'
 import { Skeleton } from '../components/atoms/Skeleton'
@@ -21,6 +20,7 @@ import { ManagerSubmissionView } from '../components/organisms/ManagerSubmission
 import { ManagerOverviewHeader } from '../components/organisms/ManagerOverviewHeader'
 import { useDebouncedValue } from '../hooks/useDebounce'
 import { AssignCoverageModal, type CoverageDraft } from '../components/molecules/AssignCoverageModal'
+import { Modal } from '../components/molecules/Modal'
 import { MeetingScheduler } from '../components/organisms/MeetingScheduler'
 import { MeetingList } from '../components/organisms/MeetingList'
 import { useManagerReportees } from '../hooks/useManagerReportees'
@@ -487,6 +487,7 @@ function ReviewsSection({
   const [coverageError, setCoverageError] = useState<string | null>(null)
   const [coverageModalOpen, setCoverageModalOpen] = useState(false)
   const [coverageBusy, setCoverageBusy] = useState(false)
+  const [endConfirmOpen, setEndConfirmOpen] = useState(false)
   const activeCoverage = coverage[0] ?? null
 
   // The covered team: reviews delegated to me + the open one of those.
@@ -868,9 +869,9 @@ function ReviewsSection({
             busy={coverageBusy}
             disabled={locked}
             title={locked ? (unlockNote ?? undefined) : undefined}
-            onClick={() => endCoverage(activeCoverage.delegationId)}
+            onClick={() => setEndConfirmOpen(true)}
           >
-            End cover
+            End delegation
           </Button>
         </div>
       </div>
@@ -883,7 +884,7 @@ function ReviewsSection({
           variant={tab === 'team' ? 'primary' : 'ghost'}
           onClick={() => setTab('team')}
         >
-          <img aria-hidden="true" src={teamIcon} width={24} height={24} alt="" />
+          <Icon name="team" size={20} />
           Team submissions
         </Button>
         <Button
@@ -892,7 +893,7 @@ function ReviewsSection({
           title={locked ? (unlockNote ?? undefined) : undefined}
           onClick={() => setTab('delegated')}
         >
-          <img aria-hidden="true" src={swapArrowsIcon} width={24} height={24} alt="" />
+          <Icon name="swap" size={20} />
           Delegated to me{delegated.length > 0 ? ` (${delegated.length})` : ''}
         </Button>
       </div>
@@ -1027,8 +1028,13 @@ function ReviewsSection({
         ) : null}
         {boardBusy && boardPage.reportees.length === 0 ? (
           teamBoardSkeleton
-        ) : boardPage.reportees.length === 0 && reportees.length > 0 ? (
-          <div className="table__empty">No one matches. Try another filter.</div>
+        ) : reportees.length === 0 ? (
+          <Card caption="Your direct reports" captionAccent>
+            <div className="table__empty">
+              No direct reports are listed under you in the employee roster. Talk to HR if
+              your team is missing.
+            </div>
+          </Card>
         ) : (
           <ReporteesBoard
           reportees={boardPage.reportees}
@@ -1098,6 +1104,26 @@ function ReviewsSection({
         onEnd={endCoverage}
         onClose={() => setCoverageModalOpen(false)}
       />
+      <Modal open={endConfirmOpen} label="End delegation" onClose={() => setEndConfirmOpen(false)}>
+        <div className="modal__body">
+          <p>Are you sure you want to end delegation?</p>
+        </div>
+        <div className="modal__actions modal__actions--split modal__actions--end">
+          <Button variant="ghost" disabled={coverageBusy} onClick={() => setEndConfirmOpen(false)}>
+            No, Cancel
+          </Button>
+          <Button
+            variant="danger"
+            busy={coverageBusy}
+            onClick={() => {
+              setEndConfirmOpen(false)
+              if (activeCoverage !== null) endCoverage(activeCoverage.delegationId)
+            }}
+          >
+            Yes, End delegation
+          </Button>
+        </div>
+      </Modal>
       {openId !== null && docError !== null ? (
         <p className="muted" role="alert">
           {docError}
@@ -1176,21 +1202,22 @@ function MeetingsSection({
 
   return (
     <div className="page-stack">
-      <div>
-        <Button
-          variant="ghost"
-          className="btn--back"
-          onClick={() =>
-            navigate(
-              prefillEmployeeId !== null
-                ? `/manager/reviews?employeeId=${encodeURIComponent(prefillEmployeeId)}`
-                : '/manager/reviews',
-            )
-          }
-        >
-          ← Back
-        </Button>
-      </div>
+      <header className="meeting-hero">
+        {/* the header's Meeting shortcut opens the view on its own — the way
+            back only exists for the deep link from a row's schedule action */}
+        {prefillEmployeeId !== null ? (
+          <Button
+            variant="ghost"
+            className="btn--back"
+            onClick={() =>
+              navigate(`/manager/reviews?employeeId=${encodeURIComponent(prefillEmployeeId)}`)
+            }
+          >
+            ← Back
+          </Button>
+        ) : null}
+        <h1>Meeting</h1>
+      </header>
       {locked && unlockNote !== null ? (
         <div className="table__empty" role="status">
           {unlockNote}

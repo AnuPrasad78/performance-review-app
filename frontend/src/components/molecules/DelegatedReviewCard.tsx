@@ -2,6 +2,8 @@ import { Button } from '../atoms/Button'
 import { ReviewRow } from './ReviewRow'
 import { formatIsoDate } from '../../lib/dates'
 import { managerStatusDescriptor } from '../../lib/managerStatus'
+import editReviewIcon from '../../assets/edit-review.svg'
+import addReviewIcon from '../../assets/add-review.svg'
 import type { DelegatedReviewWire } from '../../lib/types'
 
 export interface DelegatedReviewCardProps {
@@ -35,19 +37,35 @@ export function DelegatedReviewCard({ review, onOpen }: DelegatedReviewCardProps
     <ReviewRow
       name={employee.name}
       meta={meta.join(' · ')}
+      tag={<span className={`mtag mtag--${descriptor.tone}`}>{descriptor.word}</span>}
       actions={
         <>
-          <span className={`mtag mtag--${descriptor.tone}`}>{descriptor.word}</span>
           {descriptor.stage === 0 ? (
-            <Button variant="ghost" disabled onClick={() => onOpen(employee.employeeId, false)}>
+            <Button
+              variant="ghost"
+              className="btn--review-chip"
+              disabled
+              onClick={() => onOpen(employee.employeeId, false)}
+            >
+              <img aria-hidden="true" src={addReviewIcon} width={16} height={16} alt="" />
               Open review
             </Button>
           ) : descriptor.stage === 3 ? (
-            <Button variant="ghost" onClick={() => onOpen(employee.employeeId, true)}>
+            <Button
+              variant="ghost"
+              className="btn--review-chip"
+              onClick={() => onOpen(employee.employeeId, true)}
+            >
+              <img aria-hidden="true" src={editReviewIcon} width={16} height={16} alt="" />
               Edit review
             </Button>
           ) : (
-            <Button onClick={() => onOpen(employee.employeeId, true)}>
+            <Button
+              variant="ghost"
+              className="btn--review-chip"
+              onClick={() => onOpen(employee.employeeId, true)}
+            >
+              <img aria-hidden="true" src={addReviewIcon} width={16} height={16} alt="" />
               {descriptor.stage === 2 ? 'Continue review' : 'Start review'}
             </Button>
           )}
